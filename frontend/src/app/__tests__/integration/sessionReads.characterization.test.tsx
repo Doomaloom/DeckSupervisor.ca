@@ -1,151 +1,123 @@
-// F5 resource 2, characterization of the session READ paths other than the detail loader (taken before
-// the shared loader): the lists (`mine`, shared today), the manage form's reads, the schematic read of the
-// Schematic hook, and what each makes on mount, on a scope event and after a save. Network level, real
-// AuthProvider, facades, auth client, bridge.
-import React from "react";
-import { act, render, waitFor } from "@testing-library/react";
+// Exercise the mounted pages through the auth client, store bridge and real HTTP helpers.
+import type { ReactNode } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useManageSessionsLogic } from "../../../features/decksupervisor/ManageSessions/ManageSessions.logic";
-import { useSessionSelectionData } from "../../../features/decksupervisor/session-management/hooks/useSessionSelectionData";
-import { useSchematicSchedule } from "../../../features/decksupervisor/Schematic/hooks/useSchematicSchedule";
+import DashboardPage from "../../../features/decksupervisor/Dashboard/Dashboard.component";
+import ManageSessionsPage from "../../../features/decksupervisor/ManageSessions/ManageSessions.component";
+import SchematicPage from "../../../features/decksupervisor/Schematic/Schematic.component";
 import { signOut as clientSignOut } from "../../../lib/auth/authClient";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { setStorageScope } from "../../../lib/storage/storageScope";
-import { getTorontoDate } from "../../../lib/torontoDate";
 import { type Account, createAccountBackend } from "../../../test/accountHarness";
 import { jsonResponse } from "../../../test/fakeBackend";
-import { AuthProvider, useAuth } from "../../providers/AuthContext";
+import { AuthProvider } from "../../providers/AuthContext";
 import { DayProvider } from "../../providers/DayContext";
 import { StoreProvider } from "../../providers/StoreProvider";
 import { createAppStore } from "../../store";
 import { useCurrentSession } from "../../hooks/useCurrentSession";
 
-vi.mock("../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: vi.fn() }));
-vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: vi.fn() }));
+vi.mock("../../csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: vi.fn() }) }));
 
 const A: Account = {
     id: "user-a", email: "alice.a@example.invalid", first: "AliceA", last: "PrivateA",
     sessionId: "00000000-0000-4000-8000-0000000000b1", location: "POOL-A", teamId: "00000000-0000-4000-8000-0000000000c1", teamName: "TEAM-A",
 };
+const session = {
+    id: A.sessionId, team_id: A.teamId, centre_id: "pool", centre_name: A.location,
+    weekday: 1, season: "Fall", year: 2099, revision: 3, access: "responsible",
+    start_date: "2099-09-07", end_date: "2099-10-26", start_time: "09:00", end_time: "10:00",
+};
+const library = { sessions: [session], centres: [{ id: "pool", name: A.location }], assignments: [] };
+const detailPath = `/api/sessions/current/${A.sessionId}`;
+const libraryPath = "/api/sessions/mine?include=instructor";
+const schematicPath = `/api/schematics/${A.sessionId}`;
 let backend: ReturnType<typeof createAccountBackend>;
-let auth: ReturnType<typeof useAuth> | undefined;
-let handles: { bump?: () => void; selection?: ReturnType<typeof useSessionSelectionData>; manage?: ReturnType<typeof useManageSessionsLogic>; schedule?: ReturnType<typeof useSchematicSchedule> };
-let view: ReturnType<typeof render> | null;
+let view: ReturnType<typeof render>;
 
-const sessionRow = (location: string) => ({ id: A.sessionId, team_id: null, created_by: A.id, session_day: "Monday", session_season: "Fall", session_year: 2026, start_date: "2026-09-07", end_date: "2026-10-26", location, source_locations: [], session_start_time24: "09:00", session_end_time24: "10:00", instructors: [] });
-const count = (needle: string, method = "GET") => backend.fake.calls.filter((c) => c.method === method && c.path.includes(needle)).length;
-const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
-
-function Selection() {
-    const a = useAuth();
-    const [version, setVersion] = React.useState(0);
-    handles.bump = () => setVersion((value) => value + 1);
-    handles.selection = useSessionSelectionData({ isGuest: a.isGuest, user: a.user, scopeVersion: version, activePanel: "select-session" });
-    return null;
-}
-function Manage() {
-    handles.manage = useManageSessionsLogic();
-    return null;
-}
-function Layoutish() {
-    useCurrentSession();
-    return null;
-}
-function Schedule() {
-    handles.schedule = useSchematicSchedule("Monday");
-    return null;
-}
-function Auth() {
-    auth = useAuth();
-    return null;
-}
-
-async function mount(children: React.ReactNode) {
+function mount(children: ReactNode) {
     view = render(
         <MemoryRouter>
             <StoreProvider store={createAppStore()}>
-                <AuthProvider><DayProvider><Auth />{children}</DayProvider></AuthProvider>
+                <AuthProvider><DayProvider>{children}</DayProvider></AuthProvider>
             </StoreProvider>
         </MemoryRouter>,
     );
-    await waitFor(() => expect(auth?.loading).toBe(false));
-    await settle();
 }
+
+const requests = (path: string, method = "GET") => backend.fake.callsTo(`${method} ${path}`);
 
 beforeEach(() => {
     sessionStorage.clear();
     backend = createAccountBackend([A]);
     backend.setServerUser(A);
-    auth = undefined;
-    handles = {};
-    view = null;
     sessionStorage.setItem("cob:user-a:currentSessionId", A.sessionId);
-    backend.fake.route("GET /api/sessions/mine", () => jsonResponse({ sessions: [sessionRow("POOL-A")] }));
-    backend.fake.route("GET /api/session-shares/today", () => jsonResponse({ sharedSessions: [{ id: "s1", share_date: getTorontoDate(), allow_roster_edits: false, sessions: sessionRow("SHARED") }] }));
-    backend.fake.route(`GET /api/sessions/${A.sessionId}/instructors`, () => jsonResponse({ instructors: [] }));
-    backend.fake.route(`GET /api/schematics/${A.sessionId}`, () => jsonResponse({ schematic: { session_id: A.sessionId, data: { codes: [], instructors: [] } } }));
-    backend.fake.route(`PATCH /api/sessions/${A.sessionId}`, () => jsonResponse({ session: sessionRow("POOL-A") }));
-    backend.fake.route(`DELETE /api/sessions/${A.sessionId}`, () => new Response(null, { status: 204 }));
+    backend.fake.route(`GET ${libraryPath}`, () => jsonResponse(library));
+    backend.fake.route("GET /api/sessions/mine", () => jsonResponse(library));
+    backend.fake.route(`GET ${detailPath}`, () => jsonResponse({
+        session, access: { mode: "responsible" }, classes: [], pools: [],
+        instructors: [{ id: "slot", display_name: "Coach A", active: true, position: 0, account_id: null }],
+    }));
+    backend.fake.route(`GET ${schematicPath}`, () => jsonResponse({
+        session_id: A.sessionId, revision: 2, data: { version: 1, spaces: [], assignments: [] },
+    }));
 });
 afterEach(async () => {
     view?.unmount();
-    await clientSignOut().catch(() => {});
+    await clientSignOut();
 });
 
-describe("lists", () => {
-    it("the selection lists read mine once and shared-today once on mount; a scope version change reads mine again, never shared", async () => {
-        await mount(<Selection />);
-        expect(count("/api/sessions/mine")).toBe(1);
-        expect(count("/api/session-shares/today")).toBe(1);
-        expect(handles.selection!.sessions.map((s) => s.id)).toEqual([A.sessionId]);
-        expect(handles.selection!.sharedSessions).toHaveLength(1);
-        await act(async () => { handles.bump!(); });
-        await settle();
-        expect(count("/api/sessions/mine")).toBe(2);
-        expect(count("/api/session-shares/today")).toBe(1);
-    });
-});
-
-describe("manage page (layout consumer plus the manage form)", () => {
-    it("cold load: detail reads, owned list, instructors", async () => {
-        await mount(<><Layoutish /><Manage /></>);
-        await waitFor(() => expect(handles.manage!.form.currentSession?.id).toBe(A.sessionId));
-        await settle();
-        const table = {
-            detail: count("/api/sessions/current/"),
-            mine: count("/api/sessions/mine"),
-            instructors: count("/instructors"),
-        };
-        expect({ detail: table.detail, mine: table.mine, instructors: table.instructors }).toEqual({ detail: 1, mine: 1, instructors: 1 }) // F5: detail was 2;
+describe("session reads", () => {
+    it("Home loads both roles in one request and rechecks access on focus", async () => {
+        mount(<DashboardPage />);
+        expect(await screen.findByText(A.location)).toBeVisible();
+        expect(requests(libraryPath)).toHaveLength(1);
+        await act(async () => { window.dispatchEvent(new Event("focus")); });
+        await waitFor(() => expect(requests(libraryPath)).toHaveLength(2));
+        expect(requests("/api/sessions/mine")).toHaveLength(0);
+        expect(requests("/api/instructor/sessions")).toHaveLength(0);
+        expect(requests("/api/session-shares/today")).toHaveLength(0);
     });
 
-    it("after a same-id reselection (what a save does) the detail is read once for all consumers, the lists are not read", async () => {
-        await mount(<><Layoutish /><Manage /></>);
-        await waitFor(() => expect(handles.manage!.form.currentSession?.id).toBe(A.sessionId));
-        await settle();
-        const before = { detail: count("/api/sessions/current/"), mine: count("/api/sessions/mine"), instructors: count("/instructors") };
+    it("Manage reads instructors with the detail and uses the saved revision without refetching", async () => {
+        const patch = `/api/sessions/${A.sessionId}`;
+        backend.fake.route(`PATCH ${patch}`, () => jsonResponse({ session: { ...session, revision: 4 } }));
+        mount(<ManageSessionsPage />);
+        expect(await screen.findByDisplayValue("Coach A")).toBeVisible();
+        const save = screen.getByRole("button", { name: "Save session" });
+        fireEvent.click(save);
+        await screen.findByText("Session saved.");
+        fireEvent.click(save);
+        await waitFor(() => expect(requests(patch, "PATCH").map(call => call.body)).toEqual([
+            expect.objectContaining({ expected_revision: 3 }),
+            expect.objectContaining({ expected_revision: 4 }),
+        ]));
+        expect(requests("/api/sessions/mine")).toHaveLength(1);
+        expect(requests(detailPath)).toHaveLength(1);
+        expect(requests(`${patch}/instructors`)).toHaveLength(0);
+    });
+
+    it("two detail readers share the initial request and each refresh after reselection or a scope event", async () => {
+        function Reader() {
+            const { session, loading } = useCurrentSession();
+            return loading ? null : <span>{session?.location}</span>;
+        }
+        mount(<><Reader /><Reader /></>);
+        expect(await screen.findAllByText(A.location)).toHaveLength(2);
+        expect(requests(detailPath)).toHaveLength(1);
         await act(async () => { setCurrentSessionId(A.sessionId); });
-        await settle();
-        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 1, mine: 0, instructors: 0 }) // F5: detail was 2;
+        expect(await screen.findAllByText(A.location)).toHaveLength(2);
+        expect(requests(detailPath)).toHaveLength(2);
+        await act(async () => { setStorageScope(A.id); });
+        expect(await screen.findAllByText(A.location)).toHaveLength(2);
+        expect(requests(detailPath)).toHaveLength(3);
+        expect(requests("/api/sessions/mine")).toHaveLength(0);
     });
 
-    it("a storage scope event (the Dashboard/Manage refresh) rereads the detail once and the owned list once", async () => {
-        await mount(<><Layoutish /><Manage /></>);
-        await waitFor(() => expect(handles.manage!.form.currentSession?.id).toBe(A.sessionId));
-        await settle();
-        const before = { detail: count("/api/sessions/current/"), mine: count("/api/sessions/mine"), instructors: count("/instructors") };
-        await act(async () => { setStorageScope("user-a"); });
-        await settle();
-        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 1, mine: 1, instructors: 0 }) // F5: detail was 2;
-    });
-});
-
-describe("schematic read of the Schematic hook", () => {
-    it("cold load: the hook's own detail read and its schematic read", async () => {
-        await mount(<><Layoutish /><Schedule /></>);
-        await waitFor(() => expect(count(`/api/schematics/${A.sessionId}`)).toBeGreaterThan(0));
-        await settle();
-        expect({ detail: count("/api/sessions/current/"), schematic: count("/api/schematics/") }).toEqual({ detail: 1, schematic: 1 }) // F5: detail was 2;
+    it("the standalone schematic loads one selected session and one layout", async () => {
+        mount(<SchematicPage />);
+        await waitFor(() => expect(requests(schematicPath)).toHaveLength(1));
+        expect(requests(detailPath)).toHaveLength(1);
+        expect(requests("/api/sessions/mine")).toHaveLength(0);
     });
 });

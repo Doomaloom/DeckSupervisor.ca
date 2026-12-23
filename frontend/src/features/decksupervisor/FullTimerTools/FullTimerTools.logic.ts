@@ -186,21 +186,26 @@ export function useFullTimerToolsLogic() {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [lastFilename, setLastFilename] = useState<string | null>(null);
-    const scopeOf = useSessionLoaderScope(user?.id);
+    const userId = canUseFullTimerTools ? user?.id : undefined;
+    const scopeOf = useSessionLoaderScope(userId);
     const generation = useSessionGeneration();
     const [loaded, setLoaded] = useState<{
         teamId: string;
+        userId: string;
         generation: number;
         sessions: TeamSessionRow[];
     } | null>(null);
-    const teamSessions = loaded?.teamId === currentTeamId && loaded?.generation === generation
+    const teamSessions = loaded?.teamId === currentTeamId && loaded.userId === userId && loaded.generation === generation
         ? loaded.sessions
         : null;
     const [sessionsLoading, setSessionsLoading] = useState(false);
 
     useEffect(() => {
         setLoaded(null);
-        if (!currentTeamId) {
+        // The auth client can switch before React has the new account's
+        // permissions. A saved team ID can be identical for both users.
+        const scope = scopeOf();
+        if (!currentTeamId || !userId || scope.userId !== userId) {
             setSessionsLoading(false);
             return;
         }
@@ -208,14 +213,15 @@ export function useFullTimerToolsLogic() {
         const load = async () => {
             setSessionsLoading(true);
             try {
-                const response = await loadTeamSessions(scopeOf(), currentTeamId);
+                const response = await loadTeamSessions(scope, currentTeamId);
                 if (!active) {
                     return;
                 }
                 setLoaded({
                     teamId: currentTeamId,
+                    userId,
                     generation,
-                    sessions: (response.sessions ?? []) as TeamSessionRow[],
+                    sessions: response.sessions,
                 });
             } catch (error) {
                 if (active && !isSupersededRead(error)) {
@@ -229,7 +235,7 @@ export function useFullTimerToolsLogic() {
         return () => {
             active = false;
         };
-    }, [currentTeamId, generation, scopeOf]);
+    }, [currentTeamId, generation, scopeOf, userId]);
 
     const sessionTerms = useMemo(() => {
         const grouped = new Map<string, SessionTermOption>();

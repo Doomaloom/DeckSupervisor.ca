@@ -3,15 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifySessionDataWritten } from "../../../lib/sessionDataEvents";
 import { sweepOnIdentityChange } from "../../identityCleanup";
-import { loadSchematic, loadSchematics } from "../planning/schematicsLoader";
-import { clearSessionLoader, isSupersededRead, SupersededReadError, loadCurrentSession, loadMySessions, loadSessionInstructors, loadSharedSessionsToday, loadTeamSessions, sessionLoaderStats } from "./sessionsLoader";
+import {
+    clearSessionLoader, isSupersededRead, SupersededReadError,
+    loadCurrentSession, loadTeamSessions, sessionLoaderStats,
+} from "./sessionsLoader";
 
-const m = vi.hoisted(() => ({
-    current: vi.fn(), mine: vi.fn(), shared: vi.fn(), team: vi.fn(), instructors: vi.fn(), schematic: vi.fn(), schematics: vi.fn(),
-}));
+const m = vi.hoisted(() => ({ current: vi.fn(), team: vi.fn() }));
 vi.mock("../../../lib/serverApi", () => ({
-    fetchCurrentSession: m.current, fetchMySessions: m.mine, fetchSharedSessionsToday: m.shared, fetchTeamSessions: m.team,
-    fetchSessionInstructors: m.instructors, fetchSchematic: m.schematic, fetchSchematics: m.schematics,
+    sessionsApi: { current: m.current }, fetchTeamSessions: m.team,
 }));
 
 const S1 = "00000000-0000-4000-8000-0000000000b1";
@@ -23,7 +22,11 @@ const deferred = <T,>() => {
     const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
     return { promise, resolve, reject };
 };
-const answer = (location: string) => ({ session: { id: S1, location, instructors: [{ name: "Zelda Quillfeather" }] }, access: { mode: "owner", allowRosterEdits: true } });
+const answer = (centre_name: string) => ({
+    session: { id: S1, centre_name },
+    instructors: [{ display_name: "Zelda Quillfeather" }],
+    access: { mode: "responsible" },
+});
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -41,7 +44,7 @@ describe("identity of a read", () => {
         expect(m.current).toHaveBeenCalledTimes(1); // user id is compared in lower case
         d.resolve(answer("POOL"));
         const results = await Promise.all(calls);
-        expect(results.map((r) => (r as ReturnType<typeof answer>).session.location)).toEqual(["POOL", "POOL", "POOL"]);
+        expect(results.map((r) => (r as ReturnType<typeof answer>).session.centre_name)).toEqual(["POOL", "POOL", "POOL"]);
         expect(sessionLoaderStats().inflight).toBe(0);
     });
 
@@ -56,83 +59,37 @@ describe("identity of a read", () => {
         expect(m.current).toHaveBeenCalledTimes(2);
     });
 
-    it("the share date is part of the identity: a read after midnight in Toronto never joins one from before it", () => {
+    it("shares reads across UTC midnight but starts a fresh check at Toronto midnight", () => {
         m.current.mockImplementation(() => new Promise(() => {}));
-        vi.setSystemTime(new Date("2026-12-15T04:59:59Z")); // 23:59:59 in Toronto
-        void loadCurrentSession(scope, S1);
-        void loadCurrentSession(scope, S1);
-        expect(m.current).toHaveBeenCalledTimes(1);
-        vi.setSystemTime(new Date("2026-12-15T05:00:01Z")); // next day in Toronto
-        void loadCurrentSession(scope, S1);
-        expect(m.current).toHaveBeenCalledTimes(2);
-        m.shared.mockImplementation(() => new Promise(() => {}));
-        void loadSharedSessionsToday(scope);
-        vi.setSystemTime(new Date("2026-12-16T05:00:01Z"));
-        void loadSharedSessionsToday(scope);
-        expect(m.shared).toHaveBeenCalledTimes(2);
-    });
-
-    it("projection (select) and team scope the team list; the id list scopes the schematics", () => {
-        for (const fn of [m.team, m.schematics, m.instructors, m.schematic, m.mine]) fn.mockImplementation(() => new Promise(() => {}));
-        void loadTeamSessions(scope, "t1", "id");
-        void loadTeamSessions(scope, "t1", "id");
-        void loadTeamSessions(scope, "t1", "id,location");
-        void loadTeamSessions(scope, "t2", "id");
-        void loadTeamSessions(scope, "t1");
-        expect(m.team.mock.calls).toEqual([["t1", "id"], ["t1", "id,location"], ["t2", "id"], ["t1", undefined]]);
-        void loadSchematics(scope, [S1, S2]);
-        void loadSchematics(scope, [S1, S2]);
-        void loadSchematics(scope, [S1]);
-        expect(m.schematics.mock.calls).toEqual([[[S1, S2]], [[S1]]]);
-        void loadSchematic(scope, S1);
-        void loadSchematic(scope, S1);
-        void loadSessionInstructors(scope, S1);
-        void loadSessionInstructors(scope, S1);
-        void loadMySessions(scope);
-        void loadMySessions(scope);
-        expect([m.schematic, m.instructors, m.mine].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
-    });
-
-    it("the instructors read is keyed by the session id", () => {
-        m.instructors.mockImplementation(() => new Promise(() => {}));
-        void loadSessionInstructors(scope, S1);
-        void loadSessionInstructors(scope, S2);
-        expect(m.instructors.mock.calls).toEqual([[S1], [S2]]);
-    });
-
-    it("the share date is the TORONTO date, not the UTC date (current session and shared today)", () => {
-        m.current.mockImplementation(() => new Promise(() => {}));
-        m.shared.mockImplementation(() => new Promise(() => {}));
-        // 22:00 and 23:30 Toronto on Dec 15 are Dec 16 in UTC after 05:00Z... here both UTC instants are Dec 16 and Dec 16: same Toronto day
         vi.setSystemTime(new Date("2026-12-15T23:30:00Z")); // 18:30 Toronto, Dec 15
         void loadCurrentSession(scope, S1);
-        void loadSharedSessionsToday(scope);
-        vi.setSystemTime(new Date("2026-12-16T04:30:00Z")); // 23:30 Toronto, Dec 15 (UTC date changed, Toronto did not)
+        vi.setSystemTime(new Date("2026-12-16T04:30:00Z")); // 23:30 Toronto, Dec 15
         void loadCurrentSession(scope, S1);
-        void loadSharedSessionsToday(scope);
-        expect([m.current.mock.calls.length, m.shared.mock.calls.length]).toEqual([1, 1]);
+        expect(m.current).toHaveBeenCalledTimes(1);
         vi.setSystemTime(new Date("2026-12-16T05:00:01Z")); // 00:00 Toronto, Dec 16
         void loadCurrentSession(scope, S1);
-        void loadSharedSessionsToday(scope);
-        expect([m.current.mock.calls.length, m.shared.mock.calls.length]).toEqual([2, 2]);
+        expect(m.current).toHaveBeenCalledTimes(2);
     });
 
-    it("the kinds do not share a key", () => {
+    it("scopes team lists by team, account and generation separately from session details", () => {
         m.current.mockImplementation(() => new Promise(() => {}));
-        m.schematic.mockImplementation(() => new Promise(() => {}));
-        m.instructors.mockImplementation(() => new Promise(() => {}));
+        m.team.mockImplementation(() => new Promise(() => {}));
         void loadCurrentSession(scope, S1);
-        void loadSchematic(scope, S1);
-        void loadSessionInstructors(scope, S1);
-        expect([m.current, m.schematic, m.instructors].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+        void loadTeamSessions(scope, S1);
+        void loadTeamSessions(scope, S1);
+        void loadTeamSessions(scope, S2);
+        void loadTeamSessions({ ...scope, userId: "user-b" }, S1);
+        void loadTeamSessions({ ...scope, generation: 2 }, S1);
+        expect(m.team.mock.calls).toEqual([[S1], [S2], [S1], [S1]]);
+        expect(m.current.mock.calls).toEqual([[S1]]);
     });
 });
 
 describe("only concurrent reads are shared", () => {
     it("after the answer arrived the next ask is a fresh read (nothing is cached)", async () => {
         m.current.mockResolvedValueOnce(answer("FIRST")).mockResolvedValueOnce(answer("SECOND"));
-        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.location).toBe("FIRST");
-        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.location).toBe("SECOND");
+        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.centre_name).toBe("FIRST");
+        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.centre_name).toBe("SECOND");
         expect(m.current).toHaveBeenCalledTimes(2);
     });
 
@@ -145,14 +102,14 @@ describe("only concurrent reads are shared", () => {
         await expect(a).rejects.toThrow("Forbidden");
         await expect(b).rejects.toThrow("Forbidden");
         expect(sessionLoaderStats().inflight).toBe(0);
-        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.location).toBe("AFTER");
+        expect(((await loadCurrentSession(scope, S1)) as ReturnType<typeof answer>).session.centre_name).toBe("AFTER");
     });
 
     it("every caller gets its own copy", async () => {
         m.current.mockResolvedValue(answer("POOL"));
         const [a, b] = (await Promise.all([loadCurrentSession(scope, S1), loadCurrentSession(scope, S1)])) as ReturnType<typeof answer>[];
-        a.session.instructors.push({ name: "changed" });
-        expect(b.session.instructors).toHaveLength(1);
+        a.instructors.push({ display_name: "changed" });
+        expect(b.instructors).toHaveLength(1);
         expect(a).not.toBe(b);
     });
 });
@@ -174,7 +131,7 @@ describe("late answers and writes", () => {
         expect(JSON.stringify(outcome)).not.toContain("OLD-ACCOUNT");
         // the new identity reads for itself, never joining the old read
         m.current.mockResolvedValueOnce(answer("NEW"));
-        expect(((await loadCurrentSession({ ...scope, generation: 2 }, S1)) as ReturnType<typeof answer>).session.location).toBe("NEW");
+        expect(((await loadCurrentSession({ ...scope, generation: 2 }, S1)) as ReturnType<typeof answer>).session.centre_name).toBe("NEW");
         expect(m.current).toHaveBeenCalledTimes(2);
     });
 
@@ -198,9 +155,9 @@ describe("late answers and writes", () => {
         notifySessionDataWritten("session");
         const after = loadCurrentSession(scope, S1);
         expect(m.current).toHaveBeenCalledTimes(2);
-        expect(((await after) as ReturnType<typeof answer>).session.location).toBe("AFTER-WRITE");
+        expect(((await after) as ReturnType<typeof answer>).session.centre_name).toBe("AFTER-WRITE");
         d.resolve(answer("BEFORE-WRITE"));
-        expect(((await before) as ReturnType<typeof answer>).session.location).toBe("BEFORE-WRITE");
+        expect(((await before) as ReturnType<typeof answer>).session.centre_name).toBe("BEFORE-WRITE");
     });
 
     it.each(["session", "share", "schematic"] as const)("a %s write bumps the epoch once", (kind) => {

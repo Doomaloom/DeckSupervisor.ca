@@ -27,8 +27,13 @@ const B: Account = {
 };
 const readPath = (a: Account) => `/api/sessions/current/${a.sessionId}`;
 const bodyOf = (a: Account) => ({
-    session: { id: a.sessionId, team_id: a.teamId, created_by: a.id, session_day: "Monday", session_season: "fall", session_year: 2026, start_date: null, end_date: null, location: a.location, source_locations: [], session_start_time24: null, session_end_time24: null, instructors: [{ id: `i-${a.first}`, name: `${MARKERS.name} ${a.first}` }] },
-    access: { mode: "owner", allowRosterEdits: true },
+    session: {
+        id: a.sessionId, team_id: a.teamId, centre_id: "pool", centre_name: a.location,
+        weekday: 1, season: "fall", year: 2026, revision: 3,
+        start_date: "2026-09-07", end_date: "2026-10-26", start_time: "09:00", end_time: "10:00",
+    },
+    instructors: [{ id: `i-${a.first}`, display_name: `${MARKERS.name} ${a.first}`, active: true, position: 0, account_id: null }],
+    classes: [], pools: [], access: { mode: "responsible" },
 });
 
 let backend: ReturnType<typeof createAccountBackend>;
@@ -140,7 +145,7 @@ describe("guest -> A -> B -> A with a delayed answer after each switch", () => {
 
         await act(async () => { b1.release(); await new Promise((resolve) => setTimeout(resolve, 20)); });
         await waitFor(() => expect(shown.page.location).toBe("POOL-B-PRIVATE"));
-        expect(shown.layout).toMatchObject({ sessionId: B.sessionId, location: "POOL-B-PRIVATE", mode: "owner", loading: false });
+        expect(shown.layout).toMatchObject({ sessionId: B.sessionId, location: "POOL-B-PRIVATE", mode: "responsible", loading: false, instructors: [`${MARKERS.name} ${B.first}`] });
 
         // B -> A with a same-id reselection of B outstanding
         const b2 = hold(B);
@@ -187,13 +192,24 @@ describe("the store selection is the reader once the gate is open", () => {
 
     it("an id the store cannot represent still reads through the facade (no endless wait)", async () => {
         backend.setServerUser(A);
-        backend.fake.route("GET /api/sessions/current/session-a", () => jsonResponse(bodyOf(A)));
+        backend.fake.route("GET /api/sessions/current/session-a", () => jsonResponse(bodyOf({ ...A, sessionId: "session-a" })));
         sessionStorage.setItem("cob:user-a:currentSessionId", "session-a");
         await mount(["layout"]);
         await waitFor(() => expect(shown.layout.location).toBe("POOL-A-PRIVATE"));
         expect(store.getState().selection.unrepresentable.session).toBe(true);
         expect(reads()).toEqual(["/api/sessions/current/session-a"]);
         expect(shown.layout.sessionId).toBe("session-a");
+    });
+
+    it("hides a detail response for a different session even on the same account", async () => {
+        backend.setServerUser(A);
+        backend.fake.route(`GET ${readPath(A)}`, () => jsonResponse(bodyOf(B)));
+        await mount();
+        await waitFor(() => expect(reads()).toEqual([readPath(A)]));
+        await waitFor(() => expect(shown.page.loading).toBe(false));
+        expect(shown.page).toMatchObject({ mode: "none", location: null, instructors: [] });
+        expect(log.join(" ")).not.toMatch(/BobB|POOL-B-PRIVATE/);
+        expect(recorder.scan()).toEqual({});
     });
 
     it("before the identity is resolved nothing is read, even with a stored selection", async () => {
