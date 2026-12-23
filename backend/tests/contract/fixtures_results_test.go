@@ -3,13 +3,7 @@ package contract
 import (
 	"encoding/json"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"os"
-	"regexp"
 	"strings"
-	"testing"
 	"time"
 )
 
@@ -140,41 +134,21 @@ func resJSONString(s string) string {
 	return string(b)
 }
 
-// ---- live (stateful) cases ----
-//
-// The device share lifecycle needs values the server generates (room id, host
-// token, six digit codes) in LATER requests. The shared runner can only carry
-// Set-Cookie values between requests, so these cases run through a small
-// family-local runner that captures values from response bodies. It uses the
-// same fake, the same target and the same Compare as the golden scenarios;
-// only the expectation is written as Go values (with {{GEN:...}} shapes)
-// instead of a golden file. See the report for the proposed shared change.
-
+// A recorded share scenario keeps its original steps and expected statuses.
+// The guarded response is checked at the first denied request.
 type resWant struct {
-	Status  int
-	Headers map[string][]string
-	Body    string
-	// BodyCheck replaces the body comparison (huge bodies); it gets the bytes.
-	BodyCheck func(body []byte) error
-	Upstream  []UpstreamOp
+	Status   int
+	Headers  map[string][]string
+	Body     string
+	Upstream []UpstreamOp
 }
 
 type resStep struct {
 	Name string
 	Req  Request
-	// NewIP sends this step from a loopback address no earlier step used.
-	NewIP bool
-	// Timeout replaces the client's 20 second limit for this step. The limit
-	// covers the whole exchange (writing the request, the server's work, reading
-	// the response); the 64 MiB create steps need about 15 s under the race
-	// detector on an idle machine, so on a loaded one they overran 20 s while
-	// the server was still working correctly.
-	Timeout time.Duration
-	Want    resWant
+	Want resWant
 	// Capture maps a run value name to a regexp (one group) over the body.
 	Capture map[string]string
-	// Check runs after the captures with every run value in force.
-	Check func(vars map[string]string) error
 }
 
 type resCase struct {
@@ -235,104 +209,5 @@ func resExpiresIn(d time.Duration) func(string, Window) error {
 			return fmt.Errorf("%s outside [%s, %s]", value, lo.UTC().Format(time.RFC3339Nano), hi.UTC().Format(time.RFC3339Nano))
 		}
 		return nil
-	}
-}
-
-var resRoomPattern = regexp.MustCompile(`^\{"id":"([0-9a-f]{48})","hostToken":"([0-9a-f]{64})"`)
-
-// resExpandHost lets a step name a captured room: {{VAR:name}} is substituted by expand().
-func runResultsCase(t *testing.T, factory TargetFactory, c resCase) {
-	t.Helper()
-	n := runCounter.Add(1)
-	run := fmt.Sprintf("%06d", n)
-	ipFor := func(id uint32) net.IP { return net.IPv4(127, byte(id>>16), byte(id>>8), byte(id)) }
-	own := ipFor(n + 1)
-	fake := NewFake(t)
-	fake.Overrides = c.Env
-	fake.RecordFields = c.Fields
-	if c.Upstream != nil {
-		c.Upstream(fake)
-	}
-	target := factory(t, fake)
-	vars := map[string]string{}
-	for k, v := range c.Vars {
-		vars[k] = v
-	}
-	type room struct{ id, host string }
-	var rooms []room
-	// Close every share this case created, so process-global state (the 64 MB
-	// and 64 room limits) never leaks into another case or a -count=N rerun.
-	t.Cleanup(func() {
-		cl := newClient(nil)
-		for _, r := range rooms {
-			req, _ := http.NewRequest("POST", target.BaseURL()+"/api/device-shares/"+r.id+"/close", strings.NewReader(`{"hostToken":"`+r.host+`"}`))
-			if resp, err := cl.Do(req); err == nil {
-				_, _ = io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
-			}
-		}
-	})
-	seen := 0
-	for i, step := range c.Steps {
-		client := newClient(own)
-		if step.NewIP {
-			client = newClient(ipFor(runCounter.Add(1) + 1))
-		}
-		if step.Timeout > 0 {
-			client.Timeout = step.Timeout
-		}
-		start := time.Now()
-		resp := send(t, client, target.BaseURL(), step.Req, run, vars)
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			t.Fatalf("step %d %s: %v", i+1, step.Name, err)
-		}
-		window := Window{Start: start, End: time.Now()}
-		if took := window.End.Sub(start); took > time.Second {
-			t.Logf("step %d %s took %s (%d request bytes, %d response bytes)", i+1, step.Name, took.Round(time.Millisecond), len(step.Req.Body), len(body))
-		}
-		ops := fake.Ops()
-		delta := append([]UpstreamOp(nil), ops[seen:]...)
-		seen = len(ops)
-		if m := resRoomPattern.FindStringSubmatch(string(body)); m != nil && resp.StatusCode == 201 {
-			rooms = append(rooms, room{m[1], m[2]})
-		}
-		want := Golden{Scenario: c.Name + "/" + step.Name, Status: step.Want.Status, Headers: step.Want.Headers, SetCookies: []string{}, Body: step.Want.Body, BodyEncoding: "text", Upstream: step.Want.Upstream}
-		if want.Headers == nil {
-			want.Headers = map[string][]string{}
-		}
-		got := Observed{Status: resp.StatusCode, Header: resp.Header, Body: body, Upstream: delta}
-		if step.Want.BodyCheck != nil {
-			if err := step.Want.BodyCheck(body); err != nil {
-				t.Errorf("step %d %s: body check: %v", i+1, step.Name, err)
-			}
-			want.Body, got.Body = "<checked>", []byte("<checked>")
-		}
-		if os.Getenv("RESULTS_LIVE_PRINT") == "1" && step.Want.BodyCheck == nil {
-			shown := string(body)
-			if len(shown) > 1500 {
-				shown = shown[:1500] + "..."
-			}
-			t.Logf("step %d %s: status %d header %v\n body %q\n ops %v", i+1, step.Name, resp.StatusCode, resp.Header, shown, delta)
-		}
-		for _, diff := range Compare(want, Ctx{Vars: vars, Rules: c.Rules, Window: window}, got) {
-			t.Errorf("step %d %s: %s", i+1, step.Name, diff)
-		}
-		for name, pattern := range step.Capture {
-			m := regexp.MustCompile(pattern).FindStringSubmatch(string(body))
-			if m == nil {
-				t.Fatalf("step %d %s: nothing to capture as %s with %s in %q", i+1, step.Name, name, pattern, string(body))
-			}
-			vars[name] = m[1]
-		}
-		if step.Check != nil {
-			if err := step.Check(vars); err != nil {
-				t.Errorf("step %d %s: %v", i+1, step.Name, err)
-			}
-		}
-		if t.Failed() && os.Getenv("RESULTS_LIVE_PRINT") != "1" {
-			t.Fatalf("stopping after the first failing step (%d %s): later steps depend on it", i+1, step.Name)
-		}
 	}
 }

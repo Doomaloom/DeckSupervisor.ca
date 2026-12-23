@@ -15,7 +15,7 @@ func TestRouteProbeDistinguishesRoutedFromUnrouted(t *testing.T) {
 		return routeProbeProblems(routes, others)
 	}
 	t.Run("identity", func(t *testing.T) {
-		_, _, _, id := frozenControlMutants()
+		id := mutant{name: "identity"}
 		if u, f := run(id); len(u) != 0 || len(f) != 0 {
 			t.Fatalf("identity: unrouted %v falseRouted %v", u, f)
 		}

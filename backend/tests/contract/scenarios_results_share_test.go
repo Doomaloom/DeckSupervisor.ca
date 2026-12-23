@@ -5,18 +5,8 @@ import (
 	"strings"
 )
 
-// Device share lifecycle goldens. A device share's success path needs values
-// the server generates (room id, host token, six digit codes) in LATER
-// requests, so each case below is a sequence of steps: step i becomes one
-// ordinary scenario whose Before steps replay steps 0..i-1 (their status is
-// asserted) and whose compared request is step i. Generated values are
-// captured from response bodies by shape (capture_test.go) and named in the
-// golden as {{VAR:ID}}, {{VAR:HOST}}, {{VAR:CODE}}...; values nobody needs
-// later are {{GEN:...}} with the shapes of resRules. Nothing generated is stored.
-//
-// The cases themselves (resCase) were the stateful TestResultsLive cases; what
-// still needs many requests or a cross-request comparison stays there.
-
+// These historical steps supply the input corpus for the guarded contract.
+// Keep captures named so the frozen scenario manifest remains reproducible.
 // resShareGens lets the golden writer turn generated spots into {{GEN:name}}.
 var resShareGens = []Gen{
 	{Name: "id", Find: regexp.MustCompile(`"id":"([0-9a-f]{48})"`)},

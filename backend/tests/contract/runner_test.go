@@ -84,7 +84,7 @@ type Scenario struct {
 // newClient never follows redirects, keeps no cookies and does not
 // decompress, so scenarios see exactly what the server sent.
 func newClient(localIP net.IP) *http.Client {
-	transport := &http.Transport{DisableCompression: true, DisableKeepAlives: true}
+	transport := &http.Transport{ExpectContinueTimeout: time.Second, DisableCompression: true, DisableKeepAlives: true}
 	if localIP != nil {
 		dialer := &net.Dialer{LocalAddr: &net.TCPAddr{IP: localIP}}
 		transport.DialContext = dialer.DialContext
@@ -115,6 +115,11 @@ func send(t *testing.T, c *http.Client, baseURL string, r Request, run string, v
 	}
 	for name, value := range r.Header {
 		req.Header.Set(name, expand(value, run, vars))
+	}
+	// A guard can reject multipart headers before reading any part. Waiting
+	// here lets the test see that response even when the server closes early.
+	if len(body) >= 32<<10 || strings.HasPrefix(req.Header.Get("Content-Type"), "multipart/") {
+		req.Header.Set("Expect", "100-continue")
 	}
 	resp, err := c.Do(req)
 	if err != nil {
@@ -168,6 +173,8 @@ func runScenarioSoft(t *testing.T, factory TargetFactory, s Scenario, soft *soft
 	}
 	fake.Overrides = s.Env
 	fake.RecordFields = s.UpstreamFields
+	// A request with stale cookies ends only that browser session.
+	logoutOK(fake)
 	if s.Upstream != nil {
 		s.Upstream(fake)
 	}
@@ -221,7 +228,9 @@ func TestScenarios(t *testing.T) {
 		for _, s := range scenarios() {
 			s := s
 			t.Run(s.Name, func(t *testing.T) {
-				globalFrozen.judgeScenario(t, tg.Name, s.Name, scenarioDiffs(t, tg.Factory, s))
+				for _, diff := range scenarioDiffs(t, tg.Factory, s) {
+					t.Error(diff)
+				}
 			})
 		}
 	})
@@ -233,10 +242,7 @@ func TestScenarios(t *testing.T) {
 // a deliberately different target is caught.
 func scenarioDiffs(t *testing.T, factory TargetFactory, s Scenario) []string {
 	t.Helper()
-	want, err := loadGolden(s)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, want := currentContract(t, s)
 	soft := &softErrors{}
 	got, window, vars := runScenarioSoft(t, factory, s, soft)
 	if len(soft.list) > 0 && got.Status == 0 {

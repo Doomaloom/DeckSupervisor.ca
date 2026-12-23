@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// Black-box route listing (plan B1 step 1). The manifest assertions walk the
-// legacy mux in this process, which is impossible for an external binary. The
+// External binaries cannot expose a Go router for tests to walk. The
 // probe works against any target: for every method/path pair of the frozen
 // inventory (internal/http/testdata/routes.txt) it sends one unauthenticated
 // request with the template filled by placeholder values, and the pair counts
@@ -40,9 +39,11 @@ func probePath(template string) string {
 }
 
 type probeResult struct {
-	Pair   string
-	Status int
-	Body   string
+	Pair     string
+	Status   int
+	Body     string
+	Headers  http.Header
+	Upstream []UpstreamOp
 }
 
 func (p probeResult) fallback() bool { return p.Status == 404 && p.Body == fallbackBody }
@@ -71,10 +72,13 @@ var nonRoutes = []string{
 func probeRoutes(t *testing.T, factory TargetFactory, inventory []string) (routes, others []probeResult) {
 	t.Helper()
 	fake := NewFake(t)
-	fake.t = &softErrors{} // an unauthenticated probe may or may not reach the upstream: not asserted
+	// Only sign-in and sign-up may contact the test provider.
+	fake.JSON(http.MethodPost, "/auth/v1/token", 400, "{}")
+	fake.JSON(http.MethodPost, "/auth/v1/signup", 400, "{}")
 	target := factory(t, fake)
 	client := newClient(nil)
 	one := func(method, path string) probeResult {
+		before := len(fake.Ops())
 		var body io.Reader
 		if method == "POST" || method == "PUT" || method == "PATCH" {
 			body = strings.NewReader("{}")
@@ -83,16 +87,20 @@ func probeRoutes(t *testing.T, factory TargetFactory, inventory []string) (route
 		if err != nil {
 			t.Fatal(err)
 		}
+		req.Header.Set("Origin", contractOrigin)
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			return probeResult{Pair: method + " " + path, Status: -1, Body: err.Error()}
+			t.Fatalf("%s %s: transport: %v", method, path, err)
 		}
 		defer resp.Body.Close()
-		raw, _ := io.ReadAll(resp.Body)
-		return probeResult{Pair: method + " " + path, Status: resp.StatusCode, Body: string(raw)}
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("%s %s: response: %v", method, path, err)
+		}
+		return probeResult{Pair: method + " " + path, Status: resp.StatusCode, Body: string(raw), Headers: resp.Header, Upstream: fake.Ops()[before:]}
 	}
 	for _, pair := range inventory {
 		method, template, _ := strings.Cut(pair, " ")
@@ -125,13 +133,13 @@ func routeProbeProblems(routes, others []probeResult) (unrouted, falseRouted []s
 
 func inventoryPairs(t *testing.T) []string {
 	t.Helper()
-	return sortedKeys(frozenPairs(t))
+	return sortedKeys(currentPairs(t))
 }
 
 func TestRouteProbe(t *testing.T) {
 	inventory := inventoryPairs(t)
-	if len(inventory) != 100 {
-		t.Fatalf("inventory has %d pairs, want 100", len(inventory))
+	if len(inventory) != 180 {
+		t.Fatalf("inventory has %d pairs, want 180", len(inventory))
 	}
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
 		routes, others := probeRoutes(t, tg.Factory, inventory)
@@ -142,6 +150,23 @@ func TestRouteProbe(t *testing.T) {
 		for _, p := range falseRouted {
 			t.Errorf("non-route answered by something other than the static fallback: %s", p)
 		}
+		// Pin the complete response for every pair, including origin, cookie
+		// and no-store headers. Routing alone cannot catch a changed guard.
+		expected := loadResponseGroups("testdata/guarded-routes.json")
+		if len(expected) != len(routes) {
+			t.Fatalf("%d route responses, want %d", len(routes), len(expected))
+		}
+		for _, result := range routes {
+			want, exists := expected[result.Pair]
+			if !exists {
+				t.Errorf("no response fixture for %s", result.Pair)
+				continue
+			}
+			got := Observed{Status: result.Status, Header: result.Headers, Body: []byte(result.Body), Upstream: result.Upstream}
+			for _, diff := range Compare(want, Ctx{}, got) {
+				t.Errorf("%s: %s", result.Pair, diff)
+			}
+		}
 		// How each routed pair answered: stable, readable, diffable between targets.
 		var lines []string
 		for _, r := range routes {
@@ -149,5 +174,34 @@ func TestRouteProbe(t *testing.T) {
 		}
 		sort.Strings(lines)
 		t.Logf("route probe, %d pairs, %d non-routes:\n%s", len(routes), len(others), strings.Join(lines, "\n"))
+	})
+}
+
+// The allowed-origin probes exercise the handlers. A cross-site write must
+// stop at the guard, even if a browser sends its session cookies.
+func TestUntrustedOriginCannotReachHandlers(t *testing.T) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		fake := NewFake(t)
+		target := tg.Factory(t, fake)
+		client := newClient(nil)
+		for _, pair := range inventoryPairs(t) {
+			method, template, _ := strings.Cut(pair, " ")
+			if method == http.MethodGet {
+				continue
+			}
+			response := send(t, client, target.BaseURL(), Request{
+				Method: method, Path: probePath(template),
+				Header: map[string]string{"Origin": "https://untrusted.example.invalid", "Cookie": "decksupervisor_access_token=stale"},
+				Body:   "{}",
+			}, "", nil)
+			body, err := io.ReadAll(response.Body)
+			response.Body.Close()
+			if err != nil || response.StatusCode != http.StatusForbidden || string(body) != "{\"error\":\"origin_not_allowed\"}\n" {
+				t.Errorf("%s: got %d %q (%v)", pair, response.StatusCode, body, err)
+			}
+		}
+		if calls := fake.Ops(); len(calls) != 0 {
+			t.Fatalf("cross-origin calls reached the provider: %v", calls)
+		}
 	})
 }

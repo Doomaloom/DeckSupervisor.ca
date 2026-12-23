@@ -361,46 +361,56 @@ func sessDeleteScenarios() []Scenario {
 	return list
 }
 
-// TestSessionsNullBodyAbortsConnection freezes a crash the scenario runner
-// cannot express (it has no way to assert "no response"): a JSON null body
-// decodes to a nil map and the handlers write into it, so net/http recovers the
-// panic and closes the connection without any response. After authentication
-// (and, for create and update, the profile lookup) nothing else is called.
-func TestSessionsNullBodyAbortsConnection(t *testing.T) {
+// A rejected write stops after authentication. A later valid write on
+// the same session still checks caller visibility and the expected revision.
+func TestSessionsValidateWrites(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		for _, c := range []struct {
-			name, method, path string
-			wantOps            []string
-		}{
-			{"create", "POST", "/api/sessions", []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
-			{"update", "PATCH", "/api/sessions/" + sessSID, []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
-			{"share", "POST", "/api/session-shares", []string{"GET /auth/v1/user"}},
+		fake := NewFake(t)
+		c := newGuardedClient(t, tg, fake, impUserID)
+		const path = "/api/sessions/" + sessSID
+		for _, tc := range []struct{ method, path, body string }{
+			{"POST", "/api/sessions", "null"},
+			{"PATCH", path, "null"},
+			{"PATCH", path, `{"season":"Winter"}`},
 		} {
-			c := c
-			t.Run(c.name, func(t *testing.T) {
-				fake := NewFake(t)
-				sessUp(sessAuth, sessProfile)(fake)
-				target := tg.Factory(t, fake)
-				vars := sessionVars()
-				req, err := http.NewRequest(c.method, target.BaseURL()+c.path, strings.NewReader("null"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Cookie", expand(sessCookieHeader, "", vars))
-				req.Header.Set("Content-Type", "application/json")
-				resp, err := newClient(nil).Do(req)
-				if err == nil {
-					resp.Body.Close()
-					globalFrozen.fatal(t, "TestSessionsNullBodyAbortsConnection", tg.Name, "got status %d, want the connection to be closed without a response", resp.StatusCode)
-				}
-				var got []string
-				for _, op := range fake.Ops() {
-					got = append(got, op.Method+" "+op.Path)
-				}
-				if strings.Join(got, "|") != strings.Join(c.wantOps, "|") {
-					t.Fatalf("upstream calls %v, want %v", got, c.wantOps)
-				}
-			})
+			checkGuardedCalls(t, c.json(t, tc.method, tc.path, tc.body), 400)
+		}
+		// Session shares are retired and must not call any provider.
+		retired := c.json(t, "POST", "/api/session-shares", "null")
+		if retired.Status != 404 || retired.Body != `{"error":"not_found"}`+"\n" || len(retired.Upstream) != 0 {
+			t.Fatal("retired session sharing should return a fixed 404 without upstream calls")
+		}
+
+		fake.JSON("POST", "/rest/v1/rpc/create_session", 200, `"`+sessSID+`"`)
+		fake.JSON("POST", "/rest/v1/rpc/my_session_snapshot", 200,
+			`{"account_id":"`+impUserID+`","centres":[],"instructors":[],"classes":[],"pools":[],
+            "sessions":[{"id":"`+sessSID+`","responsible":true,"revision":1}]}`)
+		body := `{"program_id":"` + guardedProgram + `","centre_id":"` + guardedCentre + `",
+            "weekday":1,"start_date":"2026-09-14","end_date":"2026-12-07","start_time":"17:30","end_time":"18:30"}`
+		created := c.json(t, "POST", "/api/sessions", body)
+		checkGuardedCalls(t, created, 200, "POST /rest/v1/rpc/create_session", "POST /rest/v1/rpc/my_session_snapshot")
+		if !strings.Contains(created.Body, `"id":"`+sessSID+`"`) {
+			t.Fatal("missing saved session")
+		}
+
+		fake.On("POST", "/rest/v1/rpc/update_session", func(w http.ResponseWriter, r *http.Request) {
+			args := jsonBody(r)
+			if args["p_session"] != sessSID || args["p_expected_revision"] != float64(1) {
+				t.Error("wrong session or revision forwarded to update_session")
+			}
+			impReply(w, 200, `{"id":"`+sessSID+`","season":"Winter","revision":2}`)
+		})
+		patch := `{"season":"Winter","expected_revision":1}`
+		saved := c.json(t, "PATCH", path, patch)
+		checkGuardedCalls(t, saved, 200, "POST /rest/v1/rpc/update_session")
+		if !strings.Contains(saved.Body, `"revision":2`) {
+			t.Fatal("missing updated revision")
+		}
+		fake.JSON("POST", "/rest/v1/rpc/update_session", 409, `{"code":"40001","message":"private detail"}`)
+		stale := c.json(t, "PATCH", path, patch)
+		checkGuardedCalls(t, stale, 409, "POST /rest/v1/rpc/update_session")
+		if stale.Body != `{"error":"stale"}`+"\n" {
+			t.Fatal("stale revision should return a fixed error")
 		}
 	})
 }

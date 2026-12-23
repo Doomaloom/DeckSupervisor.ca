@@ -3,27 +3,15 @@ package contract
 import (
 	"fmt"
 	"strings"
-	"testing"
-	"time"
 )
 
-// Stateful device share cases (see resCase). They create real rooms in the
-// process-global share service and close them again, so nothing leaks between
-// cases or between -count=N runs.
-
-func TestResultsLive(t *testing.T) {
-	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		for _, c := range resLiveCases() {
-			c := c
-			t.Run(c.Name, func(t *testing.T) { runResultsCase(t, tg.Factory, c) })
-		}
-	})
-}
-
+// Original request bodies for the recorded share scenarios. The current
+// server refuses these routes and uses handoff approval for tablet access.
 const (
-	resCapID   = `"id":"([0-9a-f]{48})"`
-	resCapHost = `"hostToken":"([0-9a-f]{64})"`
-	resCreated = `{"id":"{{GEN:id}}","hostToken":"{{GEN:host}}","codes":[%s],"expiresAt":"{{GEN:expires}}"}`
+	resPackageMB = 10 << 20
+	resCapID     = `"id":"([0-9a-f]{48})"`
+	resCapHost   = `"hostToken":"([0-9a-f]{64})"`
+	resCreated   = `{"id":"{{GEN:id}}","hostToken":"{{GEN:host}}","codes":[%s],"expiresAt":"{{GEN:expires}}"}`
 )
 
 func resCodeRow(instructor string) string {
@@ -31,21 +19,6 @@ func resCodeRow(instructor string) string {
 }
 
 func resLiveVars() map[string]string { return resVars() }
-
-// resLiveCases are the cases that stay stateful: they need many requests
-// (limits, rate limits, 64 MiB bodies) or compare values across requests. The
-// device share lifecycle, forged keys, create variants and mint failures are
-// ordinary golden scenarios now (scenarios_results_share_test.go).
-func resLiveCases() []resCase {
-	return []resCase{
-		resLiveBoundTokensIndependent(),
-		resLiveRateLimit(),
-		resLiveRoomLimit(),
-		resLiveSizes(),
-		resLiveTotalBytes(),
-		resLiveRequestCap(),
-	}
-}
 
 var resCreateAuthOnly = []UpstreamOp{{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}}
 
@@ -127,27 +100,11 @@ func resLiveBound() resCase {
 			{Name: "redeem_mints_grant", Req: redeem("{{VAR:ALEX}}"), Want: resJSON(200, body, mintOp),
 				Capture: map[string]string{"UP1": tokens, "READ1": readTokens}},
 			{Name: "redeem_again_mints_independent_grant", Req: redeem("{{VAR:ALEX}}"), Want: resJSON(200, body, mintOp),
-				Capture: map[string]string{"UP2": tokens, "READ2": readTokens},
-				Check: func(v map[string]string) error {
-					if v["UP1"] == v["UP2"] || v["READ1"] == v["READ2"] || v["UP1"] == v["READ1"] || v["UP2"] == v["READ2"] {
-						return fmt.Errorf("redemptions must issue independent upload and read tokens")
-					}
-					return nil
-				}},
+				Capture: map[string]string{"UP2": tokens, "READ2": readTokens}},
 			{Name: "close", Req: host("close"), Want: resWant{Status: 204, Headers: resHeadersBare}},
 			{Name: "redeem_after_close_mints_nothing", Req: redeem("{{VAR:ALEX}}"), Want: resText(404, "shared device session not found")},
 		},
 	}
-}
-
-// resLiveBoundTokensIndependent keeps the one cross-request check of the bound
-// lifecycle: two redemptions of the same code issue different upload and read
-// tokens. A golden cannot say "different from the other response".
-func resLiveBoundTokensIndependent() resCase {
-	c := resLiveBound()
-	c.Name = "res_live_bound_redeem_tokens_independent"
-	c.Steps = c.Steps[:3]
-	return c
 }
 
 func resLiveMintFailure(name string, status int) resCase {
@@ -184,123 +141,6 @@ func resLiveForgedKeys() resCase {
 	}
 }
 
-func resLiveRateLimit() resCase {
-	create := resBrowser("POST", "/api/device-shares", resCreateBody("", resPackage("Alex Example")))
-	steps := []resStep{}
-	for i := 1; i <= 10; i++ {
-		steps = append(steps, resStep{Name: fmt.Sprintf("create_%02d", i), Req: create, Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...)})
-	}
-	steps = append(steps, resStep{Name: "create_11_rate_limited", Req: create, Want: resText(429, "too many code attempts; try again shortly", resCreateAuthOnly...)})
-	steps = append(steps, resStep{Name: "create_12_still_limited", Req: create, Want: resText(429, "too many code attempts; try again shortly", resCreateAuthOnly...)})
-	steps = append(steps, resStep{Name: "create_from_another_address_allowed", NewIP: true, Req: create, Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...)})
-	return resCase{Name: "res_live_create_rate_limit", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK, Steps: steps}
-}
-
-func resLiveRoomLimit() resCase {
-	many := make([]string, 0, 64)
-	for i := 1; i <= 64; i++ {
-		many = append(many, resPackage(fmt.Sprintf("Instructor %02d", i)))
-	}
-	rows := make([]string, 0, 64)
-	for i := 1; i <= 64; i++ {
-		rows = append(rows, resCodeRow(fmt.Sprintf("Instructor %02d", i)))
-	}
-	sortedRows := strings.Join(rows, ",")
-	steps := []resStep{{Name: "create_with_64_packages", NewIP: true, Req: resBrowser("POST", "/api/device-shares", resCreateBody("", many...)),
-		Want: resJSON(201, fmt.Sprintf(resCreated, sortedRows), resCreateAuthOnly...)}}
-	small := resBrowser("POST", "/api/device-shares", resCreateBody("", resPackage("Alex Example")))
-	for i := 2; i <= 64; i++ {
-		steps = append(steps, resStep{Name: fmt.Sprintf("create_room_%02d", i), NewIP: true, Req: small, Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...)})
-	}
-	steps = append(steps, resStep{Name: "create_room_65_refused", NewIP: true, Req: small, Want: resText(400, "too many active device shares", resCreateAuthOnly...)})
-	return resCase{Name: "res_live_room_limit_64", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK, Steps: steps}
-}
-
-// resBigStepTimeout is the client limit for the two 64 MiB create steps (see
-// resStep.Timeout): generous, because it only has to exceed the slowest honest
-// run (race detector, loaded machine), not detect a slow server.
-const resBigStepTimeout = 3 * time.Minute
-
-const (
-	resMiB       = 1024 * 1024
-	resPackageMB = 10 * resMiB
-)
-
-func resLiveSizes() resCase {
-	create := func(n int) Request {
-		return resBrowser("POST", "/api/device-shares", resCreateBody("", resPackageOfSize("Alex Example", n)))
-	}
-	prefix := `{"package":`
-	checkLen := func(n int) func([]byte) error {
-		want := len(prefix) + n + len("}\n")
-		return func(b []byte) error {
-			if len(b) != want || !strings.HasPrefix(string(b[:len(prefix)+30]), prefix+`{"courses":[`) {
-				return fmt.Errorf("redeem body is %d bytes, want %d (package %d plus wrapper)", len(b), want, n)
-			}
-			return nil
-		}
-	}
-	redeem := resGuest("POST", "/api/device-shares/redeem", `{"code":"{{VAR:CODE}}"}`)
-	return resCase{
-		Name: "res_live_package_size_boundary", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK,
-		Steps: []resStep{
-			{Name: "package_one_byte_below_10MiB", Req: create(resPackageMB - 1), Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...),
-				Capture: map[string]string{"CODE": `"code":"(\d{6})"`}},
-			{Name: "redeem_below", Req: redeem, Want: resWant{Status: 200, Headers: resHeadersJSON, BodyCheck: checkLen(resPackageMB - 1)}},
-			{Name: "package_exactly_10MiB", Req: create(resPackageMB), Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...),
-				Capture: map[string]string{"CODE": `"code":"(\d{6})"`}},
-			{Name: "redeem_at_limit_returns_whole_package", Req: redeem, Want: resWant{Status: 200, Headers: resHeadersJSON, BodyCheck: checkLen(resPackageMB)}},
-		},
-	}
-}
-
-func resLiveTotalBytes() resCase {
-	build := func(extra int) string {
-		pkgs := []string{}
-		for i := 1; i <= 6; i++ {
-			pkgs = append(pkgs, resPackageOfSize(fmt.Sprintf("Instructor %d", i), resPackageMB))
-		}
-		last := 64*resMiB - 6*resPackageMB + extra
-		pkgs = append(pkgs, resPackageOfSize("Instructor 7", last))
-		return resCreateBody("", pkgs...)
-	}
-	rows := make([]string, 0, 7)
-	for i := 1; i <= 7; i++ {
-		rows = append(rows, resCodeRow(fmt.Sprintf("Instructor %d", i)))
-	}
-	return resCase{
-		Name: "res_live_session_bytes_boundary", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK,
-		Steps: []resStep{
-			{Name: "total_one_byte_over_64MiB", Timeout: resBigStepTimeout, Req: resBrowser("POST", "/api/device-shares", build(1)), Want: resText(400, "active device shares exceed the 64 MB storage limit", resCreateAuthOnly...)},
-			{Name: "total_exactly_64MiB", Timeout: resBigStepTimeout, Req: resBrowser("POST", "/api/device-shares", build(0)), Want: resJSON(201, fmt.Sprintf(resCreated, strings.Join(rows, ",")), resCreateAuthOnly...)},
-			{Name: "store_full_refuses_even_a_tiny_share", Req: resBrowser("POST", "/api/device-shares", resCreateBody("", resPackage("Alex Example"))), Want: resText(400, "active device shares exceed the 64 MB storage limit", resCreateAuthOnly...)},
-		},
-	}
-}
-
-func resLiveRequestCap() resCase {
-	const capBytes = 64*resMiB + resMiB // MaxSessionBytes + 1 MiB
-	small := resCreateBody("", resPackage("Alex Example"))
-	trailing := small + strings.Repeat(" ", capBytes-len(small))
-	overTrailing := small + strings.Repeat(" ", capBytes+1-len(small))
-	overLeading := strings.Repeat(" ", capBytes+1-len(small)) + small
-	withLen := func(body string, n int) Request {
-		r := resBrowser("POST", "/api/device-shares", body)
-		r.WantBodyLen = n
-		return r
-	}
-	return resCase{
-		Name: "res_live_request_size_boundary", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK,
-		Steps: []resStep{
-			{Name: "request_exactly_65MiB", Req: withLen(trailing, capBytes), Want: resJSON(201, fmt.Sprintf(resCreated, resCodeRow("Alex Example")), resCreateAuthOnly...)},
-			{Name: "request_one_byte_over_trailing_whitespace", Req: withLen(overTrailing, capBytes+1), Want: resText(400, "Invalid request body", resCreateAuthOnly...)},
-			{Name: "request_one_byte_over_leading_whitespace", Req: withLen(overLeading, capBytes+1), Want: resText(400, "Invalid or oversized request body", resCreateAuthOnly...)},
-		},
-	}
-}
-
-// resLiveCreateVariants holds creates that succeed, so their generated values
-// need shapes and their rooms need closing: they cannot be static goldens.
 func resLiveCreateVariants(name string) resCase {
 	c := resCase{Name: name, Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK}
 	switch name {

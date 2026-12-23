@@ -152,13 +152,6 @@ func (h httpTarget) Name() string    { return h.name }
 func (h httpTarget) BaseURL() string { return h.url }
 func (h httpTarget) TempDir() string { return h.tmp }
 
-// StartCurrentTarget starts the current server in-process. The writers and the
-// mutant controls always use it: they must never depend on CONTRACT_TARGET.
-func StartCurrentTarget(t *testing.T, upstream *Fake) Target {
-	t.Helper()
-	return inProcessKind{}.Start(t, upstream.EnvMap())
-}
-
 // inProcessKind builds the production stack (internal/app.New) in the test
 // process and serves it from an httptest server on an ephemeral loopback port.
 // Every Start constructs a new app, which owns all process-scoped state, so two

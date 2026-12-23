@@ -53,7 +53,7 @@ func TestExternalTargetGivesExactlyTheEnvironment(t *testing.T) {
 	wrapper := writeScript(t, `{ env | grep -v '^\(PWD\|SHLVL\|_\|OLDPWD\)=' | sort; echo "cwd=$(pwd)"; ls ../frontend/dist 2>&1; } > "$SEEN"
 exec "$REAL"`)
 	// The wrapper itself needs SEEN and REAL; they are part of the handed environment.
-	env := map[string]string{"SUPABASE_URL": "http://127.0.0.1:1", "SUPABASE_ANON_KEY": "", "SEEN": seen, "REAL": real}
+	env := map[string]string{"ALLOWED_ORIGINS": contractOrigin, "SESSION_ENVELOPE_KEY": contractKey, "SUPABASE_URL": "http://127.0.0.1:1", "SUPABASE_ANON_KEY": "", "SEEN": seen, "REAL": real}
 	target, err := (externalKind{name: "candidate", bin: wrapper}).start(t, env)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ exec "$REAL"`)
 		}
 	}
 	got := strings.Join(keys, ",")
-	if want := "PATH,PORT,REAL,SEEN,SUPABASE_ANON_KEY,SUPABASE_URL,TMPDIR"; got != want {
+	if want := "ALLOWED_ORIGINS,PATH,PORT,REAL,SEEN,SESSION_ENVELOPE_KEY,SUPABASE_ANON_KEY,SUPABASE_URL,TMPDIR"; got != want {
 		t.Fatalf("server environment keys %s, want %s\n%s", got, want, raw)
 	}
 	if strings.Contains(string(raw), "must-not-reach") || !strings.Contains(string(raw), "No such file") {

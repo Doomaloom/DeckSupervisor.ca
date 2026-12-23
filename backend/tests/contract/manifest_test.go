@@ -59,6 +59,8 @@ func sortedKeys(set map[string]bool) []string {
 // routerPairs walks the live router (before any static fallback).
 func routerPairs(t *testing.T) map[string]bool {
 	t.Helper()
+	t.Setenv("ALLOWED_ORIGINS", contractOrigin)
+	t.Setenv("SESSION_ENVELOPE_KEY", contractKey)
 	pairs := map[string]bool{}
 	err := httpapi.NewRouter().Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		template, err := route.GetPathTemplate()
@@ -77,10 +79,19 @@ func routerPairs(t *testing.T) map[string]bool {
 	return pairs
 }
 
-// frozenPairs reads the checked-in inventory the router test also guards.
 func frozenPairs(t *testing.T) map[string]bool {
 	t.Helper()
-	file, err := os.Open("../../internal/http/testdata/routes.txt")
+	return readPairs(t, "testdata/historical-routes.txt")
+}
+
+func currentPairs(t *testing.T) map[string]bool {
+	t.Helper()
+	return readPairs(t, "../../internal/http/testdata/routes.txt")
+}
+
+func readPairs(t *testing.T, path string) map[string]bool {
+	t.Helper()
+	file, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,14 +131,14 @@ func TestManifestPairSetEqualsRouteInventory(t *testing.T) {
 		}
 		manifest[row.Pair()] = true
 	}
-	for name, inventory := range map[string]map[string]bool{"frozen fixture routes.txt": frozenPairs(t), "live router": routerPairs(t)} {
-		missing, extra := diffSets(inventory, manifest)
-		for _, p := range missing {
-			t.Errorf("route in %s has no manifest row: %s", name, p)
-		}
-		for _, p := range extra {
-			t.Errorf("manifest row has no route in %s: %s", name, p)
-		}
+	if missing, extra := diffSets(currentPairs(t), routerPairs(t)); len(missing)+len(extra) > 0 {
+		t.Errorf("current router differs from routes.txt, missing %v, extra %v", missing, extra)
+	}
+	if missing, _ := diffSets(manifest, currentPairs(t)); len(missing) > 0 {
+		t.Errorf("historical client routes missing from the current API: %v", missing)
+	}
+	if missing, extra := diffSets(frozenPairs(t), manifest); len(missing)+len(extra) > 0 {
+		t.Errorf("historical manifest differs from historical-routes.txt, missing %v, extra %v", missing, extra)
 	}
 	if len(manifest) != 100 {
 		t.Errorf("manifest has %d pairs, want 100", len(manifest))

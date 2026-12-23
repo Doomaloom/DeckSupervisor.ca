@@ -5,275 +5,390 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
-// These tests need real concurrency, many requests or a failed connection, which
-// a single golden request cannot show. They use the real random source and read
-// codes and ids from responses at run time; nothing generated is stored.
+const (
+	plannerPath     = "/api/planner-shares"
+	plannerOwner    = "00000000-0000-4000-8000-000000000061"
+	plannerEditor   = "00000000-0000-4000-8000-000000000062"
+	plannerOutsider = "00000000-0000-4000-8000-000000000063"
+	plannerBody     = `{"displayName":"Host","allowedAccountIds":["` + plannerEditor + `"],"dataset":{
+		"classes":[{"classKey":"K1","participantIds":["swimmer-a1"]}],
+		"participants":[{"id":"swimmer-a1","name":"Synthetic Swimmer","classKey":"K1"}]}}`
+)
 
-type plClient struct {
-	t    *testing.T
-	c    *http.Client
-	base string
+// The two browsers use the same target, each with its own signed session.
+// Changing the editor's designation must affect the very next room operation.
+type plannerClients struct {
+	host, editor *guardedClient
+	revokeEditor atomic.Bool
 }
 
-func newPlClient(t *testing.T, tg targetSpec) *plClient {
+func plannerBrowsers(t *testing.T, tg targetSpec) *plannerClients {
 	t.Helper()
+	p := new(plannerClients)
 	fake := NewFake(t)
-	target := tg.Factory(t, fake)
-	return &plClient{t: t, c: newClient(nil), base: target.BaseURL()}
-}
-
-func (p *plClient) do(method, path, body string) (int, []byte, error) {
-	req, err := http.NewRequest(method, p.base+path, strings.NewReader(body))
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	req.Header.Set("Origin", plOrigin)
-	resp, err := p.c.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, raw, nil
-}
-
-type plSession struct {
-	ParticipantID string `json:"participantId"`
-	Session       struct {
-		Code    string `json:"code"`
-		Version int    `json:"version"`
-		Dataset struct {
-			Classes     []map[string]any          `json:"classes"`
-			CallRecords map[string]map[string]any `json:"callRecords"`
-		} `json:"dataset"`
-	} `json:"session"`
-}
-
-func (p *plClient) must(method, path, body string, want int) plSession {
-	p.t.Helper()
-	status, raw, err := p.do(method, path, body)
-	if err != nil {
-		p.t.Fatalf("%s %s: %v", method, path, err)
-	}
-	if status != want {
-		p.t.Fatalf("%s %s: status %d, want %d (%s)", method, path, status, want, raw)
-	}
-	var out plSession
-	if status == 200 {
-		if err := json.Unmarshal(raw, &out); err != nil {
-			p.t.Fatalf("%s %s: %v", method, path, err)
+	fake.On("POST", "/rest/v1/rpc/my_capabilities", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "+guardedToken(""))
+		if !ok || (id != plannerOwner && id != plannerEditor && id != plannerOutsider) {
+			t.Error("planner capability check missing its account bearer")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
 		}
+		designations := `[{"programId":"00000000-0000-4000-8000-000000000064"}]`
+		if id == plannerEditor && p.revokeEditor.Load() {
+			designations = "[]"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"accountId":%q,"emailConfirmed":true,"roles":[{"role":"instructor","scopes":[]}],"designations":%s}`, id, designations)
+	})
+	p.host = newGuardedClient(t, tg, fake, plannerOwner)
+	p.editor = p.host.signInAs(t, plannerEditor)
+	return p
+}
+
+type plannerView struct {
+	Code, ParticipantID, HostParticipantID, Error string
+	Version                                       int
+	OK, Unchanged                                 bool
+	Participants                                  []struct{ IsHost bool }
+	LocationOverrides                             map[string]string
+	Dataset                                       *struct {
+		Classes []struct {
+			PlanningStatus, PlannedMoveTime, BarcodeCancelledAt string
+			LaneIndex                                           int
+		}
+		CallRecords map[string]struct{ Notes string }
 	}
-	return out
 }
 
-// room creates a share and joins one more participant.
-func (p *plClient) room() (code, host, guest string, version int) {
-	p.t.Helper()
-	created := p.must("POST", "/api/planner-shares", plCreateBody, 200)
-	code, host = created.Session.Code, created.ParticipantID
-	joined := p.must("POST", "/api/planner-shares/"+code+"/join", `{"displayName":"Guest Two"}`, 200)
-	return code, host, joined.ParticipantID, joined.Session.Version
+func plannerResponse(t *testing.T, reply probeResult, status int) plannerView {
+	t.Helper()
+	if reply.Status != status {
+		t.Fatalf("%s returned %d, want %d", reply.Pair, reply.Status, status)
+	}
+	var view plannerView
+	if status < 400 || status == 409 {
+		if err := json.Unmarshal([]byte(reply.Body), &view); err != nil {
+			t.Fatalf("%s returned invalid JSON: %v", reply.Pair, err)
+		}
+	} else if strings.Contains(reply.Body, "Synthetic Swimmer") {
+		t.Fatalf("%s exposed roster data on rejection", reply.Pair)
+	}
+	return view
 }
 
-// Two participants hammer the same class through every mutation route. There is
-// no version check or conflict response: every write succeeds, the version goes
-// up by exactly one per write (so all returned versions are distinct and dense)
-// and the last write to be applied wins. Run under -race.
+func (p *plannerClients) create(t *testing.T) (path, host string) {
+	t.Helper()
+	room := plannerResponse(t, p.host.json(t, "POST", plannerPath, plannerBody), 201)
+	if len(room.Code) != 6 || room.ParticipantID == "" || room.HostParticipantID != room.ParticipantID || room.Version != 1 {
+		t.Fatal("invalid planner creation response")
+	}
+	return plannerPath + "/" + room.Code, room.ParticipantID
+}
+
+func (p *plannerClients) join(t *testing.T, path, host string) string {
+	t.Helper()
+	result := p.editor.json(t, "POST", path+"/join", `{"displayName":"Editor"}`)
+	joined := plannerResponse(t, result, 200)
+	if joined.ParticipantID == "" || joined.Version != 1 || strings.Contains(result.Body, host) {
+		t.Fatal("join should grant a distinct participant ID and preserve the room version")
+	}
+	return joined.ParticipantID
+}
+
+// Release all prepared requests together, even when go test uses -parallel=1.
+// Use the signed-in clients directly because provider calls can interleave.
+func plannerRace(t *testing.T, path string, n int, request func(int) (*guardedClient, string)) []probeResult {
+	t.Helper()
+	replies := make([]probeResult, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range replies {
+		c, body := request(i)
+		req, err := http.NewRequest("POST", c.target.BaseURL()+path, strings.NewReader(body))
+		if err != nil {
+			t.Errorf("prepare planner request: %v", err)
+			continue
+		}
+		req.Header.Set("Origin", contractOrigin)
+		req.Header.Set("Content-Type", "application/json")
+		wg.Go(func() {
+			<-start
+			resp, err := c.client.Do(req)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer resp.Body.Close()
+			data, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			replies[i] = probeResult{Pair: "POST " + path, Status: resp.StatusCode, Body: string(data)}
+		})
+	}
+	close(start)
+	wg.Wait()
+	return replies
+}
+
+type plannerEdit struct {
+	route, fields string
+	values        [2]string
+	read          func(plannerView) string
+}
+
+func (e plannerEdit) body(id string, version, writer int) string {
+	return fmt.Sprintf(`{"participantId":%q,"version":%d,%s}`, id, version, fmt.Sprintf(e.fields, e.values[writer]))
+}
+
+var plannerEdits = []plannerEdit{
+	{"class-status", `"classKey":"K1","status":"%s"`, [2]string{"active", "cancelled"},
+		func(v plannerView) string { return v.Dataset.Classes[0].PlanningStatus }},
+	{"class-lanes", `"classLaneIndexes":{"K1":%s}`, [2]string{"2", "3"},
+		func(v plannerView) string { return strconv.Itoa(v.Dataset.Classes[0].LaneIndex) }},
+	{"class-metadata", `"classKey":"K1","barcodeCancelledAt":"%s"`, [2]string{"2026-09-12T10:00:00Z", "2026-09-12T11:00:00Z"},
+		func(v plannerView) string { return v.Dataset.Classes[0].BarcodeCancelledAt }},
+	{"class-move", `"classKey":"K1","plannedMoveType":"new_time","plannedMoveTime":"%s"`, [2]string{"9:00 AM", "10:00 AM"},
+		func(v plannerView) string { return v.Dataset.Classes[0].PlannedMoveTime }},
+	{"details", `"locationOverrides":{"Cedar":"%s"}`, [2]string{"North Pool", "South Pool"},
+		func(v plannerView) string { return v.LocationOverrides["Cedar"] }},
+	{"call-record", `"participantRecordId":"swimmer-a1","update":{"notes":"%s"}`, [2]string{"Called", "Left message"},
+		func(v plannerView) string { return v.Dataset.CallRecords["swimmer-a1"].Notes }},
+	{"save-state", `"classStatuses":{"K1":"%s"}`, [2]string{"saved A", "saved B"},
+		func(v plannerView) string { return v.Dataset.Classes[0].PlanningStatus }},
+}
+
+func (e plannerEdit) check(t *testing.T, v plannerView, version, writer int) {
+	t.Helper()
+	if v.Version != version || v.Dataset == nil || len(v.Dataset.Classes) != 1 || e.read(v) != e.values[writer] {
+		t.Fatalf("%s should contain writer %d's change at version %d", e.route, writer, version)
+	}
+}
+
 func TestPlannerConcurrentWritersOnSameClass(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		p := newPlClient(t, tg)
-		code, host, guest, v0 := p.room()
-		const perWriter = 20
-		type write struct{ route, body string }
-		writes := func(id, tag string, i int) []write {
-			return []write{
-				{"class-status", fmt.Sprintf(`{"participantId":%q,"classKey":"K1","status":"%s-%d"}`, id, tag, i)},
-				{"class-lanes", fmt.Sprintf(`{"participantId":%q,"classLaneIndexes":{"K1":%d}}`, id, i)},
-				{"class-metadata", fmt.Sprintf(`{"participantId":%q,"classKey":"K1","barcodeCancelledAt":"%s-%d"}`, id, tag, i)},
-				{"class-move", fmt.Sprintf(`{"participantId":%q,"classKey":"K1","plannedMoveType":"new_time","plannedMoveTime":"%s-%d"}`, id, tag, i)},
-				{"call-record", fmt.Sprintf(`{"participantId":%q,"participantRecordId":"REC-1","update":{"notes":"%s-%d"}}`, id, tag, i)},
-				{"save-state", fmt.Sprintf(`{"participantId":%q,"classStatuses":{"K1":"%s-save-%d"}}`, id, tag, i)},
+		p := plannerBrowsers(t, tg)
+		path, host := p.create(t)
+		clients := []*guardedClient{p.host, p.editor}
+		ids := []string{host, p.join(t, path, host)}
+		version := 1
+		var committed plannerView
+		for _, edit := range plannerEdits {
+			route := path + "/" + edit.route
+			results := plannerRace(t, route, 2, func(i int) (*guardedClient, string) {
+				return clients[i], edit.body(ids[i], version, i)
+			})
+			winner := 0
+			if results[1].Status == 200 {
+				winner = 1
 			}
-		}
-		var mu sync.Mutex
-		var versions []int
-		var wg sync.WaitGroup
-		for _, who := range []struct{ id, tag string }{{host, "host"}, {guest, "guest"}} {
-			who := who
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				last := 0
-				for i := 0; i < perWriter; i++ {
-					for _, w := range writes(who.id, who.tag, i) {
-						status, raw, err := p.do("POST", "/api/planner-shares/"+code+"/"+w.route, w.body)
-						if err != nil || status != 200 {
-							t.Errorf("%s: status %d err %v body %s", w.route, status, err, raw)
-							return
-						}
-						var out plSession
-						if err := json.Unmarshal(raw, &out); err != nil {
-							t.Error(err)
-							return
-						}
-						if out.Session.Version <= last {
-							t.Errorf("%s: version %d did not increase past %d for the same writer", who.tag, out.Session.Version, last)
-						}
-						last = out.Session.Version
-						mu.Lock()
-						versions = append(versions, last)
-						mu.Unlock()
-					}
-				}
-			}()
-		}
-		wg.Wait()
-		total := 2 * perWriter * 6
-		if len(versions) != total {
-			t.Fatalf("got %d successful writes, want %d", len(versions), total)
-		}
-		sort.Ints(versions)
-		for i, v := range versions {
-			if v != v0+1+i {
-				t.Fatalf("versions are not dense and distinct: position %d is %d, want %d", i, v, v0+1+i)
+			loser := 1 - winner
+			version++
+			edit.check(t, plannerResponse(t, results[winner], 200), version, winner)
+			conflict := plannerResponse(t, results[loser], 409)
+			if conflict.Error != "conflict" || conflict.Version != version || conflict.Dataset != nil {
+				t.Fatalf("%s should report the committed version %d without a dataset", edit.route, version)
 			}
+
+			// The second writer must see the winning edit before submitting a
+			// new edit against that version. Both commits advance exactly once.
+			fresh := clients[loser].json(t, "GET", path+"?participantId="+ids[loser], "")
+			edit.check(t, plannerResponse(t, fresh, 200), version, winner)
+			revised := clients[loser].json(t, "POST", route, edit.body(ids[loser], version, loser))
+			committed = plannerResponse(t, revised, 200)
+			edit.check(t, committed, version+1, loser)
+			version++
 		}
-		final := p.must("GET", "/api/planner-shares/"+code+"?participantId="+host, "", 200)
-		if final.Session.Version != v0+total {
-			t.Fatalf("final version %d, want %d", final.Session.Version, v0+total)
+		final := plannerResponse(t, p.host.json(t, "GET", path+"?participantId="+host, ""), 200)
+		if final.Version != 1+2*len(plannerEdits) {
+			t.Fatalf("final version %d includes missing or duplicate writes", final.Version)
 		}
-		// Last writer wins, whichever it was: the stored values are one writer's last values.
-		k1 := final.Session.Dataset.Classes[0]
-		status, _ := k1["planningStatus"].(string)
-		if !strings.HasSuffix(status, fmt.Sprintf("save-%d", perWriter-1)) {
-			t.Errorf("planningStatus %q is not a final save-state write", status)
+		if !reflect.DeepEqual(final.Dataset, committed.Dataset) || !reflect.DeepEqual(final.LocationOverrides, committed.LocationOverrides) {
+			t.Fatal("the final room differs from the last acknowledged save")
 		}
 	})
 }
 
-// A concurrent create/join/leave/close storm must leave no deadlock and a
-// consistent room: the host id always names a listed participant.
 func TestPlannerConcurrentJoinLeaveAndClose(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		p := newPlClient(t, tg)
-		created := p.must("POST", "/api/planner-shares", plCreateBody, 200)
-		code, host := created.Session.Code, created.ParticipantID
-		var wg sync.WaitGroup
-		for i := 0; i < 8; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				joined := p.must("POST", "/api/planner-shares/"+code+"/join", `{"displayName":"Guest"}`, 200)
-				id := joined.ParticipantID
-				p.must("POST", "/api/planner-shares/"+code+"/heartbeat", `{"participantId":"`+id+`"}`, 200)
-				p.must("POST", "/api/planner-shares/"+code+"/leave", `{"participantId":"`+id+`"}`, 204)
-			}()
+		p := plannerBrowsers(t, tg)
+		path, host := p.create(t)
+		const tabs = 8
+		joins := plannerRace(t, path+"/join", tabs, func(i int) (*guardedClient, string) {
+			return p.editor, fmt.Sprintf(`{"displayName":"Editor %d"}`, i)
+		})
+		participants := make([]string, tabs)
+		seen := map[string]bool{host: true}
+		for i, result := range joins {
+			joined := plannerResponse(t, result, 200)
+			id := joined.ParticipantID
+			if id == "" || seen[id] || strings.Contains(result.Body, host) {
+				t.Fatal("join reused or exposed a private participant ID")
+			}
+			seen[id] = true
+			participants[i] = id
 		}
-		wg.Wait()
-		room := p.must("GET", "/api/planner-shares/"+code+"?participantId="+host, "", 200)
-		if got := len(room.Session.Dataset.Classes); got != 3 {
-			t.Fatalf("classes %d", got)
-		}
-		p.must("POST", "/api/planner-shares/"+code+"/close", `{"participantId":"`+host+`"}`, 204)
-		p.must("GET", "/api/planner-shares/"+code+"?participantId="+host, "", 404)
-	})
-}
-
-// A participant id with surrounding spaces passes the lookup (which trims) and
-// then indexes the participant map with the raw text. The handler panics, the
-// server drops the connection (the client sees an error, not a status), and the
-// room stays usable because the lock is released by defer.
-func TestPlannerPaddedParticipantIDDropsConnection(t *testing.T) {
-	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		p := newPlClient(t, tg)
-		code, host, _, _ := p.room()
-		padded := " " + host + " "
-		cases := []struct{ route, body string }{
-			{"heartbeat", `{"participantId":"` + padded + `"}`},
-			{"class-status", `{"participantId":"` + padded + `","classKey":"K1","status":"x"}`},
-			{"class-lanes", `{"participantId":"` + padded + `","classLaneIndexes":{"K1":1}}`},
-			{"class-move", `{"participantId":"` + padded + `","classKey":"K1"}`},
-			{"class-metadata", `{"participantId":"` + padded + `","classKey":"K1"}`},
-			{"call-record", `{"participantId":"` + padded + `","participantRecordId":"REC-1","update":{}}`},
-			{"save-state", `{"participantId":"` + padded + `"}`},
-		}
-		version := 1 // joining does not change the version
-		for _, tc := range cases {
-			status, _, err := p.do("POST", "/api/planner-shares/"+code+"/"+tc.route, tc.body)
-			if err == nil {
-				if globalFrozen.nonfatal(t, "TestPlannerPaddedParticipantIDDropsConnection", tg.Name, "%s: got status %d, want a dropped connection (handler panics)", tc.route, status) {
-					continue // the checks below describe the defective flow
+		poll := func(count int) {
+			t.Helper()
+			r := p.host.json(t, "GET", path+"?participantId="+host+"&sinceVersion=1", "")
+			view := plannerResponse(t, r, 200)
+			if !view.Unchanged || view.Dataset != nil || view.Version != 1 || view.HostParticipantID != host ||
+				len(view.Participants) != count || !view.Participants[0].IsHost {
+				t.Fatalf("expected an unchanged dataset and %d participants including the host", count)
+			}
+			for _, id := range participants {
+				if strings.Contains(r.Body, id) {
+					t.Fatal("poll exposed another participant's private ID")
 				}
 			}
-			// The write is applied before the handler panics: the version moves.
-			room := p.must("GET", "/api/planner-shares/"+code+"?participantId="+host, "", 200)
-			want := version + 1
-			if tc.route == "heartbeat" {
-				want = version // the panic comes before anything is written
-			}
-			if room.Session.Version != want {
-				t.Errorf("%s: version %d, want %d", tc.route, room.Session.Version, want)
-			}
-			version = room.Session.Version
 		}
-		status, _, err := p.do("GET", "/api/planner-shares/"+code+"?participantId="+strings.ReplaceAll(padded, " ", "%20"), "")
-		if err == nil {
-			globalFrozen.nonfatal(t, "TestPlannerPaddedParticipantIDDropsConnection", tg.Name, "GET: got status %d, want a dropped connection", status)
+		poll(tabs + 1)
+		for _, route := range []string{"heartbeat", "leave"} {
+			results := plannerRace(t, path+"/"+route, tabs, func(i int) (*guardedClient, string) {
+				return p.editor, fmt.Sprintf(`{"participantId":%q}`, participants[i])
+			})
+			for _, result := range results {
+				if !plannerResponse(t, result, 200).OK {
+					t.Fatalf("%s was not acknowledged", route)
+				}
+			}
+		}
+		poll(1)
+		plannerResponse(t, p.editor.json(t, "GET", path+"?participantId="+participants[0], ""), 403)
+		plannerResponse(t, p.host.json(t, "POST", path+"/close", fmt.Sprintf(`{"participantId":%q}`, host)), 200)
+		plannerResponse(t, p.host.json(t, "GET", path+"?participantId="+host, ""), 404)
+	})
+}
+
+func TestPlannerRejectsPaddedParticipantIDsWithoutMutation(t *testing.T) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		p := plannerBrowsers(t, tg)
+		path, host := p.create(t)
+		padded := " " + host + " "
+		for _, edit := range plannerEdits {
+			plannerResponse(t, p.host.json(t, "POST", path+"/"+edit.route, edit.body(padded, 1, 0)), 400)
+		}
+		for _, route := range []string{"heartbeat", "leave", "close"} {
+			plannerResponse(t, p.host.json(t, "POST", path+"/"+route, fmt.Sprintf(`{"participantId":%q}`, padded)), 400)
+		}
+		plannerResponse(t, p.host.json(t, "GET", path+"?participantId=%20"+host+"%20", ""), 400)
+		view := plannerResponse(t, p.host.json(t, "GET", path+"?participantId="+host, ""), 200)
+		if view.Version != 1 || len(view.Participants) != 1 || view.HostParticipantID != host {
+			t.Fatal("malformed participant IDs changed the room")
 		}
 	})
 }
 
-// There is no rate limit, no creation limit per caller and no limit on guessing
-// codes: everything below is answered normally.
-func TestPlannerNoRateLimitsOrCreationLimits(t *testing.T) {
+func TestPlannerChecksAccountAndCurrentAuthority(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		p := newPlClient(t, tg)
-		for i := 0; i < 60; i++ {
-			p.must("POST", "/api/planner-shares", `{"dataset":{"classes":[{"classKey":"K1"}]}}`, 200)
+		p := plannerBrowsers(t, tg)
+		path, host := p.create(t)
+		outsider := p.host.signInAs(t, plannerOutsider)
+		plannerResponse(t, outsider.json(t, "POST", path+"/join", "{}"), 403)
+		id := p.join(t, path, host)
+		plannerResponse(t, p.editor.json(t, "GET", path+"?participantId="+host, ""), 403)
+		plannerResponse(t, p.editor.json(t, "POST", path+"/class-status", plannerEdits[0].body(host, 1, 0)), 403)
+		plannerResponse(t, p.editor.json(t, "POST", path+"/close", fmt.Sprintf(`{"participantId":%q}`, id)), 403)
+
+		// A plain instructor can still use a clean room. Adding a call
+		// record restricts the whole snapshot, including unchanged polls.
+		p.revokeEditor.Store(true)
+		plannerResponse(t, p.editor.json(t, "GET", path+"?participantId="+id, ""), 200)
+		call := func(participant string) string {
+			return fmt.Sprintf(`{"participantId":%q,"version":1,"participantRecordId":"swimmer-a1","update":{"notes":"Called"}}`, participant)
 		}
-		for i := 0; i < 300; i++ {
-			code := fmt.Sprintf("NOSU%02d", i%100)
-			p.must("POST", "/api/planner-shares/"+code+"/join", `{}`, 404)
-			p.must("GET", "/api/planner-shares/"+code+"?participantId=x", "", 404)
+		plannerResponse(t, p.editor.json(t, "POST", path+"/call-record", call(id)), 403)
+		updated := plannerResponse(t, p.host.json(t, "POST", path+"/call-record", call(host)), 200)
+		if updated.Version != 2 {
+			t.Fatalf("authorized call recorded at version %d, want 2", updated.Version)
 		}
+		for _, suffix := range []string{"", "&sinceVersion=2"} {
+			plannerResponse(t, p.editor.json(t, "GET", path+"?participantId="+id+suffix, ""), 403)
+		}
+		plannerResponse(t, p.editor.json(t, "POST", path+"/class-status", plannerEdits[0].body(id, 2, 0)), 403)
+		plannerResponse(t, p.editor.json(t, "POST", path+"/join", "{}"), 403)
 	})
 }
 
-// Large payloads are accepted and echoed: the snapshot is not capped on create
-// and every later response repeats the whole dataset.
-func TestPlannerLargeSnapshotIsAcceptedAndEchoed(t *testing.T) {
+func TestPlannerAccountLimits(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		p := newPlClient(t, tg)
-		var classes, participants []string
-		for i := 0; i < 3000; i++ {
-			classes = append(classes, fmt.Sprintf(`{"classKey":"C%04d","serviceName":"Synthetic Class %04d","participantIds":["P%04d"]}`, i, i, i))
-			participants = append(participants, fmt.Sprintf(`{"id":"P%04d","classKey":"C%04d","name":"Test Swimmer %04d","phone":"555-0100","email":"s%04d@example.test"}`, i, i, i, i))
+		p := plannerBrowsers(t, tg)
+		rooms := plannerRace(t, plannerPath, 8, func(int) (*guardedClient, string) {
+			return p.host, plannerBody
+		})
+		open := make(map[string]string)
+		for _, result := range rooms {
+			if result.Status == 429 {
+				continue
+			}
+			created := plannerResponse(t, result, 201)
+			if created.ParticipantID == "" || created.Code == "" || open[created.Code] != "" {
+				t.Fatal("create failed to allocate a distinct room")
+			}
+			open[created.Code] = created.ParticipantID
 		}
-		body := `{"dataset":{"sourceFileName":"` + strings.Repeat("x", 1<<20) + `","classes":[` + strings.Join(classes, ",") + `],"participants":[` + strings.Join(participants, ",") + `]}}`
-		status, raw, err := p.do("POST", "/api/planner-shares", body)
-		if err != nil || status != 200 {
-			t.Fatalf("status %d err %v", status, err)
+		if len(open) != 5 {
+			t.Fatalf("created %d rooms under contention, want 5", len(open))
 		}
-		if len(body) < 1<<20 || len(raw) < 1<<20 {
-			t.Fatalf("request %d bytes, response %d bytes: expected both above 1 MiB", len(body), len(raw))
+		plannerResponse(t, p.host.json(t, "POST", plannerPath, plannerBody), 429)
+		plannerResponse(t, p.editor.json(t, "POST", plannerPath, plannerBody), 201)
+		for code, id := range open {
+			plannerResponse(t, p.host.json(t, "POST", plannerPath+"/"+code+"/close", fmt.Sprintf(`{"participantId":%q}`, id)), 200)
+			break
 		}
-		var created plSession
-		if err := json.Unmarshal(raw, &created); err != nil {
-			t.Fatal(err)
+		p.create(t)
+
+		// Zero is outside the room code alphabet, so this miss is deterministic.
+		const missing = plannerPath + "/000000/join"
+		for range 20 {
+			plannerResponse(t, p.editor.json(t, "POST", missing, "{}"), 404)
 		}
-		if got := len(created.Session.Dataset.Classes); got != 3000 {
-			t.Fatalf("echoed %d classes, want 3000", got)
+		limited := p.editor.json(t, "POST", missing, "{}")
+		plannerResponse(t, limited, 429)
+		if retry, err := strconv.Atoi(limited.Headers.Get("Retry-After")); err != nil || retry < 1 {
+			t.Fatal("missing retry interval after the join limit")
 		}
-		again := p.must("GET", "/api/planner-shares/"+created.Session.Code+"?participantId="+created.ParticipantID, "", 200)
-		if len(again.Session.Dataset.Classes) != 3000 {
-			t.Fatal("read back lost classes")
+		plannerResponse(t, p.host.json(t, "POST", missing, "{}"), 404)
+	})
+}
+
+func TestPlannerRequestSizeLimits(t *testing.T) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		p := plannerBrowsers(t, tg)
+		// Trailing JSON whitespace changes only the request size. A rejection
+		// one byte above each cap must leave the same version available.
+		atLimit := func(path, body string, size, status int) plannerView {
+			t.Helper()
+			body += strings.Repeat(" ", size-len(body))
+			plannerResponse(t, p.host.json(t, "POST", path, body+" "), 400)
+			return plannerResponse(t, p.host.json(t, "POST", path, body), status)
+		}
+		classes := make([]string, 3000)
+		for i := range classes {
+			classes[i] = fmt.Sprintf(`{"classKey":"K%d","serviceName":"Synthetic Class %d"}`, i+1, i+1)
+		}
+		create := `{"dataset":{"classes":[` + strings.Join(classes, ",") + `]}}`
+		room := atLimit(plannerPath, create, 512<<10, 201)
+		if room.Dataset == nil || len(room.Dataset.Classes) != len(classes) {
+			t.Fatal("created snapshot lost classes")
+		}
+		path := plannerPath + "/" + room.Code
+		status := fmt.Sprintf(`{"participantId":%q,"version":1,"classKey":"K1","status":"active"}`, room.ParticipantID)
+		atLimit(path+"/class-status", status, 32<<10, 200)
+		save := fmt.Sprintf(`{"participantId":%q,"version":2,"classStatuses":{"K1":"cancelled"}}`, room.ParticipantID)
+		atLimit(path+"/save-state", save, 256<<10, 200)
+		final := plannerResponse(t, p.host.json(t, "GET", path+"?participantId="+room.ParticipantID, ""), 200)
+		if final.Version != 3 || final.Dataset == nil || len(final.Dataset.Classes) != len(classes) || final.Dataset.Classes[0].PlanningStatus != "cancelled" {
+			t.Fatal("unexpected planner snapshot after boundary writes")
 		}
 	})
 }

@@ -17,6 +17,8 @@ import (
 // class of credential the code under test presented; they are not secrets and
 // are never written to a golden.
 const (
+	contractOrigin = "http://localhost:3000"
+	contractKey    = "VGVzdCBrZXkgZm9yIEhUVFAgcm91dGVzIG9ubHkhITE="
 	fakeAnonKey    = "contract-anon-placeholder"
 	fakeServiceKey = "sb_secret_contract_placeholder"
 )
@@ -127,6 +129,8 @@ func (f *Fake) Vars() map[string]string {
 // need to run), so nothing leaks in from the test process.
 func (f *Fake) EnvMap() map[string]string {
 	env := map[string]string{
+		"ALLOWED_ORIGINS":           contractOrigin,
+		"SESSION_ENVELOPE_KEY":      contractKey,
 		"SUPABASE_URL":              f.server.URL,
 		"SUPABASE_ANON_KEY":         fakeAnonKey,
 		"VITE_SUPABASE_ANON_KEY":    "",

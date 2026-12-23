@@ -3,295 +3,256 @@ package contract
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
-// Family-local tests: behaviour the golden runner cannot express (order that
-// varies between runs, a connection dropped by a panic) and measurements that
-// are recorded with t.Log rather than frozen (large generated uploads, whose
-// responses would make poor goldens). Nothing here asserts a timing.
+const (
+	importMatchPath = "/api/sessions/" + impSID + "/enrolments/match"
+	importMatchRPC  = "/rest/v1/rpc/resolve_roster_batch"
+)
 
-// impPost sends one request to a fresh current target and returns status, body
-// and the elapsed time.
-func impLocalDo(t *testing.T, factory TargetFactory, f *Fake, build func(base string) *http.Request) (int, []byte, time.Duration) {
+type importClassKeys struct {
+	ID   string   `json:"class_id"`
+	Keys []string `json:"match_keys"`
+}
+
+func importMatchBody(t *testing.T, classes []importClassKeys) string {
 	t.Helper()
-	target := factory(t, f)
-	req := build(target.BaseURL())
-	start := time.Now()
-	resp, err := newClient(nil).Do(req)
-	if err != nil {
-		t.Fatalf("request failed: %v", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	raw, err := json.Marshal(map[string]any{"classes": classes})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resp.StatusCode, body, time.Since(start)
+	return string(raw)
 }
 
-func impUpload(t *testing.T, path, body string, headers map[string]string) func(string) *http.Request {
-	return func(base string) *http.Request {
-		req, err := http.NewRequest("POST", base+path, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", impMultipartType)
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		return req
+// The service gets scoped aliases only after the caller can read every class.
+func checkImportMatch(t *testing.T, r *http.Request) []importClassKeys {
+	t.Helper()
+	var args struct {
+		Actor     string            `json:"p_actor"`
+		Session   string            `json:"p_session"`
+		Classes   []importClassKeys `json:"p_classes"`
+		MatchOnly bool              `json:"p_match_only"`
+		Revision  *int              `json:"p_expected_revision"`
 	}
+	if err := json.NewDecoder(r.Body).Decode(&args); err != nil || args.Actor != impInstructorID || args.Session != impSID || !args.MatchOnly || args.Revision != nil {
+		t.Error("invalid read-only enrolment request")
+		return nil
+	}
+	return args.Classes
 }
 
 func TestImportsLargeGeneratedUploads(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		t.Run("analyzeCSV_many_students", func(t *testing.T) {
-			for _, students := range []int{1000, 5000, 10000} {
-				students := students
-				t.Run(fmt.Sprintf("%d", students), func(t *testing.T) {
-					csv := impBigRoster(students)
-					body := impMultipart(impFile("csv_file", "big.csv", csv))
-					status, resp, took := impLocalDo(t, tg.Factory, NewFake(t), impUpload(t, impAnalyzePath, body, nil))
-					if status != 200 {
-						t.Fatalf("status %d: %.200s", status, resp)
-					}
-					var out struct {
-						Success       bool `json:"success"`
-						TotalStudents int  `json:"totalStudents"`
-					}
-					if err := json.Unmarshal(resp, &out); err != nil {
-						t.Fatal(err)
-					}
-					if !out.Success || out.TotalStudents != students {
-						t.Fatalf("totalStudents %d, want %d", out.TotalStudents, students)
-					}
-					t.Logf("analyzeCSV: %d students, request %d bytes (csv %d), response %d bytes, %s", students, len(body), len(csv), len(resp), took.Round(time.Millisecond))
-				})
-			}
-		})
-		t.Run("analyzeCSV_one_cell_of_1mib_and_8mib", func(t *testing.T) {
-			for _, size := range []int{1 << 20, 8 << 20} {
-				name := strings.Replace(impSampleRoster(), "Avery Adams", strings.Repeat("N", size), 1)
-				body := impMultipart(impFile("csv_file", "cell.csv", name))
-				status, resp, took := impLocalDo(t, tg.Factory, NewFake(t), impUpload(t, impAnalyzePath, body, nil))
-				if status != 200 || !strings.Contains(string(resp), `"totalStudents":3`) {
-					t.Fatalf("size %d: status %d: %.200s", size, status, resp)
-				}
-				t.Logf("analyzeCSV: one %d byte cell, request %d bytes, response %d bytes, %s", size, len(body), len(resp), took.Round(time.Millisecond))
-			}
-		})
-		t.Run("analyzeCSV_many_extra_file_parts", func(t *testing.T) {
-			parts := []impPart{impFile("csv_file", "roster.csv", impSampleRoster())}
-			for i := 0; i < 200; i++ {
-				parts = append(parts, impFile(fmt.Sprintf("extra_%d", i), "x.csv", "ignored"))
-			}
-			body := impMultipart(parts...)
-			status, resp, took := impLocalDo(t, tg.Factory, NewFake(t), impUpload(t, impAnalyzePath, body, nil))
-			if status != 200 || !strings.Contains(string(resp), `"totalStudents":3`) {
-				t.Fatalf("status %d: %.200s", status, resp)
-			}
-			t.Logf("analyzeCSV: 201 file parts, request %d bytes, %s", len(body), took.Round(time.Millisecond))
-		})
-		t.Run("planner_many_participants", func(t *testing.T) {
-			for _, n := range []int{1000, 5000} {
-				n := n
-				t.Run(fmt.Sprintf("%d", n), func(t *testing.T) {
-					var activity []map[string]string
-					var roster []map[string]string
-					// one class per 8 participants, all on separate days/facilities so ordering is unambiguous
-					classes := (n + 7) / 8
-					for c := 0; c < classes; c++ {
-						id := fmt.Sprintf("%08d", 450000+c)
-						facility := fmt.Sprintf("Pool %04d", c)
-						activity = append(activity, impActivityRow(id, "Splash 1", facility, "2026-09-14 04:00 PM", "2026-12-07 04:30 PM", "Mo", 8, 0))
-						for p := 0; p < 8 && c*8+p < n; p++ {
-							name := fmt.Sprintf("Student%05d Example", c*8+p)
-							roster = append(roster, impPlannerRosterRow(id, "Splash 1", "Mo", "04:00 PM - 04:30 PM", facility, 8, name, "Booked", fmt.Sprintf("555-01%02d", p), "p@example.test"))
-						}
-					}
-					body := impMultipart(impFile("activity_summary_file", "activity.csv", impActivityCSV(activity...)), impFile("roster_file", "roster.csv", impPlannerRosterCSV(roster...)))
-					status, resp, took := impLocalDo(t, tg.Factory, NewFake(t), impUpload(t, impPlannerPath, body, nil))
-					if status != 200 {
-						t.Fatalf("status %d: %.200s", status, resp)
-					}
-					var out struct {
-						Meta struct {
-							ParticipantCount int `json:"participantCount"`
-							ClassCount       int `json:"classCount"`
-						} `json:"meta"`
-					}
-					if err := json.Unmarshal(resp, &out); err != nil {
-						t.Fatal(err)
-					}
-					if out.Meta.ParticipantCount != n || out.Meta.ClassCount != classes {
-						t.Fatalf("meta %+v, want %d participants and %d classes", out.Meta, n, classes)
-					}
-					t.Logf("planner: %d participants in %d classes, request %d bytes, response %d bytes, %s", n, classes, len(body), len(resp), took.Round(time.Millisecond))
-				})
-			}
-		})
-		t.Run("planner_one_cell_of_8mib", func(t *testing.T) {
-			a := impActivityRow("00450001", "Splash 1", "Test Pool", "2026-09-14 04:00 PM", "2026-12-07 04:30 PM", "Mo", 2, 0)
-			r := impPlannerRosterRow("00450001", "Splash 1", "Mo", "04:00 PM - 04:30 PM", "Test Pool", 2, strings.Repeat("N", 8<<20), "Booked", "555-0101", "p@example.test")
-			body := impMultipart(impFile("activity_summary_file", "a.csv", impActivityCSV(a)), impFile("roster_file", "r.csv", impPlannerRosterCSV(r)))
-			status, resp, took := impLocalDo(t, tg.Factory, NewFake(t), impUpload(t, impPlannerPath, body, nil))
-			if status != 200 {
-				t.Fatalf("status %d: %.200s", status, resp)
-			}
-			t.Logf("planner: one 8 MiB name, request %d bytes, response %d bytes (name appears in id, name and call record), %s", len(body), len(resp), took.Round(time.Millisecond))
-		})
-	})
-}
-
-// TestImportsResolveStudentIdsOrderInsensitive: the ids of one resolved roster
-// come from a Go map, so their order is not stable between requests. The set is.
-func TestImportsResolveStudentIdsOrderInsensitive(t *testing.T) {
-	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		want := []string{"stu-1", "stu-2", "stu-3", "stu-4", "stu-5", "stu-6"}
-		hashes := []string{impHashSam, impHashAlex, impHashCasey}
-		students := `[{"id":"stu-1","name":"Sam Swimmer"},{"id":"stu-2","name":"sam  swimmer"},{"id":"stu-3","name":"Alex O'Neil"},{"id":"stu-4","name":"ALEX O NEIL"},{"id":"stu-5","name":"Casey Chen"},{"id":"stu-6","name":"casey chen!"},{"id":"stu-7","name":"Nobody Matches"}]`
-		orders := map[string]bool{}
-		for run := 0; run < 25; run++ {
-			fake := NewFake(t)
-			impUp(impAuth, impAccess("can_read_session", true), impTodayVar, newImpRosterStore(impSeedRoster(impUserID, hashes...)).register)(fake)
-			fake.Overrides = map[string]string{"CUSTOM_ROSTER_PEPPER": impPepper}
-			vars := sessionVars()
-			status, body, _ := impLocalDo(t, tg.Factory, fake, func(base string) *http.Request {
-				req, _ := http.NewRequest("POST", base+impResolvePath, strings.NewReader(impResolveBody(students)))
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("Cookie", expand(impCookies, "", vars))
-				return req
-			})
-			if status != 200 {
-				t.Fatalf("status %d: %s", status, body)
-			}
-			var out struct {
-				Rosters []struct {
-					ID         string   `json:"id"`
-					StudentIDs []string `json:"studentIds"`
-				} `json:"rosters"`
-			}
-			if err := json.Unmarshal(body, &out); err != nil {
-				t.Fatal(err)
-			}
-			if len(out.Rosters) != 1 {
-				t.Fatalf("got %d rosters", len(out.Rosters))
-			}
-			ids := append([]string(nil), out.Rosters[0].StudentIDs...)
-			orders[strings.Join(ids, ",")] = true
-			sort.Strings(ids)
-			if strings.Join(ids, ",") != strings.Join(want, ",") {
-				t.Fatalf("student ids %v, want exactly %v (no duplicates, none missing)", ids, want)
+		fake := NewFake(t)
+		c := newGuardedClient(t, tg, fake, impInstructorID)
+		// Raw participant files stay in the browser, even for large sessions.
+		upload := impMultipart(impFile("csv_file", "roster.csv", impBigRoster(10000)))
+		for _, path := range []string{impAnalyzePath, impPlannerPath} {
+			got := c.request(t, "POST", path, impMultipartType, upload)
+			if got.Status != 404 || got.Body != `{"error":"not_found"}`+"\n" || len(got.Upstream) != 0 {
+				t.Fatalf("%s must refuse CSV uploads without contacting the provider", path)
 			}
 		}
-		t.Logf("%d distinct orderings of studentIds seen in 25 runs", len(orders))
+
+		const classCount, students = 20, 500
+		classes := make([]importClassKeys, classCount)
+		visible := make([]map[string]string, classCount)
+		for i := range classes {
+			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+			classes[i] = importClassKeys{ID: id, Keys: make([]string, students)}
+			visible[i] = map[string]string{"id": id}
+			for j := range classes[i].Keys {
+				classes[i].Keys[j] = fmt.Sprintf("%064x", i*students+j)
+			}
+		}
+		fake.On("GET", "/rest/v1/classes", func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Get("session_id") != "eq."+impSID || q.Get("active") != "eq.true" || q.Get("select") != "id" {
+				t.Error("class visibility check was not scoped to this session")
+			}
+			_ = json.NewEncoder(w).Encode(visible)
+		})
+		fake.On("POST", importMatchRPC, func(w http.ResponseWriter, r *http.Request) {
+			rows := checkImportMatch(t, r)
+			if len(rows) != len(classes) {
+				t.Errorf("matched %d classes, want %d", len(rows), len(classes))
+				return
+			}
+			result := make([]map[string]any, len(rows))
+			for i, row := range rows {
+				if row.ID != classes[i].ID || len(row.Keys) != students {
+					t.Errorf("wrong class or key count at %d", i)
+					return
+				}
+				for j, key := range row.Keys {
+					if !rsHash64.MatchString(key) || key == classes[i].Keys[j] {
+						t.Error("service received an unscoped key")
+						return
+					}
+				}
+				result[i] = map[string]any{"class_id": row.ID, "enrolment_ids": make([]*string, students)}
+			}
+			_ = json.NewEncoder(w).Encode(result)
+		})
+		got := c.json(t, "POST", importMatchPath, importMatchBody(t, classes))
+		checkGuardedCalls(t, got, 200, "GET /rest/v1/classes", "POST "+importMatchRPC)
+		var result struct {
+			Classes []struct {
+				ID  string    `json:"class_id"`
+				IDs []*string `json:"enrolment_ids"`
+			}
+		}
+		if json.Unmarshal([]byte(got.Body), &result) != nil || len(result.Classes) != classCount {
+			t.Fatal("missing classes in batch response")
+		}
+		for i, row := range result.Classes {
+			if row.ID != classes[i].ID || len(row.IDs) != students {
+				t.Fatalf("incomplete class %d", i)
+			}
+		}
+		classes[0].Keys = append(classes[0].Keys, strings.Repeat("f", 64))
+		checkGuardedCalls(t, c.json(t, "POST", importMatchPath, importMatchBody(t, classes)), 400)
 	})
 }
 
-// TestImportsClassesNullRowAbortsConnection freezes a crash that only a
-// misbehaving upstream can cause: PostgREST never returns a null array element,
-// but if it did the handler would write into a nil map, net/http would recover
-// the panic and close the connection without any response.
-func TestImportsClassesNullRowAbortsConnection(t *testing.T) {
+func TestImportsMatchEnrolmentsByPosition(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
 		fake := NewFake(t)
-		impUp(impAuth, impRest("GET", "instructor_assignments", 200, `[{"id":"`+impAsgID+`","name":"Ivy Instructor"}]`), impRest("GET", "instructor_classes", 200, `[null]`))(fake)
-		target := tg.Factory(t, fake)
-		req, err := http.NewRequest("GET", target.BaseURL()+impClassesPath(impSID), nil)
-		if err != nil {
-			t.Fatal(err)
+		c := newGuardedClient(t, tg, fake, impInstructorID)
+		retired := c.json(t, "POST", impResolvePath, impResolveBody(`[{"id":"stu-1","name":"Example"}]`))
+		if retired.Status != 404 || retired.Body != `{"error":"not_found"}`+"\n" || len(retired.Upstream) != 0 {
+			t.Fatal("retired name-based matching should make no upstream calls")
 		}
-		req.Header.Set("Cookie", expand(impCookies, "", sessionVars()))
-		resp, err := newClient(nil).Do(req)
-		if err == nil {
-			resp.Body.Close()
-			globalFrozen.fatal(t, "TestImportsClassesNullRowAbortsConnection", tg.Name, "got status %d, want the connection to be closed without a response", resp.StatusCode)
-		}
-		var got []string
-		for _, op := range fake.Ops() {
-			got = append(got, op.Method+" "+op.Path)
-		}
-		want := "GET /auth/v1/user|GET /rest/v1/instructor_assignments|GET /rest/v1/instructor_classes"
-		if strings.Join(got, "|") != want {
-			t.Fatalf("upstream calls %v, want %s", got, want)
+		first, duplicate, third, unknown := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+		body := importMatchBody(t, []importClassKeys{{ID: impClassID, Keys: []string{first, duplicate, third, duplicate, unknown}}})
+		fake.JSON("GET", "/rest/v1/classes", 200, "[]")
+		checkGuardedCalls(t, c.json(t, "POST", importMatchPath, body), 403, "GET /rest/v1/classes")
+		fake.JSON("GET", "/rest/v1/classes", 200, `[{"id":"`+impClassID+`"}]`)
+		const a, b = "00000000-0000-4000-8000-000000003001", "00000000-0000-4000-8000-000000003002"
+		fake.On("POST", importMatchRPC, func(w http.ResponseWriter, r *http.Request) {
+			rows := checkImportMatch(t, r)
+			if len(rows) != 1 || rows[0].ID != impClassID || len(rows[0].Keys) != 3 {
+				t.Error("ambiguous keys reached the matcher")
+				return
+			}
+			impReply(w, 200, `[{"class_id":"`+impClassID+`","enrolment_ids":["`+a+`","`+b+`",null]}]`)
+		})
+		got := c.json(t, "POST", importMatchPath, body)
+		checkGuardedCalls(t, got, 200, "GET /rest/v1/classes", "POST "+importMatchRPC)
+		want := `{"classes":[{"class_id":"` + impClassID + `","revision":null,"enrolment_ids":["` + a + `",null,"` + b + `",null,null]}]}` + "\n"
+		if got.Body != want {
+			t.Fatal("matched IDs must retain their positions alongside duplicate and unmatched rows")
 		}
 	})
 }
 
-// TestImportsPlanPutLargestValidBody: 200 rows with the longest skill (2000
-// bytes) and activity (10000 bytes) the validation allows is about 2.4 MB, under
-// the 3 MiB cap, and is accepted and forwarded whole.
+func TestImportsValidateInstructorClasses(t *testing.T) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		fake := NewFake(t)
+		c := newGuardedClient(t, tg, fake, impInstructorID)
+		const path = "/rest/v1/rpc/my_instructor_schedule"
+		row := `{"id":"` + impClassID + `","session_id":"` + impSID + `"}`
+		for _, bad := range []string{"null", row + ",null", strings.Replace(row, impSID, impOtherID, 1)} {
+			fake.JSON("POST", path, 200, `{"sessions":[],"classes":[`+bad+`]}`)
+			checkGuardedCalls(t, c.json(t, "GET", impClassesPath(impSID), ""), 502, "POST "+path)
+		}
+		fake.JSON("POST", path, 200, `{"sessions":[],"classes":[`+row+`]}`)
+		got := c.json(t, "GET", impClassesPath(impSID), "")
+		checkGuardedCalls(t, got, 200, "POST "+path)
+		if !strings.Contains(got.Body, impClassID) || got.Headers.Get("Cache-Control") != "private, no-store" {
+			t.Fatal("missing private instructor schedule")
+		}
+	})
+}
+
 func TestImportsPlanPutLargestValidBody(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		row := fmt.Sprintf(`{"skill":%q,"activity":%q,"location":"Lane 99","duration":240}`, strings.Repeat("s", 2000), strings.Repeat("a", 10000))
-		body := impPlanBody(strings.Join(repeat(row, 200), ","), `null`)
 		fake := NewFake(t)
-		newImpWorld().register(fake)
-		var forwarded int
-		fake.On("POST", "/rest/v1/instructor_plans", func(w http.ResponseWriter, r *http.Request) {
-			raw, _ := io.ReadAll(r.Body)
-			forwarded = len(raw)
-			impReply(w, 201, `[]`)
-		})
-		vars := impVarsFor(impTokenInstructor)
-		status, resp, took := impLocalDo(t, tg.Factory, fake, func(base string) *http.Request {
-			req, _ := http.NewRequest("PUT", base+impPlanPath(impSID, impClassID, impWeek), strings.NewReader(body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Cookie", expand(impCookies, "", vars))
-			return req
-		})
-		if status != 200 || string(resp) != "{\"plan\":null}\n" {
-			t.Fatalf("status %d: %.200s", status, resp)
+		c := newGuardedClient(t, tg, fake, impInstructorID)
+		path := impPlanPath(impSID, impClassID, impWeek)
+		const rpc = "/rest/v1/rpc/write_lesson_plan"
+		skill, activity := strings.Repeat("s", 2000), strings.Repeat("a", 10000)
+		row := fmt.Sprintf(`{"skill":%q,"activity":%q,"location":"Lane 99","duration":240}`, skill, activity)
+		plan := func(count int) string {
+			body := impPlanBody(strings.Join(repeat(row, count), ","), "null")
+			return strings.TrimSuffix(body, "}") + `,"expected_revision":3}`
 		}
-		if forwarded < len(body) {
-			t.Fatalf("forwarded %d bytes upstream, request was %d", forwarded, len(body))
+		fake.On("POST", rpc, func(w http.ResponseWriter, r *http.Request) {
+			args := jsonBody(r)
+			rows, _ := args["p_rows"].([]any)
+			if args["p_expected_revision"] != float64(3) || args["p_session"] != impSID || args["p_class"] != impClassID || args["p_week"] != impWeek || len(rows) != 200 {
+				t.Error("lesson plan lost its revision, scope or rows")
+			}
+			for _, value := range rows {
+				fields, _ := value.(map[string]any)
+				if fields["skill"] != skill || fields["activity"] != activity {
+					t.Error("lesson row truncated")
+					break
+				}
+			}
+			impReply(w, 200, `{"revision":4,"rows":[]}`)
+		})
+		body := plan(200)
+		got := c.json(t, "PUT", path, body)
+		checkGuardedCalls(t, got, 200, "POST "+rpc)
+		if !strings.Contains(got.Body, `"revision":4`) {
+			t.Fatal("missing new lesson revision")
 		}
-		t.Logf("plan PUT: %d byte body accepted, %d bytes forwarded upstream, %s", len(body), forwarded, took.Round(time.Millisecond))
+		checkGuardedCalls(t, c.json(t, "PUT", path, plan(201)), 400)
+		checkGuardedCalls(t, c.json(t, "PUT", path, body+strings.Repeat(" ", (3<<20)+1-len(body))), 400)
 	})
 }
 
-// TestImportsCustomRosterSaveWithManyNames: a real (not padded) body above 1 MiB
-// is accepted and every distinct name is hashed and forwarded.
-func TestImportsCustomRosterSaveWithManyNames(t *testing.T) {
+func TestImportsCustomRostersRequireIDs(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		const names = 50000
-		var b strings.Builder
-		b.WriteString("[")
-		for i := 0; i < names; i++ {
-			if i > 0 {
-				b.WriteString(",")
-			}
-			fmt.Fprintf(&b, `"Student%05d Example"`, i)
-		}
-		b.WriteString("]")
-		body := impSaveBody(b.String())
-		if len(body) <= 1<<20 {
-			t.Fatalf("body is only %d bytes", len(body))
-		}
 		fake := NewFake(t)
-		fake.Overrides = map[string]string{"CUSTOM_ROSTER_PEPPER": impPepper}
-		impUp(impAuth, impAccess("can_edit_session", true))(fake)
-		hashes := 0
-		fake.On("PATCH", "/rest/v1/custom_rosters", func(w http.ResponseWriter, r *http.Request) {
-			hashes = len(impStrings(jsonBody(r)["student_hashes"]))
-			impReply(w, 200, `[{"id":"x"}]`)
-		})
-		vars := sessionVars()
-		status, resp, took := impLocalDo(t, tg.Factory, fake, func(base string) *http.Request {
-			req, _ := http.NewRequest("POST", base+impRostersPath, strings.NewReader(body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Cookie", expand(impCookies, "", vars))
-			return req
-		})
-		if status != 200 || hashes != names {
-			t.Fatalf("status %d (%s), %d hashes forwarded, want %d", status, resp, hashes, names)
+		c := newGuardedClient(t, tg, fake, impUserID)
+		checkGuardedCalls(t, c.json(t, "POST", impRostersPath, impSaveBody(`["Example Swimmer"]`)), 400)
+		ids := make([]string, 301)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("00000000-0000-4000-8000-%012d", 1000+i)
 		}
-		t.Logf("custom roster save: %d byte body, %d names hashed, %s", len(body), hashes, took.Round(time.Millisecond))
+		body := func(n int) string {
+			members, err := json.Marshal(ids[:n])
+			if err != nil {
+				t.Fatal(err)
+			}
+			return `{"id":"` + impRosterID + `","session_id":"` + impSID + `","label":"Group A","class_ids":["` + impClassID + `"],"enrolment_ids":` + string(members) + `,"expected_revision":0}`
+		}
+		checkGuardedCalls(t, c.json(t, "POST", impRostersPath, body(301)), 400)
+		const rpc = "/rest/v1/rpc/save_custom_roster_group"
+		fake.On("POST", rpc, func(w http.ResponseWriter, r *http.Request) {
+			args := jsonBody(r)
+			if args["p_session"] != impSID || args["p_group"] != impRosterID || !slices.Equal(impStrings(args["p_enrolment_ids"]), ids[:300]) {
+				t.Error("custom roster membership changed before save")
+			}
+			impReply(w, 200, `"`+impRosterID+`"`)
+		})
+		fake.JSON("GET", "/rest/v1/custom_roster_groups", 200, `[{"id":"`+impRosterID+`","session_id":"`+impSID+`","label":"Group A","revision":1}]`)
+		fake.JSON("GET", "/rest/v1/custom_roster_group_classes", 200, `[{"class_id":"`+impClassID+`"}]`)
+		fake.On("GET", "/rest/v1/custom_roster_members", func(w http.ResponseWriter, r *http.Request) {
+			members := make([]map[string]string, 300)
+			for i := range members {
+				members[i] = map[string]string{"enrolment_id": ids[i]}
+			}
+			_ = json.NewEncoder(w).Encode(members)
+		})
+		valid := body(300)
+		atLimit := valid + strings.Repeat(" ", (64<<10)-len(valid))
+		checkGuardedCalls(t, c.json(t, "POST", impRostersPath, atLimit+" "), 400)
+		got := c.json(t, "POST", impRostersPath, atLimit)
+		checkGuardedCalls(t, got, 200, "POST "+rpc, "GET /rest/v1/custom_roster_groups", "GET /rest/v1/custom_roster_group_classes", "GET /rest/v1/custom_roster_members")
+		var saved struct {
+			Group struct {
+				IDs []string `json:"enrolment_ids"`
+			}
+		}
+		if json.Unmarshal([]byte(got.Body), &saved) != nil || !slices.Equal(saved.Group.IDs, ids[:300]) {
+			t.Fatal("response did not return all 300 saved members")
+		}
 	})
 }

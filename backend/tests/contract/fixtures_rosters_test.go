@@ -25,11 +25,6 @@ import (
 // ranges, and for a ZIP the entry names in order. A golden for such a scenario
 // holds {{GEN:content}} as its whole body; the scenario's "content" rule decodes
 // the real response and compares the dump with testdata/rosters_content/<name>.txt.
-//
-// Writing those files and goldens is the job of TestHelperWriteRostersContent
-// (write_rosters_goldens_test.go, CONTRACT_WRITE_GOLDENS=1), which sorts after the
-// shared write_goldens_test.go so it runs AFTER TestHelperWriteGoldens: the shared writer would store the raw (volatile)
-// bytes of these scenarios, and this helper then rewrites exactly those goldens.
 
 func rsContentPath(name string) string {
 	return filepath.Join("testdata", "rosters_content", name+".txt")
@@ -226,130 +221,90 @@ func TestRostersDecodedContentControls(t *testing.T) {
 	})
 }
 
-// TestRostersSchematicMakerSpillsToDisk proves the "32 MiB memory threshold"
-// behaviour of POST /api/schematic-maker deterministically: the request body is
-// streamed, and after the file part's bytes have been sent the test waits for
-// the server to create (or, at the threshold, not create) a temporary
-// multipart file in TMPDIR, then finishes the upload. Afterwards the directory
-// holds exactly one leftover file for the spilled upload: the leak is a quirk of
-// the current code and is frozen here, see the comment in the test.
-func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
+// The maker accepts only authorized, bounded class JSON. Verify the old
+// multipart shape cannot spill to disk and the resulting documents still
+// contain the submitted classes, with separate workbooks for each location.
+func TestRostersSchematicMakerValidatesUploads(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		const threshold = 32 * rsMiB
-		for _, c := range []struct {
-			name      string
-			fileBytes int
-			wantSpill bool
+		spill := filepath.Join(t.TempDir(), "spill")
+		if err := os.Mkdir(spill, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		fake := NewFake(t)
+		fake.Overrides = map[string]string{"TMPDIR": spill}
+		c := newGuardedClient(t, tg, fake, rsOwnerID)
+		if c.target.TempDir() != spill {
+			t.Fatalf("target temporary directory %q, want %q", c.target.TempDir(), spill)
+		}
+		const path = "/api/schematic-maker"
+		upload := rsUpload(rsCSVFile(rsPaddedCSV(32*rsMiB + 1)))
+		checkGuardedCalls(t, c.request(t, "POST", path, upload.Header["Content-Type"], upload.Body), 400)
+
+		const caps = "POST /rest/v1/rpc/my_capabilities"
+		const class = `{"code":"SW-101","label":"Swimmer 1","location":"Cedar Pool","start":"2026-09-14 09:00 AM","end":"2026-12-07 09:30 AM","capacity":8,"registered":2}`
+		const one = `{"classes":[` + class + `]}`
+		fake.JSON("POST", "/rest/v1/rpc/my_capabilities", 200, `{"emailConfirmed":true,"roles":[],"designations":[]}`)
+		checkGuardedCalls(t, c.json(t, "POST", path, one), 403, caps)
+		fake.JSON("POST", "/rest/v1/rpc/my_capabilities", 200,
+			`{"accountId":"`+rsOwnerID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+guardedProgram+`"}]}`)
+		atLimit := one + strings.Repeat(" ", rsMiB-len(one))
+		checkGuardedCalls(t, c.json(t, "POST", path, atLimit+" "), 400, caps)
+		checkGuardedCalls(t, c.json(t, "POST", path, `{"classes":[`+strings.Join(repeat(class, 501), ",")+`]}`), 400, caps)
+		other := strings.NewReplacer("SW-101", "SW-202", "Cedar Pool", "Maple Pool").Replace(class)
+		for _, tc := range []struct {
+			body, contentType string
+			fragments         []string
 		}{
-			{"threshold_minus_1", threshold - 1, false},
-			{"threshold", threshold, false},
-			{"threshold_plus_1", threshold + 1, true},
+			{atLimit, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", []string{"xlsx", "Swimmer 1", "SW-101", "2 of 8"}},
+			{`{"classes":[` + other + "," + class + `]}`, "application/zip", []string{"entry schematic-Cedar-Pool.xlsx", "SW-101", "entry schematic-Maple-Pool.xlsx", "SW-202"}},
 		} {
-			t.Run(c.name, func(t *testing.T) {
-				spill := filepath.Join(t.TempDir(), "spill")
-				if err := os.Mkdir(spill, 0o755); err != nil {
-					t.Fatal(err)
+			got := c.json(t, "POST", path, tc.body)
+			checkGuardedCalls(t, got, 200, caps)
+			if got.Headers.Get("Content-Type") != tc.contentType || got.Headers.Get("Cache-Control") != "no-store" {
+				t.Fatal("expected a private workbook or ZIP response")
+			}
+			dump, err := rsDump([]byte(got.Body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, part := range tc.fragments {
+				_, rest, found := strings.Cut(dump, part)
+				if !found {
+					t.Fatalf("decoded %s missing %q in order", tc.contentType, part)
 				}
-				fake := NewFake(t)
-				fake.Overrides = map[string]string{"TMPDIR": spill} // the server's temporary directory
-				target := tg.Factory(t, fake)
-				if target.TempDir() != spill {
-					t.Fatalf("target reports temp dir %q, want %q", target.TempDir(), spill)
-				}
-				csv := rsPaddedCSV(c.fileBytes)
-				full := rsMultipart(rsCSVFile(csv))
-				cut := strings.Index(full, csv) + len(csv) // everything up to the end of the file bytes
-				pr, pw := io.Pipe()
-				go func() {
-					_, _ = pw.Write([]byte(full[:cut]))
-					// wait for the spill file (spill) or a short grace period (no spill)
-					deadline := time.Now().Add(10 * time.Second)
-					if !c.wantSpill {
-						deadline = time.Now().Add(500 * time.Millisecond)
-					}
-					for time.Now().Before(deadline) {
-						if entries, _ := os.ReadDir(spill); len(entries) > 0 {
-							break
-						}
-						time.Sleep(10 * time.Millisecond)
-					}
-					seen, _ := os.ReadDir(spill)
-					if (len(seen) > 0) != c.wantSpill {
-						pw.CloseWithError(fmt.Errorf("temp files while the upload was open: %d, spill wanted: %v", len(seen), c.wantSpill))
-						return
-					}
-					_, _ = pw.Write([]byte(full[cut:]))
-					pw.Close()
-				}()
-				req, err := http.NewRequest("POST", target.BaseURL()+"/api/schematic-maker", pr)
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Content-Type", "multipart/form-data; boundary="+rsBoundary)
-				resp, err := newClient(nil).Do(req)
-				if err != nil {
-					if strings.Contains(err.Error(), "temp files while the upload was open") {
-						globalFrozen.fatal(t, "TestRostersSchematicMakerSpillsToDisk", tg.Name, "%v", err)
-					}
-					t.Fatal(err)
-				}
-				io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
-				if resp.StatusCode != 200 {
-					t.Fatalf("status %d, want 200", resp.StatusCode)
-				}
-				// QUIRK (frozen): the temporary file of a spilled upload is NEVER removed. net/http
-				// removes MultipartForm files only for the request it created; the router hands the
-				// handler a copy (gorilla/mux WithContext), the handler parses the form on the copy,
-				// and nothing calls RemoveAll. Every upload over the threshold leaks one file in TMPDIR.
-				time.Sleep(200 * time.Millisecond)
-				left, _ := os.ReadDir(spill)
-				wantLeft := 0
-				if c.wantSpill {
-					wantLeft = 1
-				}
-				if len(left) != wantLeft {
-					globalFrozen.fatal(t, "TestRostersSchematicMakerSpillsToDisk", tg.Name, "%d temporary file(s) left behind after the request, want %d", len(left), wantLeft)
-				}
-			})
+				dump = rest
+			}
+		}
+		if entries, err := os.ReadDir(spill); err != nil || len(entries) != 0 {
+			t.Fatalf("temporary files after schematic downloads: %d, error %v", len(entries), err)
 		}
 	})
 }
 
-// TestRostersJSONNullBodyAbortsConnection freezes a crash: POST /api/roster-edits/level
-// and POST /api/roster-edits/student with the body "null" decode into a nil map, and
-// the handler then assigns payload["created_by"], which panics. net/http recovers,
-// logs and closes the connection, so the client sees a transport error and no response.
-// The session lookup is the only upstream call. (POST /api/roster-edits/class decodes
-// into a struct and answers 400 instead; see re_class_json_null_is_missing_fields.)
-func TestRostersJSONNullBodyAbortsConnection(t *testing.T) {
+func TestRostersValidateLevelEdits(t *testing.T) {
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
-		for _, path := range []string{"/api/roster-edits/level", "/api/roster-edits/student"} {
-			t.Run(path, func(t *testing.T) {
-				vars := rsVars()
-				fake := NewFake(t)
-				rsNewWorld(vars).install(fake)
-				target := tg.Factory(t, fake)
-				req, err := http.NewRequest("POST", target.BaseURL()+path, strings.NewReader("null"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("Cookie", "decksupervisor_access_token="+vars["OWNER"])
-				resp, err := newClient(nil).Do(req)
-				if err == nil {
-					raw, _ := io.ReadAll(resp.Body)
-					resp.Body.Close()
-					globalFrozen.fatal(t, "TestRostersJSONNullBodyAbortsConnection", tg.Name, "want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
-				}
-				if !strings.Contains(err.Error(), "EOF") {
-					globalFrozen.fatal(t, "TestRostersJSONNullBodyAbortsConnection", tg.Name, "want an EOF transport error, got %v", err)
-				}
-				ops := fake.Ops()
-				want := UpstreamOp{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}
-				if len(ops) != 1 || ops[0] != want {
-					t.Fatalf("upstream calls = %v, want only the session lookup", fmt.Sprint(ops))
-				}
+		fake := NewFake(t)
+		c := newGuardedClient(t, tg, fake, rsOwnerID)
+		const enrolment = "00000000-0000-4000-8000-000000002102"
+		for _, tc := range []struct{ path, rpc, extra string }{
+			{"/api/roster-edits/level", "set_class_level", ""},
+			{"/api/roster-edits/student", "set_enrolment_level", `,"enrolment_id":"` + enrolment + `"`},
+		} {
+			t.Run(tc.rpc, func(t *testing.T) {
+				checkGuardedCalls(t, c.json(t, "POST", tc.path, "null"), 400)
+				checkGuardedCalls(t, c.json(t, "POST", tc.path, `{"class_id":"`+impClassID+`","level":null`+tc.extra+`}`), 400)
+				rpc := "/rest/v1/rpc/" + tc.rpc
+				fake.On("POST", rpc, func(w http.ResponseWriter, r *http.Request) {
+					args := jsonBody(r)
+					if args["p_class"] != impClassID || args["p_level"] != "Swimmer 1" || tc.extra != "" && args["p_enrolment"] != enrolment {
+						t.Error("level edit forwarded the wrong class, enrolment or level")
+					}
+					impReply(w, 200, "null")
+				})
+				body := `{"class_id":"` + impClassID + `","level":"Swimmer 1"` + tc.extra + `}`
+				checkGuardedCalls(t, c.json(t, "POST", tc.path, body), 204, "POST "+rpc)
+				fake.JSON("POST", rpc, 403, `{"code":"42501","message":"private detail"}`)
+				checkGuardedCalls(t, c.json(t, "POST", tc.path, body), 403, "POST "+rpc)
 			})
 		}
 	})

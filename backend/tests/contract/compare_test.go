@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // Observed is everything the comparer looks at for one request.
@@ -293,7 +292,7 @@ func CompareUpstream(want, got []UpstreamOp) []string {
 	return diffs
 }
 
-// ---- golden files and observation -> golden conversion ----
+// ---- historical golden files ----
 
 func goldenPath(s Scenario) string {
 	return filepath.Join("testdata", "golden", s.Family, s.Name+".json")
@@ -302,7 +301,7 @@ func goldenPath(s Scenario) string {
 func loadGolden(s Scenario) (Golden, error) {
 	raw, err := os.ReadFile(goldenPath(s))
 	if err != nil {
-		return Golden{}, fmt.Errorf("golden %s missing or unreadable (%v); goldens are written only by TestHelperWriteGoldens with CONTRACT_WRITE_GOLDENS=1, then reviewed by hand", s.Name, err)
+		return Golden{}, fmt.Errorf("golden %s missing or unreadable (%w)", s.Name, err)
 	}
 	var g Golden
 	if err := json.Unmarshal(raw, &g); err != nil {
@@ -316,51 +315,4 @@ func loadGolden(s Scenario) (Golden, error) {
 type Gen struct {
 	Name string
 	Find *regexp.Regexp
-}
-
-// toGolden turns an observation into a golden: run values become {{VAR:}} and
-// generated spots become {{GEN:}}. Only the explicit writer helper calls it.
-func toGolden(scenario string, obs Observed, vars map[string]string, gens []Gen) Golden {
-	names := make([]string, 0, len(vars))
-	for name := range vars {
-		names = append(names, name)
-	}
-	// Longest value first so one value that contains another is replaced whole.
-	sort.Slice(names, func(i, j int) bool { return len(vars[names[i]]) > len(vars[names[j]]) })
-	generalize := func(s string) string {
-		for _, name := range names {
-			if vars[name] != "" {
-				s = strings.ReplaceAll(s, vars[name], "{{VAR:"+name+"}}")
-			}
-		}
-		for _, g := range gens {
-			s = g.Find.ReplaceAllStringFunc(s, func(m string) string {
-				sub := g.Find.FindStringSubmatchIndex(m)
-				if len(sub) < 4 || sub[2] < 0 {
-					return m
-				}
-				return m[:sub[2]] + "{{GEN:" + g.Name + "}}" + m[sub[3]:]
-			})
-		}
-		return s
-	}
-	g := Golden{Scenario: scenario, Status: obs.Status, Headers: map[string][]string{}, SetCookies: []string{}, Upstream: []UpstreamOp{}}
-	for _, op := range obs.Upstream {
-		op.Query = generalize(op.Query)
-		g.Upstream = append(g.Upstream, op)
-	}
-	for _, name := range comparedHeaders(obs.Header) {
-		for _, v := range obs.Header.Values(name) {
-			g.Headers[name] = append(g.Headers[name], generalize(v))
-		}
-	}
-	for _, v := range obs.Header.Values("Set-Cookie") {
-		g.SetCookies = append(g.SetCookies, generalize(v))
-	}
-	if utf8.Valid(obs.Body) {
-		g.BodyEncoding, g.Body = "text", generalize(string(obs.Body))
-	} else {
-		g.BodyEncoding, g.Body = "base64", base64.StdEncoding.EncodeToString(obs.Body)
-	}
-	return g
 }

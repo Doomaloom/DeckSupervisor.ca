@@ -22,9 +22,9 @@ import (
 // identity mutant proves the wrapping itself changes nothing.
 
 // mutantScenarios are the scenarios every mutant is run against: a sign-in
-// that sets cookies, a session read with one upstream call, a health read, a
-// planner create whose response carries captured values, and a 405.
-var mutantScenarios = []string{"sign_in_success", "session_success", "health_get", "planner_create_success", "health_post"}
+// that sets cookies, a stale session ending with one logout, a health read,
+// a rejected planner request and a wrong verb.
+var mutantScenarios = []string{"sign_in_cors_allowed_origin", "session_success", "health_get", "planner_create_success", "health_post"}
 
 type mutant struct {
 	name string
@@ -104,7 +104,7 @@ func mutants() []mutant {
 					}
 				})
 			},
-			detected: map[string]string{"sign_in_success": "status: want 200, got 202"},
+			detected: map[string]string{"sign_in_cors_allowed_origin": "status: want 200, got 202"},
 		},
 		{
 			name: "cookie_loses_httponly",
@@ -117,7 +117,7 @@ func mutants() []mutant {
 					}
 				})
 			},
-			detected: map[string]string{"sign_in_success": "Set-Cookie[0]"},
+			detected: map[string]string{"sign_in_cors_allowed_origin": "Set-Cookie[0]"},
 		},
 		{
 			name: "extra_header_everywhere",
@@ -138,7 +138,7 @@ func mutants() []mutant {
 			wrap: func(_ *Fake, next http.Handler) http.Handler {
 				return onResponse(next, func(r *http.Request, c *captured) {
 					if r.URL.Path == "/api/auth/session" {
-						c.body = bytes.Replace(c.body, []byte("bearer"), []byte("bearef"), 1)
+						c.body = bytes.Replace(c.body, []byte("Unauthorized"), []byte("UnauthorizeX"), 1)
 					}
 				})
 			},
@@ -174,7 +174,7 @@ func mutants() []mutant {
 					next.ServeHTTP(w, r)
 				})
 			},
-			detected: map[string]string{"session_success": "missing upstream operation: GET /auth/v1/user"},
+			detected: map[string]string{"session_success": "missing upstream operation: POST /auth/v1/logout?scope=local"},
 		},
 		{
 			name: "upstream_credential_class",
@@ -184,20 +184,22 @@ func mutants() []mutant {
 				}
 			},
 			detected: map[string]string{
-				"sign_in_success": "missing upstream operation: POST /auth/v1/token?grant_type=password [apikey=anon",
-				"session_success": "unexpected upstream operation: GET /auth/v1/user [apikey=service",
+				"sign_in_cors_allowed_origin": "missing upstream operation: POST /auth/v1/token?grant_type=password [apikey=anon",
+				"session_success":             "unexpected upstream operation: POST /auth/v1/logout?scope=local [apikey=service",
 			},
 		},
 		{
-			name: "planner_code_wrong_shape",
+			name: "malformed_session_cookie",
 			wrap: func(_ *Fake, next http.Handler) http.Handler {
 				return onResponse(next, func(r *http.Request, c *captured) {
-					if r.URL.Path == "/api/planner-shares" && r.Method == "POST" {
-						c.body = []byte(strings.Replace(string(c.body), `"code":"`, `"code":"x`, 1))
+					for i, v := range c.header["Set-Cookie"] {
+						if r.URL.Path == "/api/auth/sign-in" && strings.HasPrefix(v, "decksupervisor_session=") {
+							c.header["Set-Cookie"][i] = "decksupervisor_session=invalid; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax"
+						}
 					}
 				})
 			},
-			detected: map[string]string{"planner_create_success": "does not have shape share-code"},
+			detected: map[string]string{"sign_in_cors_allowed_origin": "Set-Cookie[2]"},
 		},
 	}
 }

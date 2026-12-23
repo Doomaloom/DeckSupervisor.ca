@@ -1,0 +1,668 @@
+[
+  {
+    "name": "unauthorized",
+    "response": {
+      "status": 401,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"unauthorized\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "DELETE /api/custom-rosters/{id}",
+      "DELETE /api/report-submissions/{id}",
+      "DELETE /api/request-assignments/{id}",
+      "DELETE /api/roster-edits/class",
+      "DELETE /api/roster-edits/student",
+      "DELETE /api/session-notes/{id}",
+      "DELETE /api/sessions/{id}",
+      "DELETE /api/teams/{id}/members/{userId}",
+      "GET /api/account",
+      "GET /api/accounts/lookup",
+      "GET /api/admin/staff-link-holds",
+      "GET /api/appointments",
+      "GET /api/coverage/history",
+      "GET /api/coverage/mine",
+      "GET /api/curriculum/{programId}",
+      "GET /api/handoffs/{id}",
+      "GET /api/handoffs/{id}/content",
+      "GET /api/handoffs/{id}/tablet-approval",
+      "GET /api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}",
+      "GET /api/planner-shares/{code}",
+      "GET /api/report-card-forms/{programId}",
+      "GET /api/roster-edits",
+      "GET /api/schematics",
+      "GET /api/schematics/{sessionId}",
+      "GET /api/sessions/match",
+      "GET /api/sessions/{sessionId}/custom-rosters",
+      "GET /api/sessions/{sessionId}/instructors",
+      "GET /api/sessions/{sessionId}/print-updates",
+      "GET /api/sessions/{sessionId}/result-identities",
+      "GET /api/sessions/{sessionId}/setup",
+      "GET /api/sessions/{sessionId}/shifts",
+      "GET /api/staff/link",
+      "GET /api/staff/search",
+      "GET /api/staff/{staffId}/regular-lists",
+      "GET /api/teams/current",
+      "GET /api/teams/member",
+      "GET /api/teams/owned",
+      "GET /api/teams/{id}/details",
+      "GET /api/teams/{id}/members",
+      "GET /api/teams/{id}/sessions",
+      "GET /api/vacancies",
+      "PATCH /api/report-submissions/{id}",
+      "PATCH /api/request-assignments/{id}",
+      "PATCH /api/session-notes/{id}",
+      "PATCH /api/sessions/{id}",
+      "PATCH /api/sessions/{sessionId}/setup",
+      "PATCH /api/teams/{id}",
+      "POST /api/admin/appointments/programmers",
+      "POST /api/admin/appointments/programmers/{id}/end",
+      "POST /api/admin/management-scopes",
+      "POST /api/admin/management-scopes/{id}/end",
+      "POST /api/admin/staff",
+      "POST /api/admin/staff-link-holds/{holdId}/resolve",
+      "POST /api/admin/staff-links/{linkId}/retire",
+      "POST /api/admin/staff/{staffId}/link",
+      "POST /api/appointments/supervisors",
+      "POST /api/appointments/supervisors/{id}/revoke",
+      "POST /api/classes/{classId}/enrolments",
+      "POST /api/classes/{classId}/enrolments/match",
+      "POST /api/coverage/{id}/accept",
+      "POST /api/coverage/{id}/cancel",
+      "POST /api/coverage/{id}/decline",
+      "POST /api/coverage/{id}/revoke",
+      "POST /api/custom-rosters",
+      "POST /api/duties/{dutyId}/coverage",
+      "POST /api/handoffs",
+      "POST /api/handoffs/claim",
+      "POST /api/handoffs/{id}/cancel",
+      "POST /api/handoffs/{id}/tablet-approval",
+      "POST /api/handoffs/{id}/tablet-approval/confirm",
+      "POST /api/planner-shares",
+      "POST /api/planner-shares/{code}/call-record",
+      "POST /api/planner-shares/{code}/class-lanes",
+      "POST /api/planner-shares/{code}/class-metadata",
+      "POST /api/planner-shares/{code}/class-move",
+      "POST /api/planner-shares/{code}/class-status",
+      "POST /api/planner-shares/{code}/close",
+      "POST /api/planner-shares/{code}/details",
+      "POST /api/planner-shares/{code}/heartbeat",
+      "POST /api/planner-shares/{code}/join",
+      "POST /api/planner-shares/{code}/leave",
+      "POST /api/planner-shares/{code}/save-state",
+      "POST /api/report-submissions",
+      "POST /api/report-templates",
+      "POST /api/report-templates/{id}/publish",
+      "POST /api/request-assignments",
+      "POST /api/roster-edits/level",
+      "POST /api/roster-edits/student",
+      "POST /api/schematic-maker",
+      "POST /api/session-notes",
+      "POST /api/sessions",
+      "POST /api/sessions/{sessionId}/csv-lessons",
+      "POST /api/sessions/{sessionId}/enrolments",
+      "POST /api/sessions/{sessionId}/enrolments/match",
+      "POST /api/sessions/{sessionId}/print-updates/resolve",
+      "POST /api/sessions/{sessionId}/roster-hashes",
+      "POST /api/sessions/{sessionId}/shifts",
+      "POST /api/shifts/{shiftId}/cancel",
+      "POST /api/team-invites/{id}/accept",
+      "POST /api/team-invites/{id}/decline",
+      "POST /api/team-invites/{id}/revoke",
+      "POST /api/teams",
+      "POST /api/teams/{id}/invites",
+      "POST /api/workspace-keys",
+      "POST /api/workspace-keys/revoke",
+      "POST /api/workspace-keys/rosters",
+      "POST /api/workspace-keys/{id}/release",
+      "PUT /api/handoffs/{id}/content",
+      "PUT /api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}",
+      "PUT /api/profile",
+      "PUT /api/report-templates/{id}/draft",
+      "PUT /api/schematics/{sessionId}",
+      "PUT /api/sessions/{sessionId}/classes",
+      "PUT /api/sessions/{sessionId}/csv-schedule",
+      "PUT /api/sessions/{sessionId}/instructors",
+      "PUT /api/sessions/{sessionId}/instructors/{instructorId}/link",
+      "PUT /api/sessions/{sessionId}/result-rosters",
+      "PUT /api/staff/{staffId}/regular-lists"
+    ]
+  },
+  {
+    "name": "unsupported",
+    "response": {
+      "status": 501,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"not_available_in_new_schema_mode\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "DELETE /api/session-reports/{id}",
+      "GET /api/session-reports",
+      "GET /api/teams/{id}/invitable-profiles",
+      "PATCH /api/session-reports/{id}",
+      "PATCH /api/sessions/{sessionId}/instructor-assignments/{assignmentId}",
+      "POST /api/device-shares",
+      "POST /api/device-shares/{id}/close",
+      "POST /api/device-shares/{id}/heartbeat",
+      "POST /api/report-cards/sync",
+      "POST /api/session-reports"
+    ]
+  },
+  {
+    "name": "missing-token",
+    "response": {
+      "status": 401,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "Unauthorized\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "DELETE /api/sessions/{sessionId}/result-grants/{grantId}",
+      "GET /api/device-results",
+      "GET /api/sessions/{sessionId}/result-classes",
+      "GET /api/sessions/{sessionId}/result-grants",
+      "GET /api/sessions/{sessionId}/results",
+      "POST /api/device-results/upload",
+      "POST /api/sessions/{sessionId}/result-identities/reconcile",
+      "POST /api/sessions/{sessionId}/results/conflicts/{conflictId}/resolve",
+      "PUT /api/sessions/{sessionId}/result-identities"
+    ]
+  },
+  {
+    "name": "signed-out",
+    "response": {
+      "status": 401,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [
+        "decksupervisor_access_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+        "decksupervisor_refresh_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+        "decksupervisor_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax"
+      ],
+      "body": "Unauthorized\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/account/bootstrap",
+      "GET /api/auth/session"
+    ]
+  },
+  {
+    "name": "expired-recovery",
+    "response": {
+      "status": 400,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "This recovery link is invalid, expired, or already used. Request another reset email.\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/auth/recovery/status",
+      "POST /api/auth/recovery/verify"
+    ]
+  },
+  {
+    "name": "private-unauthorized",
+    "response": {
+      "status": 401,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "private, no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"unauthorized\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/classes/{classId}/result-roster",
+      "GET /api/instructor/sessions",
+      "GET /api/instructor/sessions/{sessionId}/classes",
+      "GET /api/report-cards/totals",
+      "GET /api/report-submissions",
+      "GET /api/report-templates",
+      "GET /api/report-templates/{id}/draft",
+      "GET /api/report-templates/{id}/versions/{n}",
+      "GET /api/request-assignments",
+      "GET /api/session-notes",
+      "GET /api/sessions/current/{id}",
+      "GET /api/sessions/mine",
+      "GET /api/sessions/{sessionId}/device-lesson-plans",
+      "GET /api/sessions/{sessionId}/report-card-counts",
+      "POST /api/instructor/sessions/{sessionId}/plans/read",
+      "POST /api/request-assignments/batch",
+      "POST /api/sessions/import-options",
+      "POST /api/sessions/{sessionId}/results/read",
+      "PUT /api/classes/{classId}/result-roster",
+      "PUT /api/sessions/{sessionId}/report-card-counts"
+    ]
+  },
+  {
+    "name": "health",
+    "response": {
+      "status": 200,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"status\":\"ok\"}",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/health"
+    ]
+  },
+  {
+    "name": "retired",
+    "response": {
+      "status": 404,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"not_found\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/session-shares/today",
+      "GET /api/sessions/{sessionId}/instructor-assignments",
+      "GET /api/sessions/{sessionId}/linkable-profiles",
+      "POST /api/analyzeCSV",
+      "POST /api/custom-rosters/resolve",
+      "POST /api/roster-edits/class",
+      "POST /api/session-planner/analyze",
+      "POST /api/session-shares"
+    ]
+  },
+  {
+    "name": "missing-share",
+    "response": {
+      "status": 404,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "Not found\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "GET /api/tablet/{secret}/api/device-results",
+      "POST /api/device-shares/redeem",
+      "POST /api/tablet/{secret}/api/device-results/upload",
+      "POST /api/tablet/{secret}/api/device-shares/redeem"
+    ]
+  },
+  {
+    "name": "invalid-email",
+    "response": {
+      "status": 400,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "Enter a valid email address.\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "POST /api/auth/recovery/request"
+    ]
+  },
+  {
+    "name": "invalid-password",
+    "response": {
+      "status": 400,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "Use at least six characters and meet your account's password requirements.\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "POST /api/auth/recovery/reset"
+    ]
+  },
+  {
+    "name": "refused-sign-in",
+    "response": {
+      "status": 401,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"invalid_credentials\"}\n",
+      "bodyEncoding": "text",
+      "upstream": [
+        {
+          "method": "POST",
+          "path": "/auth/v1/token",
+          "query": "grant_type=password",
+          "apikey": "anon",
+          "bearer": "none"
+        }
+      ]
+    },
+    "scenarios": [
+      "POST /api/auth/sign-in"
+    ]
+  },
+  {
+    "name": "sign-out",
+    "response": {
+      "status": 204,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [
+        "decksupervisor_access_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+        "decksupervisor_refresh_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+        "decksupervisor_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax"
+      ],
+      "body": "",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "POST /api/auth/sign-out"
+    ]
+  },
+  {
+    "name": "refused-sign-up",
+    "response": {
+      "status": 400,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"sign_up_rejected\"}\n",
+      "bodyEncoding": "text",
+      "upstream": [
+        {
+          "method": "POST",
+          "path": "/auth/v1/signup",
+          "query": "",
+          "apikey": "anon",
+          "bearer": "none"
+        }
+      ]
+    },
+    "scenarios": [
+      "POST /api/auth/sign-up"
+    ]
+  },
+  {
+    "name": "invalid-operations",
+    "response": {
+      "status": 400,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "text/plain; charset=utf-8"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "Invalid operations\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "POST /api/sessions/{sessionId}/results"
+    ]
+  }
+]
