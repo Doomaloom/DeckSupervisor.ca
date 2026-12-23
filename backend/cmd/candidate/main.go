@@ -1,15 +1,7 @@
-// Command candidate is the Laravel Go candidate entry point. It serves the same
-// HTTP contract as cmd/server with the framework's router behind the legacy
-// CORS and static fallback. cmd/server is untouched and remains the production
-// binary.
-//
-// Environment: PORT (default 8080, as cmd/server), the same Supabase variables
-// as cmd/server (read per request by the handlers), CANDIDATE_LEGACY (comma
-// separated path prefixes that stay with the legacy router). The framework
-// reads no other variable and no .env file. The server loop is a plain
-// net/http server (no timeouts, like cmd/server) that stops gracefully on
-// SIGINT/SIGTERM; the framework's own Serve cannot wrap the legacy CORS and
-// path cleaning, so it is not used.
+// Command candidate serves the guarded API from cmd/server through Laravel Go.
+// CANDIDATE_LEGACY assigns comma-separated path prefixes to Gorilla mux for
+// routing comparisons. Both routers share the same handlers, configuration
+// and request checks. The framework ignores process settings and .env files.
 package main
 
 import (

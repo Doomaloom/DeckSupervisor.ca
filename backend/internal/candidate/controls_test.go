@@ -83,15 +83,14 @@ func TestHarnessControls(t *testing.T) {
 }
 
 // TestProbeMountingRouteTable: the framework application holds exactly the
-// legacy inventory (as one registration per pair, with the nine
-// conflicting session routes served through one grouped registration) plus the
+// guarded inventory (with conflicting routes grouped together) plus the
 // static catch-all, and nothing of its own (no health route, no storage, no
 // broadcasting, no assets).
 func TestProbeMountingRouteTable(t *testing.T) {
 	p := newPair(t, "", nil, Options{})
 	entries := p.candApp.Entries()
-	if len(entries) != 100 {
-		t.Errorf("legacy inventory has %d pairs, want 100", len(entries))
+	if len(entries) != routeCount {
+		t.Errorf("guarded inventory has %d pairs, want %d", len(entries), routeCount)
 	}
 	static := http.NotFoundHandler()
 	grouped, groups := Group(entries, static)
@@ -149,7 +148,7 @@ func TestProbeMiddlewareNativeHandler(t *testing.T) {
 }
 
 // TestProbeInventoryEqualsFrozenSet: the inventory the candidate mounts equals
-// the frozen 100-pair route set, as a set (counts alone hide substitutions).
+// the frozen route set, as a set (counts alone hide substitutions).
 func TestProbeInventoryEqualsFrozenSet(t *testing.T) {
 	raw, err := os.ReadFile("../http/testdata/routes.txt")
 	if err != nil {
@@ -176,7 +175,7 @@ func TestProbeInventoryEqualsFrozenSet(t *testing.T) {
 			t.Errorf("mounted pair not frozen: %s", k)
 		}
 	}
-	if len(want) != 100 {
+	if len(want) != routeCount {
 		t.Errorf("frozen set has %d pairs", len(want))
 	}
 }

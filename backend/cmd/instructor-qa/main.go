@@ -1,33 +1,57 @@
-// Test-only local server. Credentials and provider URL cannot target a hosted project.
-//
-// QA_STACK selects what serves the disposable fixture: "legacy" (default, and
-// what an unset or empty variable means) is the legacy router, "candidate" is
-// the framework candidate with every route owned by it. Nothing else changes:
-// the same provider, database, address and environment. The first line the
-// server logs names the stack that is serving.
+// Command instructor-qa serves a disposable local provider. QA_STACK selects
+// the HTTP router. Both routers run the same guarded API and local settings.
 package main
 
 import (
-	"cob-aquatics/internal/app"
-	"cob-aquatics/internal/candidate"
-	httpapi "cob-aquatics/internal/http"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+
+	"cob-aquatics/internal/app"
+	"cob-aquatics/internal/candidate"
+	"cob-aquatics/internal/config"
 )
 
-// stackCandidate is the QA_STACK value that selects the candidate.
 const stackCandidate = "candidate"
 
-// build returns the handler for the requested stack, a closer, and the line
-// that identifies the stack (logged at start so a script can prove it).
+// Keep the test server isolated from hosted projects and production keys.
+func localConfig() (config.Source, error) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	settings := map[string]string{
+		config.EnvSupabaseURL:     "http://127.0.0.1:18081",
+		config.EnvSupabaseAnonKey: "instructor-qa-anon",
+		config.EnvServiceRoleKey:  "sb_secret_disposable_results_qa",
+		config.EnvAllowedOrigins:  "http://127.0.0.1:18082,http://127.0.0.1:18080",
+		config.EnvSessionKey:      base64.StdEncoding.EncodeToString(key),
+		config.EnvDataVersion:     os.Getenv(config.EnvDataVersion),
+	}
+	return config.FromLookup(func(name string) (string, bool) {
+		value, ok := settings[name]
+		return value, ok
+	}), nil
+}
+
+// Keep the QA_STACK labels stable for scripts that verify which router ran.
 func build(stack string) (http.Handler, func(), string, error) {
+	cfg, err := localConfig()
+	if err != nil {
+		return nil, nil, "", err
+	}
 	switch stack {
 	case "", "legacy":
-		return httpapi.NewRouter(), func() {}, "instructor-qa: stack=legacy", nil
+		a, err := app.New(cfg, app.Deps{})
+		if err != nil {
+			return nil, nil, "", err
+		}
+		return a.Handler(), func() { _ = a.Close() }, "instructor-qa: stack=legacy", nil
 	case stackCandidate:
-		a, closeAll, err := candidate.NewStandalone(nil, app.Deps{StaticDir: app.DefaultStaticDir}, candidate.Options{})
+		a, closeAll, err := candidate.NewStandalone(cfg, app.Deps{}, candidate.Options{})
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -38,9 +62,6 @@ func build(stack string) (http.Handler, func(), string, error) {
 }
 
 func main() {
-	os.Setenv("SUPABASE_URL", "http://127.0.0.1:18081")
-	os.Setenv("SUPABASE_ANON_KEY", "instructor-qa-anon")
-	os.Setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_disposable_results_qa")
 	handler, closeAll, line, err := build(os.Getenv("QA_STACK"))
 	if err != nil {
 		log.Fatal(err)

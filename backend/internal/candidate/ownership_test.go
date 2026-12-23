@@ -1,11 +1,7 @@
 package candidate
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -13,7 +9,6 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"cob-aquatics/internal/config"
 	httpapi "cob-aquatics/internal/http"
 	"cob-aquatics/internal/http/handlers"
 	"cob-aquatics/internal/transport"
@@ -54,13 +49,11 @@ func TestParsePrefixes(t *testing.T) {
 	}
 }
 
-// newTestAPI is a handlers.API with no upstream configured and its own
-// stores, released at cleanup.
-func newTestAPI(t *testing.T) *handlers.API {
+func newTestAPI(t *testing.T, settings map[string]string) *handlers.API {
 	t.Helper()
 	tf := transport.NewWithRoundTripper(nil)
-	api := handlers.NewAPI(handlers.Deps{Config: config.Static(config.Config{Port: "0"}), HTTPClient: tf.Client()})
-	t.Cleanup(func() { api.Release(); tf.Close() })
+	api := handlers.NewAPI(handlers.Deps{Config: testConfig(t, settings), HTTPClient: tf.Client()})
+	t.Cleanup(tf.Close)
 	return api
 }
 
@@ -69,12 +62,12 @@ func newTestAPI(t *testing.T) *handlers.API {
 // never a silent fall-through to the framework; valid prefixes report how many
 // pairs each side owns.
 func TestLegacyPrefixValidation(t *testing.T) {
-	api := newTestAPI(t)
+	api := newTestAPI(t, nil)
 	all, err := InventoryOf(httpapi.NewRouterFor(api))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 100 {
+	if len(all) != routeCount {
 		t.Fatalf("inventory has %d pairs", len(all))
 	}
 	for _, tc := range []struct {
@@ -112,15 +105,15 @@ func TestLegacyPrefixValidation(t *testing.T) {
 		}
 		defer a.Close()
 		fw, lg := a.Ownership()
-		if lg != want || fw != 100-want || want == 0 {
-			t.Errorf("Ownership() = framework %d legacy %d, want %d and %d", fw, lg, 100-want, want)
+		if lg != want || fw != len(all)-want || want == 0 {
+			t.Errorf("Ownership() = framework %d legacy %d, want %d and %d", fw, lg, len(all)-want, want)
 		}
 		a2, err := New(api, Options{StaticDir: filepath.Join(t.TempDir(), "none")})
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer a2.Close()
-		if fw, lg := a2.Ownership(); fw != 100 || lg != 0 {
+		if fw, lg := a2.Ownership(); fw != len(all) || lg != 0 {
 			t.Errorf("default Ownership() = %d, %d", fw, lg)
 		}
 	})
@@ -173,7 +166,7 @@ func recordedHandler(t *testing.T, api *handlers.API, legacy func(Entry) bool) (
 	}
 	static := http.FileServer(http.Dir(filepath.Join(t.TempDir(), "none")))
 	router.PathPrefix("/").Handler(static)
-	a, err := assemble(entries, router, static, Options{Legacy: legacy})
+	a, err := assemble(entries, router, static, Options{Legacy: legacy, AllowedOrigins: []string{testOrigin}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,105 +174,32 @@ func recordedHandler(t *testing.T, api *handlers.API, legacy func(Entry) bool) (
 	return a.Handler(), rec
 }
 
-const sharePayload = `{"displayName":"Host","dataset":{"classes":[{"classKey":"c1","serviceName":"Splash"}]}}`
-
-type shareReply struct {
-	ParticipantID string `json:"participantId"`
-	Session       struct {
-		Code         string `json:"code"`
-		Participants []struct {
-			ID          string `json:"id"`
-			DisplayName string `json:"displayName"`
-		} `json:"participants"`
-	} `json:"session"`
-}
-
-func call(t *testing.T, h http.Handler, method, path, body string) (int, []byte) {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	r := httptest.NewRequest(method, path, strings.NewReader(body))
-	r.RemoteAddr = "192.0.2.1:1"
-	h.ServeHTTP(rec, r)
-	return rec.Code, rec.Body.Bytes()
-}
-
-// TestMixedOwnershipSharesStores runs the real inventory with a mixed
-// Options.Legacy over one handlers.API. State written through a route one
-// stack owns (a planner share created or joined) is read through a route the
-// other stack owns, in both directions, and the recorder proves each request
-// ran on the intended stack.
+// Switching routers must keep the same guard and per-account limits.
+// Each request runs exactly once, including the refused lookup.
 func TestMixedOwnershipSharesStores(t *testing.T) {
 	for _, tc := range []struct {
-		name                    string
-		legacy                  func(Entry) bool
-		createStack, otherStack string
+		name                     string
+		legacy                   func(Entry) bool
+		lookupStack, searchStack string
 	}{
-		// framework creates (POST /api/planner-shares), legacy owns every
-		// /api/planner-shares/{code}... route (read, join, leave).
-		{"framework writes, legacy reads", PrefixOwner("/api/planner-shares/{code}"), "framework", "legacy"},
-		// legacy creates, the framework owns every route under {code}.
-		{"legacy writes, framework reads", func(e Entry) bool { return e.Pair() == "POST /api/planner-shares" }, "legacy", "framework"},
+		{"framework lookup, mux search", PrefixOwner(searchPath), "framework", "legacy"},
+		{"mux lookup, framework search", PrefixOwner(lookupPath), "legacy", "framework"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h, rec := recordedHandler(t, newTestAPI(t), tc.legacy)
-
-			code, body := call(t, h, "POST", "/api/planner-shares", sharePayload)
-			if code < 200 || code > 299 {
-				t.Fatalf("create share: %d %s", code, body)
+			h, rec := recordedHandler(t, newTestAPI(t, lookupProvider(t)), tc.legacy)
+			base := serveOnce(t, h)
+			headers := signIn(t, base)
+			assertRan := func(want string) {
+				t.Helper()
+				if got := rec.take(); len(got) != 1 || got[0] != want {
+					t.Fatalf("ran %v, want [%s]", got, want)
+				}
 			}
-			if got := rec.take(); len(got) != 1 || got[0] != "POST /api/planner-shares@"+tc.createStack {
-				t.Fatalf("create ran %v, want the %s stack", got, tc.createStack)
-			}
-			var host shareReply
-			if err := json.Unmarshal(body, &host); err != nil || host.Session.Code == "" || host.ParticipantID == "" {
-				t.Fatalf("bad create reply %s: %v", body, err)
-			}
-
-			// Read through the other stack.
-			path := "/api/planner-shares/" + host.Session.Code + "?participantId=" + host.ParticipantID
-			code, body = call(t, h, "GET", path, "")
-			if code != 200 {
-				t.Fatalf("read through the %s stack: %d %s", tc.otherStack, code, body)
-			}
-			if got := rec.take(); len(got) != 1 || got[0] != "GET /api/planner-shares/{code}@"+tc.otherStack {
-				t.Fatalf("read ran %v, want the %s stack", got, tc.otherStack)
-			}
-			if !bytes.Contains(body, []byte(host.Session.Code)) {
-				t.Errorf("the other stack did not see the share: %s", body)
-			}
-
-			// Write through the other stack (join): the new participant is in
-			// the share the creating stack made.
-			code, body = call(t, h, "POST", "/api/planner-shares/"+host.Session.Code+"/join", `{"displayName":"Guest"}`)
-			if code != 200 {
-				t.Fatalf("join: %d %s", code, body)
-			}
-			if got := rec.take(); len(got) != 1 || got[0] != "POST /api/planner-shares/{code}/join@"+tc.otherStack {
-				t.Fatalf("join ran %v, want the %s stack", got, tc.otherStack)
-			}
-			var guest shareReply
-			if err := json.Unmarshal(body, &guest); err != nil || guest.ParticipantID == "" || guest.ParticipantID == host.ParticipantID {
-				t.Fatalf("bad join reply %s: %v", body, err)
-			}
-			if len(guest.Session.Participants) != 2 {
-				t.Errorf("joined share lists %d participants, want 2", len(guest.Session.Participants))
-			}
-
-			// The host reads the share again and sees the guest the other
-			// stack added.
-			code, body = call(t, h, "GET", path, "")
-			if code != 200 || !strings.Contains(string(body), "Guest") {
-				t.Fatalf("host share after join: %d %s", code, body)
-			}
-			rec.take()
-
-			// A share that was never created is unknown to both stacks.
-			if code, _ := call(t, h, "GET", "/api/planner-shares/NOSUCH?participantId=x", ""); code != 404 {
-				t.Errorf("unknown code: %d", code)
-			}
-			if got := fmt.Sprint(rec.take()); !strings.Contains(got, "@"+tc.otherStack) {
-				t.Errorf("unknown code ran %s", got)
-			}
+			assertRan("POST /api/auth/sign-in@framework")
+			checkLookup(t, base, headers)
+			assertRan("GET " + lookupPath + "@" + tc.lookupStack)
+			checkSearchLimit(t, base, headers)
+			assertRan("GET " + searchPath + "@" + tc.searchStack)
 		})
 	}
 }

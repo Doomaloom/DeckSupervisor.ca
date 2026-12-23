@@ -2,10 +2,7 @@ package candidate
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -18,8 +15,7 @@ import (
 
 // TestProbeBootLegacyEnv starts the real candidate binary with CANDIDATE_LEGACY
 // set. A valid mixed list serves, logs the owner counts (and no request data),
-// and the planner share state written through a framework-owned route is read,
-// joined and read again through legacy-owned routes of the same process. A
+// and both dispatchers enforce the same account lookup limit. A
 // malformed prefix, or one that matches no route, stops the process before it
 // listens.
 func TestProbeBootLegacyEnv(t *testing.T) {
@@ -28,13 +24,13 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 	}
 	bin := filepath.Join(t.TempDir(), "candidate")
 	buildBinary(t, "candidate", bin)
-	all, err := InventoryOf(httpapi.NewRouterFor(newTestAPI(t)))
+	all, err := InventoryOf(httpapi.NewRouterFor(newTestAPI(t, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Run("mixed list serves and shares state", func(t *testing.T) {
-		const prefix = "/api/planner-shares/{code}"
+		const prefix = searchPath
 		legacy := 0
 		for _, e := range all {
 			if strings.HasPrefix(e.Template, prefix) {
@@ -47,7 +43,7 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 		work := t.TempDir()
 		cmd := exec.Command(bin)
 		cmd.Dir = work
-		cmd.Env = []string{"PORT=0", "HOME=" + work, "TMPDIR=" + work, "CANDIDATE_LEGACY=" + prefix}
+		cmd.Env = append(processEnv(t, lookupProvider(t)), "HOME="+work, "TMPDIR="+work, "CANDIDATE_LEGACY="+prefix)
 		var stderr syncBuffer
 		cmd.Stderr = &stderr
 		stdout, err := cmd.StdoutPipe()
@@ -73,40 +69,11 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 			t.Errorf("startup log %q does not contain %q", stderr.String(), want)
 		}
 
-		req := func(method, path, body string) (int, []byte) {
-			r, err := http.NewRequest(method, base+path, strings.NewReader(body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp, err := http.DefaultClient.Do(r)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-			b, _ := io.ReadAll(resp.Body)
-			return resp.StatusCode, b
-		}
-		// Framework-owned create, legacy-owned read and join.
-		code, body := req("POST", "/api/planner-shares", sharePayload)
-		if code != 200 {
-			t.Fatalf("create: %d %s", code, body)
-		}
-		var host shareReply
-		if err := json.Unmarshal(body, &host); err != nil || host.Session.Code == "" {
-			t.Fatalf("bad create reply %s: %v", body, err)
-		}
-		path := "/api/planner-shares/" + host.Session.Code
-		if code, body = req("GET", path+"?participantId="+host.ParticipantID, ""); code != 200 || !strings.Contains(string(body), host.Session.Code) {
-			t.Fatalf("read through legacy-owned route: %d %s", code, body)
-		}
-		if code, body = req("POST", path+"/join", `{"displayName":"Guest"}`); code != 200 {
-			t.Fatalf("join through legacy-owned route: %d %s", code, body)
-		}
-		if code, body = req("GET", path+"?participantId="+host.ParticipantID, ""); code != 200 || !strings.Contains(string(body), "Guest") {
-			t.Fatalf("host read after join: %d %s", code, body)
-		}
-		if strings.Contains(stderr.String(), host.Session.Code) || strings.Contains(stderr.String(), host.ParticipantID) {
-			t.Errorf("request data in the process log: %q", stderr.String())
+		headers := signIn(t, base)
+		checkLookup(t, base, headers)
+		checkSearchLimit(t, base, headers)
+		if strings.Contains(stderr.String(), "example.invalid") || strings.Contains(stderr.String(), "Synthetic teammate") {
+			t.Error("request data appeared in the process log")
 		}
 
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -133,7 +100,7 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 			work := t.TempDir()
 			cmd := exec.Command(bin)
 			cmd.Dir = work
-			cmd.Env = []string{"PORT=0", "HOME=" + work, "TMPDIR=" + work, "CANDIDATE_LEGACY=" + tc.value}
+			cmd.Env = append(processEnv(t, nil), "HOME="+work, "TMPDIR="+work, "CANDIDATE_LEGACY="+tc.value)
 			var stdout, stderr syncBuffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			if err := cmd.Start(); err != nil {

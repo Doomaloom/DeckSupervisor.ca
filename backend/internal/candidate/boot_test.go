@@ -5,13 +5,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"cob-aquatics/internal/app"
-	"cob-aquatics/internal/config"
 )
 
 const backendDir = "../.."
@@ -98,8 +97,8 @@ func waitHealthy(t *testing.T, port string) {
 }
 
 // TestProbeBootProcess runs the real candidate binary in an empty temporary
-// working directory with an empty HOME and an almost empty environment (PORT
-// only), then with hostile framework variables and a hostile .env file, and
+// working directory with an empty HOME and minimal API settings,
+// then with hostile framework variables and a hostile .env file, and
 // checks: it serves, it creates no file, it ignores the framework's variables,
 // it exits 0 on SIGTERM and on SIGINT.
 func TestProbeBootProcess(t *testing.T) {
@@ -111,17 +110,15 @@ func TestProbeBootProcess(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		env  func(port string) []string
+		env  []string
 		dot  string
 		sig  syscall.Signal
 	}{
-		{"minimal env, SIGTERM", func(p string) []string { return []string{"PORT=" + p} }, "", syscall.SIGTERM},
-		{"minimal env, SIGINT", func(p string) []string { return []string{"PORT=" + p} }, "", syscall.SIGINT},
-		{"hostile env and .env, SIGTERM", func(p string) []string {
-			return []string{"PORT=" + p, "APP_ENV=local", "APP_DEBUG=true", "APP_KEY=not-a-key", "DATABASE_URL=postgres://u:p@127.0.0.1:1/db",
-				"SESSION_DRIVER=database", "CACHE_STORE=redis", "REDIS_URL=redis://127.0.0.1:1", "QUEUE_CONNECTION=database", "LOG_CHANNEL=daily",
-				"OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:1", "SERVER_HOST=0.0.0.0", "SERVER_PORT=1"}
-		}, "APP_ENV=local\nDATABASE_URL=postgres://u:p@127.0.0.1:1/db\nAPP_DEBUG=true\n", syscall.SIGTERM},
+		{"minimal env, SIGTERM", nil, "", syscall.SIGTERM},
+		{"minimal env, SIGINT", nil, "", syscall.SIGINT},
+		{"hostile env and .env, SIGTERM", []string{"APP_ENV=local", "APP_DEBUG=true", "APP_KEY=not-a-key", "DATABASE_URL=postgres://u:p@127.0.0.1:1/db",
+			"SESSION_DRIVER=database", "CACHE_STORE=redis", "REDIS_URL=redis://127.0.0.1:1", "QUEUE_CONNECTION=database", "LOG_CHANNEL=daily",
+			"OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:1", "SERVER_HOST=0.0.0.0", "SERVER_PORT=1"}, "APP_ENV=local\nDATABASE_URL=postgres://u:p@127.0.0.1:1/db\nAPP_DEBUG=true\n", syscall.SIGTERM},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work, home := t.TempDir(), t.TempDir()
@@ -133,7 +130,8 @@ func TestProbeBootProcess(t *testing.T) {
 			beforeWork, beforeHome := snapshot(t, work), snapshot(t, home)
 			cmd := exec.Command(bin)
 			cmd.Dir = work
-			cmd.Env = append(tc.env("0"), "HOME="+home, "TMPDIR="+work)
+			cmd.Env = append(processEnv(t, nil), "HOME="+home, "TMPDIR="+work)
+			cmd.Env = append(cmd.Env, tc.env...)
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			stdout, err := cmd.StdoutPipe()
@@ -237,18 +235,11 @@ func TestProbeBootGracefulShutdown(t *testing.T) {
 	}
 }
 
-// TestProbeBootTwoInstances: a legacy app and two candidate apps live in one
-// process with different configuration and share nothing: the framework keeps
-// no package-level application state (each laravel.New is independent), and the
-// stores belong to the handlers.API each was built over. Closing one leaves the
-// others serving, and constructing and closing leaks no goroutines.
+// Every app has its own limits, and closing one must leave the others serving.
 func TestProbeBootTwoInstances(t *testing.T) {
-	// Let earlier tests' goroutines settle, then count.
-	time.Sleep(200 * time.Millisecond)
-	before := runtime.NumGoroutine()
-
-	cfgA := config.Static(config.Config{Port: "1"})
-	cfgB := config.Static(config.Config{Port: "2"})
+	provider := lookupProvider(t)
+	cfgA := testConfig(t, provider)
+	cfgB := testConfig(t, provider)
 	legacy, err := app.New(cfgA, app.Deps{StaticDir: t.TempDir() + "/none"})
 	if err != nil {
 		t.Fatal(err)
@@ -261,28 +252,14 @@ func TestProbeBootTwoInstances(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A planner share created through candidate A (a valid synthetic payload,
-	// asserted to be created) is visible to A and invisible to B and legacy
-	// (separate stores).
-	create := request{Method: "POST", Path: "/api/planner-shares", Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(sharePayload)}
+	// All three instances use the same account and provider. An exhausted
+	// budget in one process-local limiter must leave the others untouched.
 	sa, sb := serveOnce(t, a.Handler()), serveOnce(t, b.Handler())
 	sl := serveOnce(t, legacy.Handler())
-	ra := do(t, sa, create)
-	if ra.Status < 200 || ra.Status > 299 {
-		t.Fatalf("create share on candidate A: %d %q", ra.Status, clip(ra.Body))
-	}
-	var made shareReply
-	if err := json.Unmarshal(ra.Body, &made); err != nil || made.Session.Code == "" || made.ParticipantID == "" {
-		t.Fatalf("bad create reply %q: %v", clip(ra.Body), err)
-	}
-	read := "/api/planner-shares/" + made.Session.Code + "?participantId=" + made.ParticipantID
-	if o := do(t, sa, request{Method: "GET", Path: read}); o.Status != 200 {
-		t.Fatalf("A must see its own share: %d %q", o.Status, clip(o.Body))
-	}
-	for name, base := range map[string]string{"B": sb, "legacy": sl} {
-		if o := do(t, base, request{Method: "GET", Path: read}); o.Status != 404 {
-			t.Errorf("%s sees A's share: status %d %q", name, o.Status, clip(o.Body))
-		}
+	for _, base := range []string{sa, sb, sl} {
+		headers := signIn(t, base)
+		checkLookup(t, base, headers)
+		checkSearchLimit(t, base, headers)
 	}
 	if err := closeA(); err != nil {
 		t.Error(err)
@@ -294,7 +271,6 @@ func TestProbeBootTwoInstances(t *testing.T) {
 		t.Error(err)
 	}
 	_ = legacy.Close()
-	_ = before
 }
 
 // TestProbeBootNoLeaksNoGlobals: constructing and closing the candidate many
@@ -307,7 +283,7 @@ func TestProbeBootNoLeaksNoGlobals(t *testing.T) {
 	wd, _ := os.Getwd()
 	var base int
 	for i := 0; i < 30; i++ {
-		_, closeFn, err := NewStandalone(config.Static(config.Config{}), app.Deps{StaticDir: t.TempDir() + "/none"}, Options{})
+		_, closeFn, err := NewStandalone(testConfig(t, nil), app.Deps{StaticDir: t.TempDir() + "/none"}, Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,8 +314,7 @@ func TestProbeBootNoLeaksNoGlobals(t *testing.T) {
 
 func serveOnce(t *testing.T, h http.Handler) string {
 	t.Helper()
-	p := pairOf(t, h, h, nil)
-	return p.cand.URL
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+	return server.URL
 }
-
-var _ = bytes.NewReader

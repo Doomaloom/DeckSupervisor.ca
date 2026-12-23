@@ -37,7 +37,7 @@ func newPair(t *testing.T, static string, cfg config.Source, opts Options) *pair
 		static = filepath.Join(t.TempDir(), "missing-dist")
 	}
 	if cfg == nil {
-		cfg = config.Static(config.Config{Port: "0"})
+		cfg = testConfig(t, nil)
 	}
 	l, err := app.New(cfg, app.Deps{StaticDir: static})
 	if err != nil {

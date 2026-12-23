@@ -11,7 +11,7 @@ import (
 // patterns that overlap when neither is more specific (a more specific third
 // pattern does not help: every pair is checked). The legacy router (gorilla
 // mux) accepts them and lets the one registered first win. Today that is
-// GET /api/sessions/current/{id} against nine GET /api/sessions/{sessionId}/<literal>
+// GET /api/sessions/current/{id} against GET /api/sessions/{sessionId}/<literal>
 // routes: for GET /api/sessions/current/results the legacy answer is
 // CurrentSession with id "results".
 //

@@ -24,14 +24,13 @@ import (
 	"cob-aquatics/internal/transport"
 )
 
-// Options are the knobs of New. The zero value builds the production-shaped
-// candidate: the legacy CORS allow-list, the legacy static directory and a
-// framework logger that keeps only warnings and errors.
+// Options configure dispatch over the same guarded handlers as cmd/server.
+// The two routers differ only in how they match requests to those handlers.
 type Options struct {
 	// StaticDir is served for every path no API route matches (same meaning as
 	// app.Deps.StaticDir). Empty means app.DefaultStaticDir.
 	StaticDir string
-	// AllowedOrigins overrides app.DefaultAllowedOrigins when non-nil.
+	// AllowedOrigins overrides the configured CORS origins for test fixtures.
 	AllowedOrigins []string
 	// Logger receives everything the framework logs. Nil means NewLogger at
 	// warning level writing to LogWriter. Tests pass their own to capture and inspect what is logged.
@@ -43,17 +42,11 @@ type Options struct {
 	// environment or a .env file). APP_ENV=production and APP_DEBUG=false
 	// are always set first.
 	Env map[string]string
-	// Legacy reports the entries that stay with the legacy router. It is
-	// consulted once per entry at construction and the answer is the owner
-	// for every request: a request is routed to exactly one of the two stacks
-	// before either runs, and nothing falls back after execution. Nil means
-	// the candidate owns everything.
+	// Legacy assigns entries to the production Gorilla mux router for QA.
+	// Choose the dispatcher at startup. A handler never runs on both stacks.
 	Legacy func(Entry) bool
-	// LegacyPrefixes are template prefixes (already parsed, see ParsePrefixes)
-	// that stay with the legacy router, in addition to Legacy. Unlike Legacy
-	// they are checked: New fails when one is malformed or matches no entry of
-	// the inventory, so a typo cannot silently leave everything with the
-	// framework.
+	// LegacyPrefixes supports the CANDIDATE_LEGACY environment variable.
+	// Each prefix must match a route in the guarded inventory.
 	LegacyPrefixes []string
 
 	// keepFrameworkWriter hands legacy handlers the framework's own response
@@ -87,26 +80,17 @@ func (a *App) Framework() *laravel.App { return a.kernel }
 // Entries is the registration inventory the candidate was built from.
 func (a *App) Entries() []Entry { return slices_Clone(a.entries) }
 
-// Close releases the framework application. The API stores belong to whoever
-// built the handlers.API and are not closed here.
+// Close releases the framework application. The caller owns the API transport.
 func (a *App) Close() error { return a.kernel.Close() }
 
-// NewStandalone builds the candidate with its own handlers.API and transport,
-// the way internal/app.New builds the legacy stack. The returned closer
-// releases the stores and the framework.
+// NewStandalone owns the API, transport and framework. Close them together
+// after the last request has finished.
 func NewStandalone(cfg appconfig.Source, deps app.Deps, opts Options) (*App, func() error, error) {
 	if cfg == nil {
 		cfg = appconfig.FromOS()
 	}
-	mode, err := newmode.Check(cfg)
-	if err != nil {
-		return nil, nil, err
-	}
 	tf := transport.NewWithRoundTripper(deps.Transport)
 	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client(), Now: deps.Now})
-	if opts.AllowedOrigins == nil && deps.AllowedOrigins == nil && mode.Enabled {
-		opts.AllowedOrigins = mode.AllowedOrigins
-	}
 	if opts.StaticDir == "" {
 		opts.StaticDir = deps.StaticDir
 	}
@@ -115,31 +99,31 @@ func NewStandalone(cfg appconfig.Source, deps app.Deps, opts Options) (*App, fun
 	}
 	a, err := New(api, opts)
 	if err != nil {
-		api.Release()
 		tf.Close()
 		return nil, nil, err
 	}
 	return a, func() error {
 		err := a.Close()
-		api.Release()
 		tf.Close()
 		return err
 	}, nil
 }
 
-// New builds the candidate over api, the same *handlers.API the legacy stack
-// uses, so process-scoped stores are shared when both are built from one API.
+// New builds the candidate over the same API as the production router.
 func New(api *handlers.API, opts Options) (*App, error) {
-	// A bad new-mode configuration must not serve anything, static files included.
-	if _, err := api.ConfigSource().Load().NewMode(); err != nil {
+	// Both constructors validate the guard before mounting routes or static files.
+	mode, err := newmode.Check(api.ConfigSource())
+	if err != nil {
 		return nil, err
 	}
 	if opts.StaticDir == "" {
 		opts.StaticDir = app.DefaultStaticDir
 	}
 	if opts.AllowedOrigins == nil {
-		opts.AllowedOrigins = app.DefaultAllowedOrigins
+		opts.AllowedOrigins = mode.AllowedOrigins
 	}
+	// Read the guarded handlers once. CANDIDATE_LEGACY can assign a route to
+	// mux, but cannot select a different API implementation or guard.
 	legacyRouter := httpapi.NewRouterFor(api)
 	entries, err := InventoryOf(legacyRouter)
 	if err != nil {
@@ -337,11 +321,9 @@ func adapt(e Entry, names []string, registered map[string]bool, static http.Hand
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The framework hands a standard handler its own response writer. That
 		// wrapper hides the hook net/http's MaxBytesReader uses to close the
-		// connection gracefully after a body over the limit (without it the
-		// client sees a TCP reset instead of the handler's answer: contract
-		// scenario imports_csv_body_33mib). The legacy handlers get the server's
-		// writer back; the request id header the framework already put on the
-		// shared header map is removed first.
+		// connection gracefully after a body over the limit. Restore the
+		// original writer and remove the request ID the framework put on
+		// its shared header map.
 		if raw, ok := r.Context().Value(originalWriter{}).(http.ResponseWriter); ok && !keepFrameworkWriter {
 			raw.Header().Del("X-Request-Id")
 			w = raw
