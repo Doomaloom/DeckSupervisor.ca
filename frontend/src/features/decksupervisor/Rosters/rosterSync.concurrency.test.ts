@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { enrolmentsApi, resultRosterApi } from "../../../lib/serverApi";
+import { enrolmentsApi } from "../../../lib/serverApi";
 import type { ClassRoster } from "../../../types/app";
 import { registerRostersInWorkspace } from "./rosterSync";
 
@@ -115,9 +115,11 @@ it.each(["missing", "unresolved", "duplicate", "stale", "unconfirmed", "cancelle
         if (failure === "stale") throw Object.assign(new Error("conflict"), { status: 409 });
         return { classes, revisions: failure === "unconfirmed" ? undefined : {} };
     });
-    const save = vi.spyOn(resultRosterApi, "saveBatch").mockRejectedValue(new Error("conflict"));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
     await expect(registerRostersInWorkspace({ ...input, shouldContinue: () => active })).rejects.toThrow();
-    expect(save).not.toHaveBeenCalled();
+    expect(enrolmentsApi.resolveBatch).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
     expect(input.workspace.putRoster).not.toHaveBeenCalled();
 });
 
@@ -189,8 +191,8 @@ it("primes all instructor keys once and stops before any record write on an acco
 });
 
 it("matches once for instructors and drains bounded key writes on failure", async () => {
-    const input = fixture(8);
-    const fetch = vi.fn(async () => Response.json({
+    const input = { ...fixture(8), sessionId: "session/a" };
+    const fetch = vi.fn(async (_path: string, _init: RequestInit) => Response.json({
         classes: input.serverClasses.map(({ id }) => ({ class_id: id, revision: null, enrolment_ids: Array(8).fill(null) })),
     }));
     vi.stubGlobal("fetch", fetch);
@@ -208,5 +210,13 @@ it("matches once for instructors and drains bounded key writes on failure", asyn
     release();
     await expect(pending).rejects.toThrow("key unavailable");
     expect(put).toHaveBeenCalledTimes(4);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/sessions/session/enrolments/match", expect.anything());
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/sessions/session%2Fa/enrolments/match",
+        expect.objectContaining({ method: "POST", credentials: "include" }));
+    // Instructor matching carries only the opaque keys. It cannot commit a new baseline.
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual({
+        classes: input.serverClasses.map(({ id }) => ({
+            class_id: id,
+            match_keys: Array(8).fill(expect.stringMatching(/^[a-f0-9]{64}$/)),
+        })),
+    });
 });

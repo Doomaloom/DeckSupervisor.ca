@@ -12,7 +12,8 @@ const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()}
     {order:1,lane:1,classIds:[]},
 ]}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:c1}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:c1,enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:c2,enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), detail: {session:{id:'session'},instructors:[{id:i1,display_name:'Pat',active:true},{id:i2,display_name:'Other',active:true}],classes:[{id:c1,code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:i1,active:true},{id:c2,code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:i2,active:true}]} }));
 vi.mock('../../../app/providers/AuthContext',()=>({useAuth:()=>({loading:false,isGuest:false,profile:{},capabilities:{emailConfirmed:true,roles:m.manager ? [] : [{role:'instructor',programId:null}],designations:m.manager ? [{programId:'swimming'}] : []}})}));
-vi.mock('../../../app/providers/DayContext',()=>({useDay:()=>({selectedDay:'Mo'})}));
+const day = vi.hoisted(() => ({ selectedDay: 'Mo' }));
+vi.mock('../../../app/providers/DayContext', () => ({ useDay: () => day }));
 const session = vi.hoisted(() => ({id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'}));
 vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({detail:m.detail,session,access:{mode:m.manager ? 'responsible' : 'linked'}})}));
 vi.mock('../../../app/hooks/useCurrentTerm',()=>({useCurrentTerm:()=>({currentTerm:null})}));
@@ -45,6 +46,32 @@ it('prints only assigned class sheets without contacts', async()=>{
  expect(JSON.stringify(payload)).toContain('Allowed');
  expect(JSON.stringify(payload)).not.toMatch(/Not assigned|secret/);
  expect(m.assigned).toHaveBeenCalledWith('session');
+});
+
+it.each(['account', 'session', 'day', 'lock', 'access'])('hides the previous private roster on a change of %s', async change => {
+    m.manager = true;
+    const { result, rerender, unmount } = renderHook(() => usePrintLogic());
+    try {
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Other', 'Pat']));
+        const previousPreview = result.current.loadPreview;
+        if (change === 'account') workspace.accountId = 'another-account';
+        if (change === 'session') session.id = 'another-session';
+        if (change === 'day') day.selectedDay = 'Tu';
+        if (change === 'lock') workspace.isLocked = true;
+        if (change === 'access') m.manager = false;
+
+        // A fresh read can finish later. The prior students must disappear immediately.
+        rerender();
+        expect(result.current.instructorNames).toEqual([]);
+        await expect(previousPreview()).rejects.toThrow(/access unavailable/i);
+    } finally {
+        unmount();
+        workspace.accountId = 'account';
+        session.id = 'session';
+        day.selectedDay = 'Mo';
+        workspace.isLocked = false;
+        m.manager = false;
+    }
 });
 
 it('uses the saved schematic for Day 1 and covers', async()=>{

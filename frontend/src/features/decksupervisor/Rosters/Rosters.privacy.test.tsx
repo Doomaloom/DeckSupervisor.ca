@@ -10,9 +10,7 @@ import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/prov
 import {
     customRostersApi,
     enrolmentsApi,
-    resultRosterApi,
     type SwimmingSessionDetail,
-    printUpdatesApi,
     rosterEditsApi,
     sessionMatchApi,
     sessionsApi,
@@ -101,8 +99,6 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
         enrolmentsApi: { resolveBatch: vi.fn() },
-        resultRosterApi: { saveBatch: vi.fn().mockResolvedValue({ revisions: {} }) },
-        printUpdatesApi: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
         rosterEditsApi: {
             list: vi.fn(),
             setClassLevel: vi.fn(),
@@ -136,7 +132,6 @@ describe("Rosters privacy & FD-39 flows", () => {
         team.selected = true;
         vi.mocked(rosterEditsApi.list).mockResolvedValue({ classes: [], enrolments: [] });
         vi.mocked(customRostersApi.list).mockResolvedValue({ groups: [] });
-        vi.mocked(printUpdatesApi.syncHashes).mockResolvedValue(undefined);
         const session = {
             id: SESSION_ID, weekday: 6, revision: 1, centre_id: "c1", program_id: SWIMMING,
             start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
@@ -574,8 +569,6 @@ describe("Rosters privacy & FD-39 flows", () => {
         expect(memKeys.calls.create).toBe(0);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
-        expect(printUpdatesApi.syncHashes).not.toHaveBeenCalled();
         expect(result.current.workspace.localTeamRoster).toBeNull();
         vi.restoreAllMocks();
     });
@@ -603,7 +596,6 @@ describe("Rosters privacy & FD-39 flows", () => {
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         vi.restoreAllMocks();
     });
 
@@ -737,7 +729,6 @@ describe("Rosters privacy & FD-39 flows", () => {
         expect(memKeys.calls.create).toBe(2);
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledTimes(1);
-        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
@@ -1099,8 +1090,6 @@ describe("CSV roster replacement", () => {
     ])("rejects incomplete input before any class is changed (%#)", async csv => {
         await expect(upload(csv)).rejects.toThrow(/attendee|booked/i);
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
-        expect(printUpdatesApi.syncHashes).not.toHaveBeenCalled();
         expect(putRoster).not.toHaveBeenCalled();
     });
 

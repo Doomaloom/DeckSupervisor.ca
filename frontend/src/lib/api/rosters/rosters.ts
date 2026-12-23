@@ -76,16 +76,6 @@ export const sessionMatchApi = {
     },
 };
 
-export type EnrolmentRegistrationItem = {
-    match_key: string;
-    enrolment_id: string;
-};
-
-export type EnrolmentReviewItem = {
-    match_key: string;
-    reason: string;
-};
-
 type SessionKeys = { class_id: string; match_keys: string[] };
 export type SessionEnrolments = {
     class_id: string;
@@ -127,37 +117,4 @@ export const enrolmentsApi = {
             { method: "POST", body: { classes, expected_revision: sessionRevision, commit } },
         );
     },
-    /** Resolve existing identities without registering anyone or replacing a results roster. */
-    match: (classId: string, matchKeys: string[]) =>
-        request<{
-            enrolments: EnrolmentRegistrationItem[];
-            review: EnrolmentReviewItem[];
-        }>(`/api/classes/${encodeURIComponent(classId)}/enrolments/match`, {
-            method: "POST",
-            body: { match_keys: matchKeys },
-        }),
-    register: (classId: string, matchKeys: string[]) =>
-        request<{
-            enrolments: EnrolmentRegistrationItem[];
-            review: EnrolmentReviewItem[];
-        }>(`/api/classes/${encodeURIComponent(classId)}/enrolments`, {
-            method: "POST",
-            body: { match_keys: matchKeys },
-        }),
-};
-
-/** Confirm the complete booked enrolment list used for results. */
-export const resultRosterApi = {
-    saveBatch: (
-        sessionId: string, expectedRevision: number,
-        rosters: { class_id: string; expected_revision: number; enrolment_ids: string[] }[],
-        baselines: PrintBaselineClass[], emptyHash: string,
-    ) => request<{ revisions: Record<string, string> }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/result-rosters`,
-        { method: "PUT", body: { expected_revision: expectedRevision, rosters, baselines, empty_hash: emptyHash } },
-    ),
-    get: (classId: string) => request<{ revision: number; enrolmentIds: string[] }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`),
-    replace: (classId: string, expectedRevision: number, enrolmentIds: string[]) => request<{ revision: number }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`, {
-        method: 'PUT', body: { expectedRevision, enrolmentIds },
-    }),
 };

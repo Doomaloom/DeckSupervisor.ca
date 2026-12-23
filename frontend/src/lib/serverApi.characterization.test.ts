@@ -36,7 +36,6 @@ const EXPORTED_NAMESPACES = [
     "reportsApi",
     "sessionMatchApi",
     "enrolmentsApi",
-    "resultRosterApi",
     "customRostersApi",
     "rosterEditsApi",
     "printUpdatesApi",

@@ -1,6 +1,6 @@
 import { request } from "../../http/request";
 
-/** Allow-listed class details sent to `syncHashes`; never carries participant names, emails, or phones. */
+/** The roster import baseline carries class details only. Participant contact details stay local. */
 export type PrintClassDetails = {
     code?: string;
     level?: string;
@@ -75,26 +75,6 @@ export const printUpdatesApi = {
         request<{ updates: PrintUpdate[] }>(
             `/api/sessions/${encodeURIComponent(sessionId)}/print-updates`,
             signal ? { signal } : undefined,
-        ),
-
-    syncHashes: (sessionId: string, classes: PrintBaselineClass[], emptyHash?: string) =>
-        request<{ revisions: Record<string, string> } | void>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/roster-hashes`,
-            {
-                method: "POST",
-                body: {
-                    include_revisions: true,
-                    classes: classes.map((entry) => ({
-                        class_id: entry.class_id,
-                        hash_version: entry.hash_version,
-                        roster_hash: entry.roster_hash,
-                        class_details: sanitizePrintClassDetails(
-                            entry.class_details as Record<string, unknown>,
-                        ),
-                    })),
-                    ...(emptyHash !== undefined ? { empty_hash: emptyHash } : {}),
-                },
-            },
         ),
 
     resolve: (sessionId: string, updates: Array<{ class_id: string; revision: string }>) =>

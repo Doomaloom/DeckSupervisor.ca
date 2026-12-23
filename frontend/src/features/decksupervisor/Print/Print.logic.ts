@@ -31,7 +31,6 @@ import { buildAttendancePrintItems, buildCustomRosterGroups, buildRosterGroups, 
 
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../types/app";
 
-import type { PrintOptionKey } from "./types";
 import { PREVIEW_EDIT_DELAY_MS } from "./constants";
 
 import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browser/browserPrint";
@@ -52,6 +51,8 @@ export { SCHEMATIC_SCALE_MAX, SCHEMATIC_SCALE_MIN, SCHEMATIC_SCALE_STEP } from "
 import { clampMasterlistFontSize, clampSchematicScalePercent, MASTERLIST_FONT_SIZE_MIN } from "./printOptionLimits";
 
 import { concatPdfs, groupRostersByInstructor } from "./printPdfHelpers";
+
+type PrintModal = "day1" | "instructors" | "updates" | "masterlist" | "schematic";
 
 type BlockedPrintJob = {
     jobLabel: string;
@@ -193,8 +194,7 @@ export function usePrintLogic() {
         }
         return sheets;
     }, [isGuest, scope, sessionStudents, privateLayout, privateRoster]);
-    const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
-    const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
+    const [activeModal, setActiveModal] = useState<PrintModal | null>(null);
     const guestInstructorNames = useSessionInstructors(
         isGuest && (activeModal === "instructors" || activeModal === "schematic"), currentSession,
     );
@@ -476,10 +476,6 @@ export function usePrintLogic() {
 
     const clearBlockedPrintJob = () => {
         setBlockedPrintJob(null);
-    };
-
-    const handleToggleInfo = (key: PrintOptionKey) => {
-        setActiveInfo((current) => (current === key ? null : key));
     };
 
     const handleToggleDay1Option = (key: keyof typeof day1Options) => {
@@ -1358,12 +1354,9 @@ export function usePrintLogic() {
             masterlistPreviewUrl, schematicPreviewUrl, schematicPreview.columns, schematicPreview.instructors]),
         canPreview: authorizedMasterlist && authorizedSheets && (isGuest || !workspace.isLocked),
         rosterIssue,
-        activeInfo,
         updateSheets,
         updateScope: scope,
         setActiveModal,
-        handleToggleInfo,
-        setActiveInfo,
         activeModal,
         currentSession,
         sessionTitle,
