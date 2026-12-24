@@ -167,9 +167,10 @@ type UpdateSessionInput struct {
 }
 
 type RosterInstructorInput struct {
-	ID          *string `json:"id"`
-	DisplayName string  `json:"display_name"`
-	Position    *int    `json:"position"`
+	LinkAccountID *string `json:"link_account_id,omitempty"`
+	ID            *string `json:"id"`
+	DisplayName   string  `json:"display_name"`
+	Position      *int    `json:"position"`
 }
 
 type ClassInput struct {
@@ -720,6 +721,12 @@ func instructorEntries(sessionID string, roster []RosterInstructorInput) ([]map[
 				return nil, ErrInvalid
 			}
 			entry["id"] = *item.ID
+		}
+		if item.LinkAccountID != nil {
+			if !validID(*item.LinkAccountID) {
+				return nil, ErrInvalid
+			}
+			entry["link_account_id"] = *item.LinkAccountID
 		}
 		if item.Position != nil {
 			entry["position"] = *item.Position

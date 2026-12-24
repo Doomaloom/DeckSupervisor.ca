@@ -54,6 +54,7 @@ type AuthContextValue = {
         firstName: string,
         lastName: string,
         location?: string | null,
+        instructorSearch?: boolean,
     ) => Promise<boolean>;
     signOut: () => Promise<void>;
     registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
@@ -236,7 +237,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     }, [loadProfile, user]);
 
     const completeProfile = useCallback(
-        async (firstName: string, lastName: string, location?: string | null) => {
+        async (firstName: string, lastName: string, location?: string | null, instructorSearch?: boolean) => {
             if (!user || profileStatus === "failed") {
                 return false;
             }
@@ -262,7 +263,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             let updated: AccountDataResponse | undefined;
             try {
                 updated = await updateProfileRequest(
-                    { ...payload, include: "account" },
+                    { ...payload, instructor_search: instructorSearch, include: "account" },
                 );
             } catch (error) {
                 console.error("Failed to save profile", error);

@@ -3,6 +3,7 @@ package authz
 import "context"
 
 type AccountProfile struct {
+	InstructorSearch  bool    `json:"instructor_search,omitempty"`
 	ID                string  `json:"id"`
 	Email             *string `json:"email"`
 	FirstName         *string `json:"first_name"`

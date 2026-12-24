@@ -167,6 +167,18 @@ const (
 	PurposeSessionLink = "session_link"
 )
 
+func SearchInstructorAccounts(ctx context.Context, c Caller, session, query string) ([]Account, error) {
+	query = strings.TrimSpace(query)
+	if !validID(session) || len([]rune(query)) < 2 || len([]rune(query)) > 120 {
+		return nil, ErrInvalid
+	}
+	rows := []Account{}
+	if err := c.RPC(ctx, "search_instructor_accounts", map[string]any{"p_session": session, "p_query": query}, &rows); err != nil {
+		return nil, Map(err)
+	}
+	return rows, nil
+}
+
 // LookupAccount finds exactly one confirmed account by exact email for a stated
 // purpose and context. No match returns ErrNotFound; a caller who may not look
 // up gets ErrNotAllowed whatever the email is.

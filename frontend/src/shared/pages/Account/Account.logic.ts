@@ -21,9 +21,10 @@ type MembershipEntry = {
     teams?: { name: string } | null;
 };
 export function useAccountLogic() {
-    const { completeProfile, isGuest, profile, user } = useAuth();
+    const { completeProfile, isGuest, profile, user, workflowCapabilities } = useAuth();
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
+    const [search, setSearch] = useState(false);
     const [location, setLocation] = useState("");
     const [saveMessage, setSaveMessage] = useState("");
     const [saveError, setSaveError] = useState("");
@@ -37,6 +38,7 @@ export function useAccountLogic() {
     useEffect(() => {
         setFirstName(profile?.first_name ?? "");
         setLastName(profile?.last_name ?? "");
+        setSearch(!!profile?.instructor_search);
         setLocation(profile?.preferred_location ?? profile?.location ?? "");
     }, [profile]);
 
@@ -75,6 +77,7 @@ export function useAccountLogic() {
                 trimmedFirst,
                 trimmedLast,
                 location.trim() || null,
+                ...(search !== !!profile?.instructor_search ? [search] : []),
             );
             if (saved) setSaveMessage("Profile updated.");
             else setSaveError("Could not save your profile. Please try again.");
@@ -147,6 +150,9 @@ export function useAccountLogic() {
         setLastName,
         location,
         setLocation,
+        supervisor: workflowCapabilities?.supervisor,
+        search,
+        setSearch,
         handleSaveProfile,
         loading,
         saveMessage,

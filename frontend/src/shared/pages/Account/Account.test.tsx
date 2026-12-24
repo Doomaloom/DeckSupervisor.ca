@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import Account from "./Account.component";
-const mocks = vi.hoisted(() => ({ completeProfile: vi.fn(), fetchAccountData: vi.fn(), acceptTeamInvite: vi.fn(), declineTeamInvite: vi.fn(), isGuest: false, user: { id: "staff" } as {
+const mocks = vi.hoisted(() => ({ workflowCapabilities: { supervisor: true }, completeProfile: vi.fn(), fetchAccountData: vi.fn(), acceptTeamInvite: vi.fn(), declineTeamInvite: vi.fn(), isGuest: false, user: { id: "staff" } as {
         id: string;
     } | null, profile: { first_name: "Alex", last_name: "River", location: "Pool" } }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => mocks }));
@@ -46,4 +46,15 @@ it("accepts an invite and refreshes memberships", async () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: "Accept" }));
     expect(mocks.acceptTeamInvite).toHaveBeenCalledWith("invite");
     expect(await screen.findByText(/No pending invites/)).toBeVisible();
+});
+
+it("opts in to instructor search only on an explicit profile save", async () => {
+    const user = userEvent.setup();
+    setup();
+    const checkbox = screen.getByRole("checkbox", { name: /Search for accounts/ });
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    expect(mocks.completeProfile).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+    expect(mocks.completeProfile).toHaveBeenCalledWith("Alex", "River", "Pool", true);
 });

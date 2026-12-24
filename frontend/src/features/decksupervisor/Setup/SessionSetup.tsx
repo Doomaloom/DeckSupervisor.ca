@@ -14,6 +14,7 @@ import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { canEditSchematic } from "../Schematic/utils/sessionLayout";
 import { checklist, type SetupState } from "./checklist";
 import { SetupLoading } from "./StartingSetup";
+import type { InstructorRow } from "./StartingDraft";
 import InstructorForm from "./InstructorForm";
 import TaskList, { type Step, titles } from "./TaskList";
 
@@ -161,12 +162,15 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         }
     }
 
-    async function saveInstructors(rows: { id?: string; display_name: string }[], draft = false) {
+    async function saveInstructors(rows: InstructorRow[], draft = false) {
         if (busy) return;
         // Drafts retain blank imported slots so their class assignments survive.
         const roster = rows
             .filter(row => !draft || row.id || row.display_name.trim())
-            .map((row, position) => ({ id: row.id, display_name: row.display_name.trim(), position }));
+            .map((row, position) => ({
+                id: row.id, display_name: row.display_name.trim(), position,
+                ...(row.link_account_id && { link_account_id: row.link_account_id }),
+            }));
         if (!draft && roster.some(row => !row.display_name)) {
             setError("Enter a name for every instructor.");
             return;

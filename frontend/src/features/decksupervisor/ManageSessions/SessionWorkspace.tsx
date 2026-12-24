@@ -141,7 +141,7 @@ export function SessionWorkspace({
         setDetail(current => current && ({
             ...current,
             instructors: current.instructors.map(row =>
-                row.id === instructorId ? { ...row, account_id: accountId } : row
+                row.id === instructorId ? { ...row, account_id: accountId, link_account_id: undefined } : row
             ),
         }));
         setInstructorRows(rows => rows.map(row =>
@@ -219,6 +219,7 @@ export function SessionWorkspace({
             const roster = instructorRows.map((row, idx) => ({
                 ...(row.id ? { id: row.id } : {}),
                 display_name: row.display_name.trim(),
+                ...(row.link_account_id && { link_account_id: row.link_account_id }),
                 position: idx,
             }));
             const response = await sessionsApi.replaceInstructors(

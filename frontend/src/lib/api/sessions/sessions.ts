@@ -101,6 +101,7 @@ export type SwimmingSessionUpdateInput = {
 };
 
 export type SwimmingInstructorRosterEntry = {
+    link_account_id?: string;
     id?: string;
     display_name: string;
     position?: number;
@@ -248,6 +249,10 @@ export const sessionsApi = {
                 },
             ),
         ),
+    searchInstructorAccounts: (sessionId: string, name: string, signal: AbortSignal) => {
+        const params = new URLSearchParams({ purpose: "session_link", context: sessionId, name });
+        return request<{ accounts: SessionLinkAccount[] }>(`/api/accounts/lookup?${params}`, { signal });
+    },
     lookupLinkAccount: (sessionId: string, email: string) => {
         const params = new URLSearchParams({
             purpose: "session_link",

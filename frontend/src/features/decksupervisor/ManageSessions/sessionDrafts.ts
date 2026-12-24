@@ -21,6 +21,7 @@ export type SessionDraft = {
 
 export type EditableInstructorRow = {
     clientKey: string;
+    link_account_id?: string;
     id?: string;
     display_name: string;
     account_id: string | null;

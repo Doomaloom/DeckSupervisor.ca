@@ -18,6 +18,7 @@ export type AccountDataResponse = {
         first_name: string;
         last_name: string;
         location?: string | null;
+        instructor_search?: boolean;
         preferred_location?: string | null;
     };
     invites?: Array<{
@@ -36,7 +37,7 @@ export function fetchAccountData(include?: "home") {
     return request<AccountDataResponse>(include === "home" ? "/api/account?include=home" : "/api/account");
 }
 export function updateProfile(
-    body: { first_name: string; last_name: string; location?: string | null; include?: "account" },
+    body: { first_name: string; last_name: string; location?: string | null; instructor_search?: boolean; include?: "account" },
 ) {
     return request<Pick<AccountDataResponse, "profile" | "capabilities">>(
         "/api/profile",

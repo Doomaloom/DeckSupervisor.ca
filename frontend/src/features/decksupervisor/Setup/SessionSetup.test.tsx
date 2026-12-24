@@ -7,12 +7,13 @@ import type { PrintPageProps } from "../Print/Print.component";
 import { useEffect } from "react";
 
 const api = vi.hoisted(() => ({
+    search: false, searchInstructorAccounts: vi.fn(),
     account: "manager", selected: "selected", snapshot: vi.fn(), current: vi.fn(), replaceInstructors: vi.fn(), replaceClasses: vi.fn(),
     get: vi.fn(), save: vi.fn(), progress: vi.fn(), patch: vi.fn(),
 }));
 vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => ({ isGuest: false, user: { id: api.account }, capabilities: { accountId: api.account },
-        workflowCapabilities: { supervisor: true } }),
+        profile: { id: api.account, instructor_search: api.search }, workflowCapabilities: { supervisor: true } }),
 }));
 vi.mock("../Schematic/useSelectedSession", () => ({ useSelectedSession: () => api.selected }));
 vi.mock("../../../lib/serverApi", async importActual => ({
@@ -74,6 +75,7 @@ describe("session setup", () => {
     beforeEach(() => {
         vi.resetAllMocks();
         api.account = "manager";
+        api.search = false;
         api.selected = "selected";
         api.snapshot.mockResolvedValue({ detail: session, progress, record: null });
         api.progress.mockResolvedValue(progress);
@@ -125,6 +127,30 @@ describe("session setup", () => {
         expect(api.patch).toHaveBeenCalledTimes(1);
         expect(api.current).not.toHaveBeenCalled();
         expect(screen.queryByText("Print · pending")).toBeNull();
+    });
+
+    it("keeps the imported slot when selecting a match and drops late suggestions after clearing", async () => {
+        api.search = true;
+        const blank = { ...session, instructors: [{ ...teachers[0], display_name: "", account_id: null }] };
+        api.snapshot.mockResolvedValue({ detail: blank, progress, record: null });
+        api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0]], revision: 12 });
+        const result = { accounts: [{ id: "linked", display_name: "Avery" }] };
+        let resolve!: (result: unknown) => void;
+        api.searchInstructorAccounts.mockReturnValueOnce(new Promise(done => { resolve = done; })).mockResolvedValue(result);
+        start();
+        const field = await screen.findByRole("textbox");
+        fireEvent.change(field, { target: { value: "Av" } });
+        await waitFor(() => expect(api.searchInstructorAccounts).toHaveBeenCalledOnce());
+        fireEvent.change(field, { target: { value: "" } });
+        await act(async () => resolve(result));
+        expect(screen.queryByText("Link Avery")).toBeNull();
+        fireEvent.change(field, { target: { value: "Aver" } });
+        fireEvent.click(await screen.findByText("Link Avery"));
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
+            { id: first, display_name: "Avery", position: 0, link_account_id: "linked" },
+        ], 11, "schematic");
     });
 
     it("retains blank slot IDs, ignores inactive rows and opens print only after saving the schematic", async () => {

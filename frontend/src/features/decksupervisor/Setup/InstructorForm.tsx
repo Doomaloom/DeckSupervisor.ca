@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { TextInput } from "../../../general-components";
+import InstructorName from "../InstructorName";
 import { StartingDraftContext, type StartingDraft, type InstructorRow as Row } from "./StartingDraft";
 import type { SwimmingSessionInstructor } from "../../../lib/serverApi";
 
@@ -16,7 +16,7 @@ type Props = { starting: StartingDraft } | {
 function changed(rows: Row[], instructors: SwimmingSessionInstructor[]) {
     const initial: Row[] = instructors.length ? instructors : [{ display_name: "" }];
     return rows.length !== initial.length || rows.some((row, i) =>
-        row.id !== initial[i].id || row.display_name !== initial[i].display_name);
+        !!row.link_account_id || row.id !== initial[i].id || row.display_name !== initial[i].display_name);
 }
 
 function matchesImportedSlots(draft: StartingDraft, instructors: SwimmingSessionInstructor[]) {
@@ -90,14 +90,11 @@ export default function InstructorForm(props: Props) {
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (
                     <div key={row.id ?? row.slot ?? "added-" + index} className="flex items-end gap-2">
-                        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
-                            Instructor {index + 1}{row.account_id ? " · Linked account" : ""}
-                            <TextInput required pattern=".*\S.*" value={row.display_name}
-                                className="min-h-11 min-w-0 text-base"
-                                onChange={event => edit(rows.map((item, i) =>
-                                    i === index ? { ...item, display_name: event.target.value } : item))}
-                            />
-                        </label>
+                        <InstructorName row={row} sessionId={starting ? undefined : props.sessionId} busy={busy}
+                            label={`Instructor ${index + 1}${row.account_id ? " · Linked account" : ""}`}
+                            onChange={change => edit(rows.map((item, i) =>
+                                i === index ? { ...item, ...change } : item))}
+                        />
                         {rows.length > 1 && (
                             <button type="button" aria-label={`Remove instructor ${index + 1}`} className="min-h-11 px-2 text-sm underline"
                                 onClick={() => edit(rows.filter((_, i) => i !== index))}>

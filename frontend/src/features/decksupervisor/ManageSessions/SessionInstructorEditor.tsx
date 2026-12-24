@@ -1,3 +1,4 @@
+import InstructorName from "../InstructorName";
 import { type Dispatch, type FormEvent, type SetStateAction, useRef, useState } from "react";
 import { ActionButton, Card, Notice, TextInput } from "../../../general-components";
 import { type SessionLinkAccount, sessionsApi, type SwimmingSessionInstructor } from "../../../lib/serverApi";
@@ -187,23 +188,11 @@ export function SessionInstructorEditor({
                     <div className="space-y-3">
                         {instructorRows.map((row, idx) => (
                             <div key={row.clientKey} className="flex flex-wrap items-end gap-2">
-                                <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-secondary">
-                                    Instructor {idx + 1} name
-                                    <TextInput
-                                        required
-                                        value={row.display_name}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-                                            setInstructorRows((rows) =>
-                                                rows.map((item) =>
-                                                    item.clientKey === row.clientKey
-                                                        ? { ...item, display_name: value }
-                                                        : item,
-                                                ),
-                                            );
-                                        }}
-                                    />
-                                </label>
+                                <InstructorName row={row} sessionId={sessionId} busy={busy}
+                                    label={`Instructor ${idx + 1} name`}
+                                    onChange={change => setInstructorRows(rows => rows.map(item =>
+                                        item.clientKey === row.clientKey ? { ...item, ...change } : item))}
+                                />
                                 <ActionButton
                                     type="button"
                                     size="sm"

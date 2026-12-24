@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     linkInstructor: vi.fn(),
     replaceClasses: vi.fn(),
     lookupLinkAccount: vi.fn(),
+    searchInstructorAccounts: vi.fn(),
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({
@@ -45,6 +46,7 @@ vi.mock("../../../lib/serverApi", async () => {
             linkInstructor: mocks.linkInstructor,
             replaceClasses: mocks.replaceClasses,
             lookupLinkAccount: mocks.lookupLinkAccount,
+            searchInstructorAccounts: mocks.searchInstructorAccounts,
         },
     };
 });
@@ -286,6 +288,31 @@ describe("SwimmingManageSessions", () => {
         await user.click(screen.getByRole("button", { name: "Archive session" }));
         expect(confirm).toHaveBeenCalledTimes(2);
         await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("sess-1"));
+    });
+
+    it("clears short queries and saves only an explicitly selected account", async () => {
+        const user = userEvent.setup();
+        const auth = supervisorAuth();
+        mocks.useAuth.mockReturnValue({ ...auth, profile: { ...auth.profile, instructor_search: true } });
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
+        mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "acct", display_name: "Alex Lee" }] });
+        mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        await user.click(await screen.findByRole("button", { name: "Add instructor" }));
+        const field = screen.getByLabelText("Instructor 1 name");
+        await user.type(field, "Al");
+        await screen.findByText("Link Alex Lee");
+        expect(mocks.searchInstructorAccounts).toHaveBeenCalledWith("sess-1", "Al", expect.anything());
+        await user.keyboard("{Backspace}");
+        expect(screen.queryByText("Link Alex Lee")).toBeNull();
+        await user.type(field, "l");
+        await user.click(await screen.findByText("Link Alex Lee"));
+        await user.click(screen.getByRole("button", { name: "Save instructors" }));
+        expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
+            { display_name: "Alex Lee", position: 0, link_account_id: "acct" },
+        ], 3);
     });
 
     it("manages schedule instructors and direct exact-email links without Team or class edits", async () => {
