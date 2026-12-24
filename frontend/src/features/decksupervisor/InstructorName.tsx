@@ -2,7 +2,7 @@ import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../app/providers/AuthContext";
 import { TextInput } from "../../general-components";
-import { sessionsApi, type SessionLinkAccount } from "../../lib/serverApi";
+import { sessionsApi, type InstructorMatch } from "../../lib/serverApi";
 
 type Draft = { display_name: string; account_id?: string | null; link_account_id?: string };
 type Props = {
@@ -52,7 +52,7 @@ export default function InstructorName({ row, label, sessionId, busy, onChange }
 
 // A new query unmounts the old list immediately, even while the next request is debounced.
 function Matches({ sessionId, query, onChange }: Required<Pick<Props, "sessionId" | "onChange">> & { query: string }) {
-    const [matches, setMatches] = useState<SessionLinkAccount[] | null>();
+    const [matches, setMatches] = useState<InstructorMatch[] | null>();
     useEffect(() => {
         const controller = new AbortController();
         const timer = setTimeout(() => {
@@ -64,16 +64,12 @@ function Matches({ sessionId, query, onChange }: Required<Pick<Props, "sessionId
     }, [sessionId, query]);
     if (matches === undefined) return null;
     if (!matches?.length) return <p role="status">{matches ? "No matches." : "Search unavailable."} You can save the name without linking.</p>;
-    // Names are the only identifying detail returned by search. Never ask
-    // someone to choose between indistinguishable accounts.
-    const unique = matches.filter(match => matches.filter(other =>
-        other.display_name?.toLowerCase() === match.display_name?.toLowerCase()).length === 1);
     return (
         <div className="grid gap-1 rounded border border-secondary/20 bg-bg p-2">
-            {unique.length < matches.length && (
+            {matches.some(match => !match.id) && (
                 <p role="status">Multiple accounts share a name. Save the name and link by email in Manage Session.</p>
             )}
-            {unique.map(({ id, display_name }) => display_name && (
+            {matches.map(({ id, display_name }) => id && display_name && (
                 <button key={id} type="button" className="min-h-10 text-left underline"
                     onMouseDown={event => event.preventDefault()}
                     onClick={() => onChange({ display_name, link_account_id: id })}>

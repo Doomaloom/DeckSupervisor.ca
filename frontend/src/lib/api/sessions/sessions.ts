@@ -121,6 +121,11 @@ export type SessionLinkAccount = {
     display_name: string | null;
 };
 
+export type InstructorMatch = {
+    id: string | null; // Only exact email can identify an account with a shared name.
+    display_name: string;
+};
+
 const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
     promise.then((response) => {
         notifySessionDataWritten("session");
@@ -251,7 +256,7 @@ export const sessionsApi = {
         ),
     searchInstructorAccounts: (sessionId: string, name: string, signal: AbortSignal) => {
         const params = new URLSearchParams({ purpose: "session_link", context: sessionId, name });
-        return request<{ accounts: SessionLinkAccount[] }>(`/api/accounts/lookup?${params}`, { signal });
+        return request<{ accounts: InstructorMatch[] }>(`/api/accounts/lookup?${params}`, { signal });
     },
     lookupLinkAccount: (sessionId: string, email: string) => {
         const params = new URLSearchParams({

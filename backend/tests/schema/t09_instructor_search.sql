@@ -25,6 +25,20 @@ select t_support.check(exists (select from public.search_instructor_accounts(:'s
   where id=t_res.acct('8') and display_name='Morgan Reed'), 'two characters match confirmed account');
 select t_support.check(not exists (select from public.search_instructor_accounts(:'sid','%%')), 'literal matching');
 
+-- Nine earlier names put the two confirmed namesakes at rows ten and eleven.
+select t_res.act('postgres');
+select t_support.mk_user(n, n <> 31) from generate_series(20,31) n;
+update public.profiles p set first_name = case
+    when n=29 then 'Zoe' when n=30 then 'zoe' when n=31 then 'A' else chr(65+n-20) end,
+    last_name = 'Westlake'
+  from generate_series(20,31) n where p.id = t_support.uid(n);
+select t_res.act('7');
+select t_support.check((select count(*) = 10 and count(id) = 9
+    and bool_or(lower(display_name) = 'zoe westlake' and id is null)
+    and bool_or(id = t_support.uid(20))
+  from public.search_instructor_accounts(:'sid','westlake')),
+  'ambiguity is checked case-insensitively before limiting and only among confirmed accounts');
+
 select public.save_setup_instructors(:'sid',jsonb_build_array(
   jsonb_build_object('display_name','Morgan Reed'),
   jsonb_build_object('display_name','Morgan','link_account_id',t_res.acct('8'))), :rev,'schematic') as saved \gset

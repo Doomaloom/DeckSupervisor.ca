@@ -297,7 +297,7 @@ describe("SwimmingManageSessions", () => {
         mocks.mine.mockResolvedValue({ sessions: [baseSession] });
         mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
         mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [
-            { id: "acct", display_name: "Alex Lee" }, { id: "one", display_name: "Al Ray" }, { id: "two", display_name: "Al Ray" },
+            { id: "acct", display_name: "Alex Lee" }, { id: null, display_name: "Al Ray" },
         ] });
         mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
         setCurrentSessionId(baseSession.id);

@@ -52,17 +52,17 @@ func TestInstructorAccountSearch(t *testing.T) {
 		if name != "search_instructor_accounts" || args["p_session"] != sessTestAcc || args["p_query"] != "Jo" {
 			t.Fatalf("unexpected lookup %s %v", name, args)
 		}
-		return `[{"id":"` + sessTestInst1 + `","display_name":"Jo"}]`, nil
+		return `[{"id":"` + sessTestInst1 + `","display_name":"Jo"},{"id":null,"display_name":"Jon"}]`, nil
 	}}
 	if _, err := SearchInstructorAccounts(ctx, c, sessTestAcc, " É "); err != ErrInvalid || calls != 0 {
 		t.Fatal("a one-character search reached the database")
 	}
 	got, err := SearchInstructorAccounts(ctx, c, sessTestAcc, " Jo ")
-	if err != nil || len(got) != 1 || got[0].ID != sessTestInst1 {
+	if err != nil || len(got) != 2 || got[0].ID == nil || *got[0].ID != sessTestInst1 || got[1].ID != nil {
 		t.Fatalf("unexpected matches %v %v", got, err)
 	}
 	entries, err := instructorEntries(sessTestAcc, []RosterInstructorInput{
-		{DisplayName: "Jo"}, {DisplayName: "Jo", LinkAccountID: &got[0].ID},
+		{DisplayName: "Jo"}, {DisplayName: "Jo", LinkAccountID: got[0].ID},
 	})
 	if err != nil || entries[0]["link_account_id"] != nil || entries[1]["link_account_id"] != sessTestInst1 {
 		t.Fatalf("unexpected link selection %v %v", entries, err)

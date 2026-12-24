@@ -167,12 +167,18 @@ const (
 	PurposeSessionLink = "session_link"
 )
 
-func SearchInstructorAccounts(ctx context.Context, c Caller, session, query string) ([]Account, error) {
+// InstructorMatch omits the account identifier for a name shared by multiple accounts.
+type InstructorMatch struct {
+	ID          *string `json:"id"`
+	DisplayName string  `json:"display_name"`
+}
+
+func SearchInstructorAccounts(ctx context.Context, c Caller, session, query string) ([]InstructorMatch, error) {
 	query = strings.TrimSpace(query)
 	if !validID(session) || len([]rune(query)) < 2 || len([]rune(query)) > 120 {
 		return nil, ErrInvalid
 	}
-	rows := []Account{}
+	rows := []InstructorMatch{}
 	if err := c.RPC(ctx, "search_instructor_accounts", map[string]any{"p_session": session, "p_query": query}, &rows); err != nil {
 		return nil, Map(err)
 	}
