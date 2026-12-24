@@ -21,6 +21,7 @@ const (
 	exportMaxRooms         = 64
 	exportMaxInstructors   = 100 // same as the setup roster
 	exportMaxRequestBytes  = 16 << 20
+	exportMaxControlBytes  = 8 << 10
 	exportMaxStoredBytes   = 64 << 20
 	exportMaxClients       = 4096
 	exportCreatesPerMinute = 10
@@ -171,12 +172,22 @@ func (s *exportStore) heartbeat(now time.Time, id, owner, session, token string,
 	return result, nil
 }
 
+// Reject an oversized code or close request before implicitly sending
+// 100 Continue. The bounded read still handles unknown-length streams.
+func decodeExportControl(w http.ResponseWriter, r *http.Request, v any) bool {
+	if r.ContentLength > exportMaxControlBytes {
+		fail(w, authz.ErrInvalid)
+		return false
+	}
+	return decodeLimit(w, r, v, false, exportMaxControlBytes)
+}
+
 func (s *server) redeemExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var input struct {
 		Code string `json:"code"`
 	}
-	if !decode(w, r, &input, false) {
+	if !decodeExportControl(w, r, &input) {
 		return
 	}
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -216,7 +227,7 @@ func (s *server) closeExports(w http.ResponseWriter, r *http.Request) {
 		HostToken string `json:"hostToken"`
 		Suspend   bool   `json:"suspend"`
 	}
-	if !decode(w, r, &input, false) {
+	if !decodeExportControl(w, r, &input) {
 		return
 	}
 	store := &s.shares

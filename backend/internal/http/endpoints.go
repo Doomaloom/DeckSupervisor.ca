@@ -68,12 +68,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any, lenient bool) bool {
 }
 
 func decodeLimit(w http.ResponseWriter, r *http.Request, v any, lenient bool, limit int64) bool {
-	// Reject a known oversized body before reading (and implicitly sending
-	// 100 Continue). The bounded read still handles unknown-length streams.
-	if r.ContentLength > limit {
-		fail(w, authz.ErrInvalid)
-		return false
-	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil || int64(len(raw)) > limit {
 		fail(w, authz.ErrInvalid)
