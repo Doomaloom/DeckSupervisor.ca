@@ -51,6 +51,15 @@ function Workspace() {
 
 const router = createBrowserRouter([{ path: "*", element: <Workspace /> }]);
 function App() {
+    useEffect(() => {
+        const expired = () => {
+            if (!["/forgot-password", "/reset-password"].includes(router.state.location.pathname)) {
+                void router.navigate("/sign-in", { replace: true });
+            }
+        };
+        window.addEventListener("auth-session-expired", expired);
+        return () => window.removeEventListener("auth-session-expired", expired);
+    }, []);
     return <RouterProvider router={router} />;
 }
 export default App;

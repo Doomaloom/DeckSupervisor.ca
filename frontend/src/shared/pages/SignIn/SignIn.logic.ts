@@ -1,11 +1,12 @@
 import { useState } from "react";
 
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../../app/providers/AuthContext";
 
 export function useSignInLogic() {
     const navigate = useNavigate();
+    const location = useLocation();
     const [params] = useSearchParams();
     const { isGuest, signIn, signUp, user } = useAuth();
     const [email, setEmail] = useState("");
@@ -41,7 +42,10 @@ export function useSignInLogic() {
                 return;
             }
             await signIn(address, secret);
-            navigate("/");
+            // Inline sign-in on a protected route can stay where it is.
+            if (location.pathname === "/sign-in") {
+                navigate(location.state?.from ?? "/", { replace: true });
+            }
         } catch (error) {
             setErrorMessage(
                 error instanceof Error

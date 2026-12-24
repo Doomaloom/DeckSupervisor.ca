@@ -13,6 +13,7 @@ export type BrowserSession = {
 };
 
 type AuthResponse = {
+    remainingMs?: number;
     session?: BrowserSession | null;
     account?: AccountDataResponse;
     user?: AuthUser | null;
@@ -35,38 +36,39 @@ function notify(account?: AccountDataResponse) {
 // The foreground account bootstrap and the background session check both
 // store rotated cookies. A tab left open uses only the background check.
 const REFRESH_AFTER_EXPIRY_MS = 5_000;
-// Never check more often than this, so a clock that runs ahead of the server
+// Limit provider-token retries so a clock that runs ahead of the server
 // or a server that is down cannot turn the check into a tight loop.
 const MIN_REFRESH_INTERVAL_MS = 60_000;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-function scheduleRefresh(session: BrowserSession | null) {
+function scheduleRefresh(session: BrowserSession | null, remainingMs?: number) {
     if (refreshTimer) {
         clearTimeout(refreshTimer);
         refreshTimer = null;
     }
-    if (!session || !session.expires_at) {
+    if (!session || (!session.expires_at && remainingMs === undefined)) {
         return;
     }
-    const delay = Math.max(
+    const tokenDelay = session.expires_at ? Math.max(
         session.expires_at * 1000 - Date.now() + REFRESH_AFTER_EXPIRY_MS,
         MIN_REFRESH_INTERVAL_MS,
-    );
+    ) : Infinity;
+    const delay = Math.min(tokenDelay, remainingMs ?? Infinity, 2_147_483_647);
     refreshTimer = setTimeout(() => {
         refreshTimer = null;
         void refreshSession(true);
     }, delay);
 }
 
-function setSession(session: BrowserSession | null, account?: AccountDataResponse) {
+function setSession(session: BrowserSession | null, account?: AccountDataResponse, remainingMs?: number) {
     currentSession = session;
-    scheduleRefresh(session);
+    scheduleRefresh(session, remainingMs);
     // Hand off the snapshot once. Keep it out of the retained browser session.
     notify(account);
 }
 
 class AuthError extends Error {
-    constructor(readonly status: number, message: string) {
+    constructor(readonly status: number, message: string, readonly expired: boolean) {
         super(message);
     }
 }
@@ -111,16 +113,19 @@ async function requestAuth(
         ...init,
     });
 
+    const remaining = response.headers.get("X-Session-Remaining-Ms");
     if (!response.ok) {
         const message = await response.text();
-        throw new AuthError(response.status, authMessage(path, response.status, message.trim()));
+        throw new AuthError(response.status, authMessage(path, response.status, message.trim()), remaining === "0");
     }
 
     if (response.status === 204) {
         return {};
     }
 
-    return (await response.json()) as AuthResponse;
+    const data = await response.json() as AuthResponse;
+    if (remaining && /^\d+$/.test(remaining)) data.remainingMs = Number(remaining);
+    return data;
 }
 
 // A response may set cookies even when its session is discarded. Drain pending
@@ -172,7 +177,7 @@ function matchingAccount({ session, account }: AuthResponse) {
 function applyBrowserSession(data: AuthResponse, includeAccount: boolean) {
     const session = data.session ?? null;
     // A missing or mismatched snapshot leaves the normal account check to the provider.
-    setSession(session, includeAccount ? matchingAccount(data) : undefined);
+    setSession(session, includeAccount ? matchingAccount(data) : undefined, data.remainingMs);
     return session;
 }
 
@@ -188,15 +193,24 @@ async function refreshFromCookie(background: boolean, page?: InitialPage): Promi
     try {
         const data = await writeSession(sessionReadPath(page), { method: "GET" });
         if (invalidatedBySignOut(startVersion)) return null;
+        if (background && currentSession && data.session?.user.id === currentSession.user.id) {
+            // Notifying the provider would trigger a foreground account read,
+            // renewing the very idle window we are checking.
+            currentSession = data.session;
+            scheduleRefresh(currentSession, data.remainingMs);
+            return currentSession;
+        }
         return applyBrowserSession(data, !!page);
     } catch (error) {
         if (invalidatedBySignOut(startVersion)) return null;
         if (error instanceof AuthError && error.status === 401) {
+            const expired = currentSession !== null || error.expired;
             setSession(null);
+            if (expired) window.dispatchEvent(new Event("auth-session-expired"));
             return null;
         }
         if (background) {
-            scheduleRefresh(currentSession);
+            scheduleRefresh(currentSession, MIN_REFRESH_INTERVAL_MS);
             return currentSession;
         }
         setSession(null);
@@ -251,7 +265,7 @@ export async function signUpWithPassword(email: string, password: string) {
     const next = data.session ?? null;
     if (invalidatedBySignOut(startVersion)) throw new Error("Sign-out in progress");
     if (next) {
-        setSession(next);
+        setSession(next, undefined, data.remainingMs);
     }
     return data;
 }

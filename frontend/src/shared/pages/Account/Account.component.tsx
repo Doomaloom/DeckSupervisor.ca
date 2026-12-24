@@ -1,9 +1,10 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { PageShell } from "../../../general-components";
 
 import { useAccountLogic } from "./Account.logic";
 function AccountPage() {
+    const { pathname, search, hash } = useLocation();
     const viewModel = useAccountLogic();
     if (viewModel.view === "guest") {
         return (
@@ -27,7 +28,7 @@ function AccountPage() {
                         invites and your teams.
                     </p>
                     <Link
-                        to="/sign-in"
+                        to="/sign-in" state={{ from: { pathname, search, hash } }}
                         className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
                     >
                         Go to Sign In
@@ -88,6 +89,13 @@ function AccountPage() {
                         placeholder="Default work location"
                     />
                 </div>
+                {viewModel.supervisor && (
+                    <label className="mt-4 flex items-center gap-2 text-sm">
+                        <input type="checkbox" checked={viewModel.search} disabled={loading}
+                            onChange={event => viewModel.setSearch(event.target.checked)} />
+                        Search for accounts as I type instructor names
+                    </label>
+                )}
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button
                         type="button"

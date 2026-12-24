@@ -3,12 +3,13 @@ import { InstructorWorkspace } from "./InstructorWorkspace/InstructorWorkspace.c
 
 import { type ReactNode } from "react";
 
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { InstructorSessionProvider } from "../session/InstructorSessionContext";
 
 import { useInstructorLayoutLogic } from "./InstructorLayout.logic";
 export default function InstructorLayout(props: { children: ReactNode }) {
+    const { pathname, search, hash } = useLocation();
     const viewModel = useInstructorLayoutLogic(props);
     if (viewModel.view === "loading") {
         return (
@@ -25,7 +26,7 @@ export default function InstructorLayout(props: { children: ReactNode }) {
                         <h1 className="mb-4 text-xl font-semibold">
                             Sign in to Instructor View
                         </h1>
-                        <Link to="/sign-in">Sign in</Link>
+                        <Link to="/sign-in" state={{ from: { pathname, search, hash } }}>Sign in</Link>
                     </Card>
                 </PageShell>
             </main>

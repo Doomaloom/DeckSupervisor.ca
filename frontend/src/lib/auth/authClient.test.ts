@@ -132,6 +132,33 @@ describe("authClient background refresh", () => {
         expect(getCurrentSession()).not.toBeNull();
     });
 
+    it("checks the server deadline silently and respects intervening activity", async () => {
+        const alive = (remaining: number) => {
+            const response = sessionResponse(Date.now() / 1000 + 3600);
+            response.headers.set("X-Session-Remaining-Ms", String(remaining));
+            return response;
+        };
+        const fetchMock = vi.fn().mockResolvedValueOnce(alive(900_000))
+            .mockResolvedValueOnce(alive(120_000))
+            .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+        vi.stubGlobal("fetch", fetchMock);
+        const expired = vi.fn();
+        window.addEventListener("auth-session-expired", expired, { once: true });
+        await signInWithPassword(user.email, "pw");
+        const listener = vi.fn();
+        const stop = onAuthSessionChanged(listener);
+        await vi.advanceTimersByTimeAsync(899_999);
+        expect(fetchMock).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(listener).not.toHaveBeenCalled();
+        expect(expired).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(expired).toHaveBeenCalledOnce();
+        expect(getCurrentSession()).toBeNull();
+        stop();
+    });
+
     it("signs out when the server says Unauthorized", async () => {
         const now = Math.floor(Date.now() / 1000);
         const fetchMock = vi
