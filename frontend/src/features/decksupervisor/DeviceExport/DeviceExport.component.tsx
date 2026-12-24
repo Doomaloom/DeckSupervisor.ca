@@ -1,4 +1,5 @@
 import { EmptyState, PageShell } from "../../../general-components";
+import { SupervisorExport } from "./SupervisorExport";
 import { PrivateExport } from "./PrivateExport";
 import { GuestExport } from "./ExportSession/ExportSession.component";
 
@@ -42,5 +43,6 @@ export default function DeviceExportPage() {
     if (viewModel.view === "guest") {
         return <GuestExport key={viewModel.key} session={viewModel.session} onClear={viewModel.onClear} />;
     }
+    if (viewModel.supervisor) return <SupervisorExport key={viewModel.key} sessionId={viewModel.sessionId} />;
     return <PrivateExport key={viewModel.key} detail={viewModel.detail} sessionId={viewModel.sessionId} />;
 }

@@ -5,6 +5,7 @@ import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { getStorageScope, onStorageScopeChanged } from "../../../lib/storage/storageScope";
 import { selectDeviceExportGate } from "../../../state/api/devices/deviceExport";
+import { getSessionRole } from "../../../shared/session/sessionAccess";
 import type { RootState } from "../../../state/types";
 
 const NO_SUBSCRIBE = () => () => {};
@@ -73,7 +74,10 @@ export function useDeviceExportLogic() {
         detail.access.mode === access.mode &&
         ["responsible", "oversight", "linked", "covering"].includes(access.mode)
     ) {
-        return { view: "private" as const, key, sessionId, detail };
+        const role = getSessionRole({ ...detail.session, ...detail.access, access: access.mode });
+        const supervisor = workflowCapabilities?.supervisor === true &&
+            (role === "Supervisor" || role === "Oversight");
+        return { view: "private" as const, key, sessionId, detail, supervisor };
     }
     return { view: "blocked" as const };
 }

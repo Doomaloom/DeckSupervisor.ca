@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: mocks.auth }));
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
 vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.session }));
+vi.mock("./SupervisorExport", () => ({ SupervisorExport: () => <p>Supervisor codes</p> }));
 vi.mock("./PrivateExport", () => ({ PrivateExport: mocks.signedIn }));
 vi.mock("./ExportSession/ExportSession.component", () => ({ GuestExport: mocks.guest }));
 
@@ -122,4 +123,15 @@ it("requires guest auth, storage, workspace and session to agree before showing 
     page.rerender(<DeviceExportPage />);
     expect(screen.getByText("Guest download")).toBeVisible();
     expect(mocks.signedIn).not.toHaveBeenCalled();
+});
+
+it("routes supervisors to automatic sharing and preserves dual-role teaching delivery", () => {
+    mocks.auth.mockReturnValue({ ...account, workflowCapabilities: { instructor: true, supervisor: true } });
+    mocks.session.mockReturnValue(current("responsible"));
+    const page = render(<DeviceExportPage />);
+    expect(screen.getByText("Supervisor codes")).toBeVisible();
+    const teaching = current("oversight");
+    mocks.session.mockReturnValue({ ...teaching, detail: { session, access: { mode: "oversight", linked: true } } });
+    page.rerender(<DeviceExportPage />);
+    expect(screen.getByText("Private screen")).toBeVisible();
 });

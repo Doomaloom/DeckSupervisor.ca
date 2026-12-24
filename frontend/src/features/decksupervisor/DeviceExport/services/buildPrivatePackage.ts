@@ -1,3 +1,4 @@
+import type { SwimmingSessionDetail } from '../../../../lib/serverApi';
 import type { ResultCourse, ResultRegistry } from '../../../../lib/api/results/results';
 import type { PrivateStudent } from '../../../../shared/rosters/privateRoster';
 import { parseDates, startTime } from './exportPackage';
@@ -88,4 +89,25 @@ export function buildPrivatePackage(
         instructor,
         courses,
     };
+}
+
+export function assignedClasses(detail: SwimmingSessionDetail): PrivateExportClass[] {
+    const instructors = new Map(detail.instructors.filter(i => i.active).map(i => [i.id, i.display_name]));
+    const pools = new Map(detail.pools.map(pool => [pool.id, pool.name]));
+    const assigned: PrivateExportClass[] = [];
+    for (const cls of detail.classes) {
+        const instructor = instructors.get(cls.session_instructor_id);
+        if (cls.active === false || !cls.id || instructor === undefined) continue;
+        assigned.push({
+            id: cls.id,
+            code: cls.code,
+            name: cls.level,
+            level: cls.level,
+            startTime: cls.start_time.slice(0, 5),
+            location: pools.get(cls.pool_id ?? '') ?? '',
+            instructorId: cls.session_instructor_id,
+            instructor,
+        });
+    }
+    return assigned;
 }

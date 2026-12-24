@@ -4,7 +4,26 @@ Open **Device Exports** (`/device-exports`) with the intended session selected.
 The page checks the active identity, session and unlocked workspace before
 showing class data. Changing accounts or sessions discards the previous view.
 
-## Signed-in tablet delivery
+## Supervisor sharing
+
+Complete session setup and save the schematic. Opening Device Exports starts
+a five-minute window for the active instructors with assigned classes. Give
+each instructor only their own code. **Import from Session Code** accepts
+the same code again during that window. A code grants access to the
+instructor's class snapshot only, without Results sync privileges.
+
+Leaving the page closes the window. A browser reload suspends redemption
+while the same signed-in host rechecks the setup and private packages.
+Only a host handle and deadline are kept in tab storage. Reloading unchanged
+packages preserves the codes and original deadline. After expiry, choose
+**Refresh codes** to publish again.
+
+The backend stores snapshots in bounded process memory. Route all sharing
+requests to one instance. Restarting it invalidates outstanding codes.
+If a close request cannot reach the server, its original five-minute cutoff
+still applies.
+
+## Instructor tablet delivery
 
 [PrivateExport](PrivateExport.tsx) matches the registered Results enrolments
 to swimmers in the private roster by enrolment ID. Pick an instructor to load

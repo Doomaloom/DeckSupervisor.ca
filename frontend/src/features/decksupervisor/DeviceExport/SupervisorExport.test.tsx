@@ -1,0 +1,117 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SupervisorExport } from "./SupervisorExport";
+
+const mocks = vi.hoisted(() => ({
+    setup: vi.fn(), registry: vi.fn(), roster: vi.fn(), publish: vi.fn(), close: vi.fn(),
+    clear: () => {},
+    workspace: { isLocked: false, accountId: "account", workspace: {}, onClear: (callback: () => void) => {
+        mocks.clear = callback;
+        return () => {};
+    } },
+}));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
+vi.mock("../../../lib/api/devices/exports", () => ({ publishExports: mocks.publish, closeExports: mocks.close }));
+vi.mock("../../../lib/api/sessions/setup", () => ({ getSessionSetup: mocks.setup }));
+vi.mock("../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: async () => ({ plans: [] }) }));
+vi.mock("../../../lib/api/results/results", () => ({ fetchResultRegistry: mocks.registry }));
+vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
+
+const names = ["Alex", "Sam"];
+const detail = {
+    session: { id: "session" }, pools: [],
+    instructors: names.map(name => ({ id: name, display_name: name, active: true })),
+    classes: names.map(name => ({
+        id: name, session_instructor_id: name, code: name, level: "Swimmer 1", start_time: "09:00",
+    })),
+};
+const show = (id = "session") => <MemoryRouter><SupervisorExport key={id} sessionId={id} /></MemoryRouter>;
+const host = { id: "room", hostToken: "host", expiresAt: "" };
+const codes = [{ instructor: "Alex", code: "012345" }, { instructor: "Sam", code: "654321" }];
+beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    host.expiresAt = new Date(Date.now() + 300_000).toISOString();
+    mocks.setup.mockResolvedValue({ detail, progress: {}, record: {
+        session_id: "session", revision: 1,
+        data: { assignments: names.map(name => ({ instructorId: name, classIds: [name] })) },
+    } });
+    mocks.registry.mockResolvedValue({ sessionId: "session", datasetId: "dataset", courses: names.map(name => ({
+        classId: name, instructorId: name, sourceId: name, lessonDates: ["2026-10-05"],
+        swimmers: [{ sourceId: name, enrollmentId: name }],
+    })) });
+    mocks.roster.mockResolvedValue({ students: names.map(name => ({
+        class_id: name, enrolment_id: name, name: name + " swimmer", phone: "private",
+    })) });
+    mocks.publish.mockResolvedValue({ ...host, codes });
+    mocks.close.mockResolvedValue(undefined);
+});
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
+it("requires the saved setup before reading a roster or publishing", async () => {
+    mocks.setup.mockResolvedValueOnce({ detail, progress: {}, record: null });
+    render(show());
+    expect(await screen.findByRole("link", { name: "session setup" })).toBeVisible();
+    expect(mocks.roster).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+});
+
+it("publishes one package per teacher automatically and stops when switching sessions", async () => {
+    const view = render(show());
+    expect(await screen.findByText("012345")).toBeVisible();
+    expect(screen.getByText("654321")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByText(/swimmer/)).toBeNull();
+    expect(mocks.publish.mock.calls[0][1].map((item: { package: { courses: unknown[] } }) => item.package.courses))
+        .toEqual(names.map(name => [expect.objectContaining({ swimmers: [{ sourceId: name, name: name + " swimmer" }] })]));
+    expect(sessionStorage.getItem("device-export:account:session")).toBe(JSON.stringify(host));
+    view.rerender(show("new-session"));
+    expect(screen.queryByText("012345")).toBeNull();
+    expect(mocks.close).toHaveBeenCalledWith(host);
+    await screen.findByRole("alert");
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+});
+
+it("suspends on pagehide and resumes the same window on reload, then clears on lock", async () => {
+    const page = render(show());
+    await screen.findByText("012345");
+    fireEvent(window, new Event("pagehide"));
+    expect(mocks.close).toHaveBeenCalledWith(host, true);
+    page.unmount();
+    vi.stubGlobal("performance", { now: () => 1, getEntriesByType: () => [{ type: "reload" }] });
+    render(show());
+    await screen.findByText("012345");
+    expect(mocks.publish).toHaveBeenLastCalledWith("session", expect.any(Array), host);
+    act(() => mocks.clear());
+    expect(screen.queryByText("012345")).toBeNull();
+    expect(mocks.close).toHaveBeenLastCalledWith(host);
+});
+
+it("closes a late publication even if the page has already unmounted", async () => {
+    let finish!: (result: unknown) => void;
+    mocks.publish.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const page = render(show());
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalled());
+    page.unmount();
+    finish({ ...host, codes });
+    await waitFor(() => expect(mocks.close).toHaveBeenCalled());
+});
+
+it("waits for an explicit refresh at five minutes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(host.expiresAt) - 300_000);
+    await act(async () => { render(show()); });
+    act(() => vi.advanceTimersByTime(299_999));
+    expect(screen.getByText("012345")).toBeVisible();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText("012345")).toBeNull();
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    mocks.publish.mockResolvedValueOnce({ ...host, expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        codes: [{ instructor: "Sam", code: "000123" }] });
+    await act(async () => { fireEvent.click(screen.getByText("Refresh codes")); });
+    expect(screen.getByText("000123")).toBeVisible();
+});
