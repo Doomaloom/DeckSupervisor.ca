@@ -18,6 +18,7 @@ const config = {
     build: { outDir: 'dist-phone' },
 };
 
+let roster = null;
 if (process.argv.includes('--build')) {
     // Keep the public QA fixture and phone script out of production builds.
     await build({
@@ -34,8 +35,8 @@ if (process.argv.includes('--build')) {
 } else {
     if (process.argv.includes('--seed')) {
         // The shared fixture helper verifies the disposable database before writing.
-        const { seedSwimmingStaff } = await import('./new-schema-qa.mjs');
-        await seedSwimmingStaff('pool');
+        const { seedPhonePreview } = await import('./phone-seed.mjs');
+        roster = await seedPhonePreview();
     }
     const server = await preview({
         ...config,
@@ -58,6 +59,9 @@ function phoneRequests(req, res, next) {
     const { host, origin } = req.headers;
     if (!hosts.has(host) || (origin && origin !== 'http://' + host)) {
         return res.writeHead(403).end();
+    }
+    if (req.url === '/__phone/roster') {
+        return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(roster));
     }
     if (req.url === '/__phone/connection.js') {
         return res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }).end(client);

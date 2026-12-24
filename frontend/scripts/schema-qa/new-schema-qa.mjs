@@ -314,7 +314,7 @@ export async function linkSwimmingClasses(supervisor, session, instructor, class
     await api(supervisor, `${base}/classes`, {
         method: "PUT",
         body: { expected_revision: revision, classes: classes.map((row) => ({
-            ...row, level: "Swimmer 1", session_instructor_id: entry.id,
+            level: "Swimmer 1", ...row, session_instructor_id: entry.id,
         })) },
     });
 }
