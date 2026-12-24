@@ -90,11 +90,14 @@ afterEach(() => {
 });
 
 it("opens incomplete sessions in guided setup and exits Add instructors to Manage Session", async () => {
+    setCurrentSessionId("other");
     const row = { ...session, access: "responsible" };
-    const { calls } = installFetch({ [mine]: { sessions: [row, { ...row, id: "other" }] }, [setup]: snapshot });
-    open("/");
-    fireEvent.click((await screen.findAllByRole("button", { name: /Open session/ }))[0]);
-    await screen.findByRole("textbox", { name: "Instructor 1" });
+    const { calls } = installFetch({ [mine]: { sessions: [{ ...row, id: "other", centre_name: "Oak" }, row] }, [setup]: snapshot });
+    await act(async () => { open("/"); });
+    const maple = screen.getByRole("button", { name: /Maple/ });
+    await act(async () => { fireEvent.click(maple); });
+    expect(getCurrentSessionId()).toBe(session.id);
+    expect(screen.getByLabelText("Instructor 1")).toBeVisible();
     expect(screen.getByTestId("location")).toHaveTextContent("/setup");
     expect(calls.map(call => call.path)).toEqual([mine, setup]);
 
