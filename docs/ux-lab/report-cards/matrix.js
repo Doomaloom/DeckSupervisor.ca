@@ -88,7 +88,7 @@ export default function mount(root, { rows, levels, total, savedTotal, guest }) 
       </article>`;
     }).join('');
     root.querySelector('.mx-status').textContent = focus
-      ? `${focus.name} highlighted, ${focus.count} cards in total` : 'All levels shown';
+      ? `${focus.name} highlighted, ${focus.count} ${focus.count === 1 ? 'card' : 'cards'} in total` : 'All levels shown';
   }
   buttons.forEach((button, index) => button.addEventListener('click', () =>
     highlight(button.getAttribute('aria-pressed') === 'true' ? -1 : index)));

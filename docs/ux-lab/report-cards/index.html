@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Report Cards · Layouts · DeckSupervisor.ca</title>
+  <link rel="stylesheet" href="./study.css">
+  <script type="module" src="./study.js"></script>
+</head>
+<body>
+  <header class="lab">
+    <strong>DEC-85 <span>Design preview</span></strong>
+    <nav id="variants" aria-label="Compare layouts"></nav>
+    <div class="settings">
+      <select id="role" aria-label="Preview as">
+        <option>Supervisor</option><option>Guest</option><option>Programmer</option>
+      </select>
+      <button id="reset" aria-label="Reset sample counts" title="Reset sample counts"></button>
+    </div>
+  </header>
+  <div class="phone">
+    <div>DeckSupervisor.ca<small id="context"></small></div>
+    <button id="menu" aria-label="Open menu" aria-expanded="false" aria-controls="rail"></button>
+  </div>
+  <div class="frame">
+    <div id="shade" hidden></div>
+    <aside id="rail" aria-label="App navigation preview"></aside>
+    <main>
+      <div class="paper">
+        <header class="page-top">
+          <div><h1>Report Cards</h1><p>Cedar Pool · Winter 2040 · Saturday mornings</p></div>
+          <button id="sample">Sample roster</button>
+        </header>
+        <section id="review" aria-label="Session counts"></section>
+        <section id="counts" aria-label="Instructor payroll and card distribution"></section>
+        <div id="term"></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="roster" aria-labelledby="roster-title">
+    <form method="dialog"><button aria-label="Close sample roster" autofocus></button></form>
+    <h2 id="roster-title">Sample roster</h2>
+    <p>These fictional bookings stay in this demo. Each booked swimmer gets one card. Waitlisted swimmers are excluded.</p>
+    <div id="bookings"></div>
+  </dialog>
+  <div id="message" role="status"></div>
+</body>
+</html>

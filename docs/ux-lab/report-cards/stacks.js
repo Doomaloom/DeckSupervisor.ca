@@ -44,7 +44,7 @@ export default function mount(root, { rows, levels, total, guest, icon }) {
         <header><h2>${icon('layers')} Level stacks</h2><small>Cards</small></header>
         <nav aria-label="Highlight cards by level">
           ${choices.map(({name, count}) => `
-            <button type="button" aria-label="${name}, ${count} cards">
+            <button type="button" aria-label="${name}, ${count} ${count === 1 ? 'card' : 'cards'}">
               ${name}<strong>${count}</strong>
             </button>`).join('')}
         </nav>
@@ -65,7 +65,7 @@ export default function mount(root, { rows, levels, total, guest, icon }) {
     const quantities = rows.map(row => index === 0 ? row.total :
       row.levels.find(level => level.name === name)?.count ?? 0)
     const recipients = quantities.filter(quantity => quantity > 0).length
-    summary.textContent = `${name} · ${count} cards for ${recipients} ${recipients === 1 ? 'instructor' : 'instructors'}`
+    summary.textContent = `${name} · ${count} ${count === 1 ? 'card' : 'cards'} for ${recipients} ${recipients === 1 ? 'instructor' : 'instructors'}`
     list.innerHTML = rows.map((row, i) => {
       const parts = index === 0 ? row.levels : [{ name, count: quantities[i] }]
       return `
