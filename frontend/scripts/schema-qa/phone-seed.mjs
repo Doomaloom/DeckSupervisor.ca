@@ -19,8 +19,12 @@ export async function seedPhonePreview() {
     const base = '/api/sessions/' + session.id;
     await linkSwimmingClasses(supervisor, session, instructor, courses.map(({ names, ...course }) => course));
     await api(supervisor, base + '/shifts', { method: 'POST', body: { dates: [lessonDate] } });
-    const { classes } = await api(supervisor, '/api/sessions/current/' + session.id);
-    const roster = { sessionId: session.id, accountIds: [supervisor.id, instructor.id], classes: [] };
+    const { classes, instructors } = await api(supervisor, '/api/sessions/current/' + session.id);
+    const assignments = [{ instructorId: instructors[0].id, lane: 1, order: 0, classIds: classes.map(row => row.id) }];
+    await api(supervisor, '/api/schematics/' + session.id, {
+        method: 'PUT', body: { expected_revision: 0, data: { version: 1, cover: false, assignments, spaces: [] } },
+    });
+    const roster = { instructor: instructors[0].display_name, sessionId: session.id, accountIds: [supervisor.id, instructor.id], classes: [] };
     for (const { code, level, names, start_time, end_time } of courses) {
         const { id } = classes.find(row => row.code === code);
         const route = '/api/classes/' + id;
@@ -51,8 +55,13 @@ export async function seedPhonePreview() {
         const results = Object.keys(curriculum.criteria).filter(key => key.startsWith(skillId + ':'))
             .map(subskillId => ({ subskillId, status: 'successful' }));
         const now = new Date().toISOString();
-        operations.push({ ...common, enrollmentId: enrolmentIds[0], operationId: randomUUID(), recordId: randomUUID(),
-            kind: 'attempt', payload: { skillId, results, createdAt: now, submittedAt: now } });
+        // Three successful attempts earn a visible report card check.
+        for (let attempt = 0; attempt < 3; attempt++) {
+            operations.push({
+                ...common, enrollmentId: enrolmentIds[0], operationId: randomUUID(), recordId: randomUUID(),
+                kind: 'attempt', payload: { skillId, results, createdAt: now, submittedAt: now },
+            });
+        }
         await api(instructor, base + '/results', { method: 'POST', body: { schemaVersion: 1, operations } });
         const { records } = await api(instructor, base + '/results?classId=' + id);
         assert.equal(records.length, operations.length);

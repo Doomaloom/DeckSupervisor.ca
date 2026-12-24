@@ -512,7 +512,7 @@ describe("Home session entry", () => {
         mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false, putRoster });
         mocks.roster.mockResolvedValue(null);
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
-            accountIds: ["user-1"], sessionId,
+            instructor: "Jordan", accountIds: ["user-1"], sessionId,
             classes: ["one", "two"].map(class_id => ({
                 class_id, code: class_id, level: "Splash 1", students: [{ name: "Sam", enrolment_id: class_id }],
             })),
@@ -524,6 +524,7 @@ describe("Home session entry", () => {
             expect(putRoster.mock.calls.map(([key]) => key)).toEqual(keys);
             expect(putRoster.mock.calls.flatMap(([, value]) => value.students.map((s: { id: string }) => s.id)))
                 .toEqual(["one", "two"]);
+            expect(putRoster.mock.calls[0][1].students[0].instructor).toBe("Jordan");
         } finally {
             vi.unstubAllEnvs();
             vi.unstubAllGlobals();

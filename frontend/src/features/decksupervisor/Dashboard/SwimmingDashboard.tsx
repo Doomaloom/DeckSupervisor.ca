@@ -217,11 +217,11 @@ async function loadPreviewRoster(
 ) {
     const response = await fetch("/__phone/roster");
     if (!response.ok) return false;
-    const fixture: { sessionId: string; accountIds: string[]; classes: HandoffClassSnapshot[] } | null = await response.json();
+    const fixture: { instructor: string; sessionId: string; accountIds: string[]; classes: HandoffClassSnapshot[] } | null = await response.json();
     if (!fixture || fixture.sessionId !== card.id || !fixture.accountIds.includes(userId)) return false;
     const save = (id: string, classes: HandoffClassSnapshot[]) => putRoster(id, {
         sessionId: card.id, updatedAt: Date.now(), classes,
-        students: handoffClassesToStudents(classes, card.day),
+        students: handoffClassesToStudents(classes, card.day).map(student => ({ ...student, instructor: fixture.instructor })),
         loadedClassIds: classes.map(cls => cls.class_id),
     });
     if (card.role === "Instructor") {
