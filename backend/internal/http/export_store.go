@@ -14,6 +14,23 @@ import (
 	"cob-aquatics/internal/http/routeparams"
 )
 
+const (
+	exportLifetime         = 5 * time.Minute
+	exportMaxRooms         = 64
+	exportMaxInstructors   = 100 // same as the setup roster
+	exportMaxRequestBytes  = 16 << 20
+	exportMaxStoredBytes   = 64 << 20
+	exportMaxClients       = 4096
+	exportCreatesPerMinute = 10
+	exportRedeemsPerIP     = 20
+	exportRedeemsPerMinute = 200
+)
+
+type exportPackage struct {
+	instructor string
+	data       json.RawMessage
+}
+
 type exportCode struct {
 	Instructor string `json:"instructor"`
 	Code       string `json:"code"`
@@ -34,7 +51,7 @@ type exportRoom struct {
 type exportStore struct {
 	sync.Mutex
 	rooms    map[string]*exportRoom
-	minute   int64
+	resetAt  time.Time
 	attempts map[string]int
 	total    int
 }
@@ -48,13 +65,14 @@ func (s *exportStore) purge(now time.Time) {
 			delete(s.rooms, id)
 		}
 	}
-	if s.attempts == nil || s.minute != now.Unix()/60 {
-		s.minute = now.Unix() / 60
+	if !now.Before(s.resetAt) {
+		s.resetAt = now.Add(time.Minute)
 		s.attempts = make(map[string]int)
 		s.total = 0
 	}
 }
-func (s *exportStore) publish(now time.Time, owner, session string, packages []json.RawMessage, names []string) (exportWindow, *authz.Error) {
+
+func (s *exportStore) publish(now time.Time, owner, session string, packages []exportPackage) (exportWindow, *authz.Error) {
 	s.Lock()
 	defer s.Unlock()
 	s.purge(now)
@@ -62,7 +80,7 @@ func (s *exportStore) publish(now time.Time, owner, session string, packages []j
 		s.rooms = make(map[string]*exportRoom)
 	}
 	key := "create:" + owner
-	if len(s.rooms) >= 64 || s.attempts[key] >= 10 || len(s.attempts) >= 4096 {
+	if len(s.rooms) >= exportMaxRooms || s.attempts[key] >= exportCreatesPerMinute || len(s.attempts) >= exportMaxClients {
 		return exportWindow{}, authz.ErrRateLimited
 	}
 	s.attempts[key]++
@@ -75,10 +93,13 @@ func (s *exportStore) publish(now time.Time, owner, session string, packages []j
 		}
 	}
 	id := rand.Text()
-	room := &exportRoom{exportWindow: exportWindow{ID: id, HostToken: rand.Text(), ExpiresAt: now.Add(5 * time.Minute)}, owner: owner, session: session, packages: make(map[string]json.RawMessage)}
-	for i, data := range packages {
-		size += len(data)
-		if size > 64<<20 {
+	room := &exportRoom{
+		exportWindow: exportWindow{ID: id, HostToken: rand.Text(), ExpiresAt: now.Add(exportLifetime)},
+		owner:        owner, session: session, packages: make(map[string]json.RawMessage),
+	}
+	for _, item := range packages {
+		size += len(item.data)
+		if size > exportMaxStoredBytes {
 			return exportWindow{}, authz.ErrRateLimited
 		}
 		for {
@@ -91,13 +112,13 @@ func (s *exportStore) publish(now time.Time, owner, session string, packages []j
 				continue
 			}
 			used[code] = true
-			room.Codes = append(room.Codes, exportCode{names[i], code})
-			room.packages[code] = data
+			room.Codes = append(room.Codes, exportCode{item.instructor, code})
+			room.packages[code] = item.data
 			break
 		}
 	}
 	s.rooms[id] = room
-	room.timer = time.AfterFunc(5*time.Minute, func() { s.Lock(); defer s.Unlock(); delete(s.rooms, id) })
+	room.timer = time.AfterFunc(exportLifetime, func() { s.Lock(); defer s.Unlock(); delete(s.rooms, id) })
 	return room.exportWindow, nil
 }
 
@@ -116,7 +137,7 @@ func (s *server) redeemExport(w http.ResponseWriter, r *http.Request) {
 	store := &s.shares
 	store.Lock()
 	store.purge(s.api.Now())
-	if store.total >= 200 || store.attempts[ip] >= 20 {
+	if store.total >= exportRedeemsPerMinute || store.attempts[ip] >= exportRedeemsPerIP {
 		store.Unlock()
 		fail(w, authz.ErrRateLimited)
 		return

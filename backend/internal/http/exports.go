@@ -76,10 +76,10 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input exportInput
-	if !decodeLimit(w, r, &input, false, 16<<20) {
+	if !decodeLimit(w, r, &input, false, exportMaxRequestBytes) {
 		return
 	}
-	if len(input.Packages) == 0 || len(input.Packages) > 64 {
+	if len(input.Packages) == 0 || len(input.Packages) > exportMaxInstructors {
 		fail(w, authz.ErrInvalid)
 		return
 	}
@@ -137,8 +137,7 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	var packages []json.RawMessage
-	var instructors []string
+	packages := make([]exportPackage, 0, len(input.Packages))
 	for _, item := range input.Packages {
 		id := item.InstructorID
 		pkg, e := validateTabletPackage(item.Package, tabletBinding{DatasetID: registry.DatasetID, Courses: groups[id]})
@@ -154,8 +153,7 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		packages = append(packages, data)
-		instructors = append(instructors, names[id])
+		packages = append(packages, exportPackage{instructor: names[id], data: data})
 	}
 	if id := routeparams.Param(r, "id"); id != "" {
 		store := &s.shares
@@ -168,7 +166,7 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for i, code := range room.Codes {
-			if !bytes.Equal(room.packages[code.Code], packages[i]) {
+			if !bytes.Equal(room.packages[code.Code], packages[i].data) {
 				store.Unlock()
 				fail(w, authz.ErrInvalid)
 				return
@@ -182,7 +180,7 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 		ok(w, 200, result)
 		return
 	}
-	result, failure := s.shares.publish(s.api.Now(), c.User.ID, input.Session, packages, instructors)
+	result, failure := s.shares.publish(s.api.Now(), c.User.ID, input.Session, packages)
 	if failure != nil {
 		fail(w, failure)
 		return

@@ -56,6 +56,7 @@ export async function loadPrivatePlans(
     instructorId: string,
     classes: PrivateExportClass[],
     registry: ResultRegistry,
+    signal?: AbortSignal,
 ) {
     if (registry.sessionId !== sessionId || !instructorId) {
         throw new Error('Check the selected session and instructor.');
@@ -73,7 +74,7 @@ export async function loadPrivatePlans(
         });
 
     const requests = selected.map(({ cls, course }) => ({ class_id: cls.id, weeks: course.lessonDates }));
-    const { plans } = await fetchFreshLessonPlans(sessionId, requests, { instructorId });
+    const { plans } = await fetchFreshLessonPlans(sessionId, requests, { instructorId, signal });
     const byDate = new Map(plans.map(plan => [`${plan.class_id}:${plan.week}`, plan]));
 
     // Responses may arrive out of order and some weeks have no saved plan.

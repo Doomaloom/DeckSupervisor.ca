@@ -3,13 +3,10 @@ import { Link } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { closeExports, publishExports, type Host, type Sharing } from "../../../lib/api/devices/exports";
 import { getSessionSetup } from "../../../lib/api/sessions/setup";
-import { fetchResultRegistry } from "../../../lib/api/results/results";
-import { loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster";
 import { checklist } from "../Setup/checklist";
-import { assignedClasses, buildPrivatePackage } from "./services/buildPrivatePackage";
-import { loadPrivatePlans } from "./services/loadPrivatePlans";
+import { maxExportInstructors, prepareSupervisorPackages } from "./services/prepareSupervisorPackages";
 
-type Status = "loading" | "unfinished" | "failed" | "expired" | { duplicate: string } | Sharing;
+type Status = "loading" | "unfinished" | "failed" | "expired" | "capacity" | "busy" | { duplicate: string } | Sharing;
 
 export function SupervisorExport({ sessionId }: { sessionId: string }) {
     const workspace = usePrivateWorkspace();
@@ -72,38 +69,15 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                     void closeExports(JSON.parse(saved) as Host).catch(() => {});
                 }
             }
-            const classes = assignedClasses(detail).filter(row => row.instructor.trim());
-            const rosterNames = new Map(classes.map(row => [row.instructorId, row.instructor.trim()]));
-            const instructors = [...rosterNames.keys()].sort();
-            if (!instructors.length) {
-                setStatus("unfinished");
+            const prepared = await prepareSupervisorPackages(detail, workspace, signal);
+            if (signal.aborted) return;
+            if (prepared.issue) {
+                stop();
+                setStatus(prepared.issue);
                 return;
             }
-            const profiles = new Set<string>();
-            for (const name of rosterNames.values()) {
-                if (profiles.has(name)) {
-                    setStatus({ duplicate: name });
-                    return;
-                }
-                profiles.add(name);
-            }
-            const [registry, roster] = await Promise.all([
-                fetchResultRegistry(sessionId),
-                loadRostersFromWorkspace({ sessionId, workspace, requireSessionRecord: true }),
-            ]);
-            if (signal.aborted) return;
-            if (!registry || !roster) throw new Error();
-            const packages = await Promise.all(instructors.map(async instructorId => {
-                const pkg = buildPrivatePackage(sessionId, instructorId, classes, roster.students, registry);
-                const plans = await loadPrivatePlans(sessionId, instructorId, classes, registry);
-                const courses = pkg.courses.map(course => ({
-                    ...course, lessonPlans: plans.get(course.sourceId) ?? [],
-                }));
-                return { instructorId, package: { ...pkg, courses } };
-            }));
-            if (signal.aborted) return;
             // Let publication finish even on navigation so late shares can be closed.
-            const result = await publishExports(sessionId, packages, host);
+            const result = await publishExports(sessionId, prepared.packages, host);
             if (signal.aborted) {
                 void closeExports(result).catch(() => {});
                 return;
@@ -116,11 +90,11 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
             timer = window.setTimeout(expire, remaining);
             setStatus(result);
         }
-        void start().catch(() => {
+        void start().catch(error => {
             if (controller.signal.aborted) return;
             const expired = host && Date.parse(host.expiresAt) <= Date.now();
             stop();
-            setStatus(expired ? "expired" : "failed");
+            setStatus(expired ? "expired" : error?.status === 429 ? "busy" : "failed");
         });
         const unsubscribe = workspace.onClear(() => {
             stop();
@@ -144,8 +118,10 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                 <p>Complete <Link className="underline" to="/setup">session setup</Link> and save the schematic before exporting.</p>
             )}
             {status === "failed" && <p role="alert">Could not share this session. Check the roster and class assignments.</p>}
+            {status === "capacity" && <p role="alert">Device Exports supports up to {maxExportInstructors} assigned instructors per session.</p>}
+            {status === "busy" && <p role="alert">The sharing limit has been reached. Wait a minute and try again.</p>}
             {status === "expired" && <p role="status">Sharing has ended. These codes have expired.</p>}
-            {(status === "expired" || status === "failed") && (
+            {(status === "expired" || status === "failed" || status === "busy") && (
                 <button className="min-h-11 rounded bg-primary px-4 font-semibold text-accent" onClick={() => retry(n => n + 1)}>
                     {status === "expired" ? "Refresh codes" : "Try again"}
                 </button>

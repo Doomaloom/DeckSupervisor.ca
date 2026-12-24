@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { gate } from "../../../test/fakeBackend";
 import { SupervisorExport } from "./SupervisorExport";
 
 const mocks = vi.hoisted(() => ({
-    setup: vi.fn(), registry: vi.fn(), roster: vi.fn(), publish: vi.fn(), close: vi.fn(),
+    setup: vi.fn(), registry: vi.fn(), roster: vi.fn(), plans: vi.fn(), publish: vi.fn(), close: vi.fn(),
     clear: () => {},
     workspace: { isLocked: false, accountId: "account", workspace: {}, onClear: (callback: () => void) => {
         mocks.clear = callback;
@@ -14,26 +15,24 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
 vi.mock("../../../lib/api/devices/exports", () => ({ publishExports: mocks.publish, closeExports: mocks.close }));
 vi.mock("../../../lib/api/sessions/setup", () => ({ getSessionSetup: mocks.setup }));
-vi.mock("../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: async () => ({ plans: [] }) }));
+vi.mock("../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: mocks.plans }));
 vi.mock("../../../lib/api/results/results", () => ({ fetchResultRegistry: mocks.registry }));
 vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
 
 const names = ["Alex", "Sam"];
-const detail = {
+const makeDetail = (names: string[]) => ({
     session: { id: "session" }, pools: [],
     instructors: names.map(name => ({ id: name, display_name: name, active: true })),
     classes: names.map(name => ({
         id: name, session_instructor_id: name, code: name, level: "Swimmer 1", start_time: "09:00",
     })),
-};
+});
+const detail = makeDetail(names);
 const show = (id = "session") => <MemoryRouter><SupervisorExport key={id} sessionId={id} /></MemoryRouter>;
 const host = { id: "room", hostToken: "host", expiresAt: "" };
 const codes = [{ instructor: "Alex", code: "012345" }, { instructor: "Sam", code: "654321" }];
-beforeEach(() => {
-    vi.clearAllMocks();
-    sessionStorage.clear();
-    host.expiresAt = new Date(Date.now() + 300_000).toISOString();
-    mocks.setup.mockResolvedValue({ detail, progress: {}, record: {
+function mockSession(names: string[]) {
+    mocks.setup.mockResolvedValue({ detail: makeDetail(names), progress: {}, record: {
         session_id: "session", revision: 1,
         data: { assignments: names.map(name => ({ instructorId: name, classIds: [name] })) },
     } });
@@ -44,6 +43,13 @@ beforeEach(() => {
     mocks.roster.mockResolvedValue({ students: names.map(name => ({
         class_id: name, enrolment_id: name, name: name + " swimmer", phone: "private",
     })) });
+}
+beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    host.expiresAt = new Date(Date.now() + 300_000).toISOString();
+    mockSession(names);
+    mocks.plans.mockResolvedValue({ plans: [] });
     mocks.publish.mockResolvedValue({ ...host, codes });
     mocks.close.mockResolvedValue(undefined);
 });
@@ -61,15 +67,44 @@ it("requires the saved setup before reading a roster or publishing", async () =>
 });
 
 it("identifies duplicate tablet profile names before reading a roster or publishing", async () => {
-    const snapshot = await mocks.setup();
-    mocks.setup.mockResolvedValueOnce({
-        ...snapshot,
-        detail: { ...detail, instructors: [detail.instructors[0], { ...detail.instructors[1], display_name: " Alex " }] },
-    });
+    mockSession(["Alex", " Alex "]);
     render(show());
     expect(await screen.findByRole("alert")).toHaveTextContent(/more than one instructor is named “Alex”/i);
     expect(screen.getByRole("link", { name: "Manage Session" })).toHaveAttribute("href", "/manage-sessions");
     expect(mocks.roster).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+});
+
+it("supports the setup roster limit and rejects larger sessions before reading plans", async () => {
+    const teachers = Array.from({ length: 100 }, (_, i) => "Teacher " + i);
+    mockSession(teachers);
+    const page = render(show());
+    await screen.findByText("012345");
+    expect(mocks.publish.mock.calls[0][1]).toHaveLength(100);
+    page.unmount();
+    mockSession([...teachers, "Extra"]);
+    render(show());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/up to 100 assigned instructors/);
+    expect(mocks.roster).toHaveBeenCalledTimes(1);
+    expect(mocks.plans).toHaveBeenCalledTimes(100);
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+});
+
+it.each(["departure", "failure"])("limits simultaneous plan reads and aborts the batch on %s", async reason => {
+    mockSession(Array.from({ length: 8 }, (_, i) => "Teacher " + i));
+    const pending = gate<{ plans: [] }>();
+    mocks.plans.mockReturnValue(pending.promise);
+    const page = render(show());
+    await waitFor(() => expect(mocks.plans).toHaveBeenCalledTimes(4));
+    if (reason === "departure") {
+        page.unmount();
+        await act(async () => pending.release({ plans: [] }));
+    } else {
+        pending.fail(new Error());
+        await screen.findByRole("alert");
+    }
+    expect(mocks.plans).toHaveBeenCalledTimes(4);
+    for (const [, , options] of mocks.plans.mock.calls) expect(options.signal.aborted).toBe(true);
     expect(mocks.publish).not.toHaveBeenCalled();
 });
 
