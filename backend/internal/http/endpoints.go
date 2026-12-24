@@ -204,14 +204,21 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
-	if ok, wait := s.lookups.allow(c.User.ID); !ok {
+	q := r.URL.Query()
+	byName := q.Get("purpose") == authz.PurposeSessionLink && q.Has("name")
+	key := c.User.ID
+	if byName {
+		// Suggestions get their own per-account budget so typing cannot
+		// exhaust the exact-email fallback. Both use the configured limits.
+		key = "instructor-name:" + key
+	}
+	if ok, wait := s.lookups.allow(key); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(wait))
 		fail(w, authz.ErrRateLimited)
 		return
 	}
-	q := r.URL.Query()
 	w.Header().Set("Cache-Control", "no-store")
-	if q.Get("purpose") == authz.PurposeSessionLink && q.Has("name") {
+	if byName {
 		accounts, err := authz.SearchInstructorAccounts(r.Context(), c, q.Get("context"), q.Get("name"))
 		if err != nil {
 			fail(w, authz.Map(err))

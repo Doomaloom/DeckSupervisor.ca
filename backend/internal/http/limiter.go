@@ -31,18 +31,17 @@ func (l *limiter) allow(account string) (ok bool, wait int) {
 	for i < len(h) && !h[i].After(t.Add(-time.Hour)) {
 		i++
 	}
-	h = h[i:]
+	h = append(h[i:], t)
 	var w time.Duration
-	// the attempt would be the (n+1)th in the window: it must wait until the
-	// (len-n+1)th most recent entry leaves it
-	if n := l.countSince(h, t.Add(-time.Minute)); n >= l.perMin {
+	// Refusals count too. Include this attempt when calculating the first
+	// instant at which another request would fit in both windows.
+	if n := l.countSince(h, t.Add(-time.Minute)); n > l.perMin {
 		idx := len(h) - l.perMin
 		w = max(w, h[idx].Add(time.Minute).Sub(t))
 	}
-	if len(h) >= l.perHour {
+	if len(h) > l.perHour {
 		w = max(w, h[len(h)-l.perHour].Add(time.Hour).Sub(t))
 	}
-	h = append(h, t)
 	if len(h) > 4*l.perHour { // bounded memory under hammering
 		h = h[len(h)-4*l.perHour:]
 	}
