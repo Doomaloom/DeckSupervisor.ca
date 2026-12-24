@@ -48,7 +48,7 @@ type AuthContextValue = {
     needsProfile: boolean;
     profileLoadFailed: boolean;
     signIn: (email: string, password: string) => Promise<void>;
-    signUp: (email: string, password: string) => Promise<string>;
+    signUp: typeof signUpWithPassword;
     refreshProfile: () => Promise<void>;
     completeProfile: (
         firstName: string,
@@ -227,11 +227,6 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
         }
     }, [initialPage]);
 
-    const signUp = useCallback(async (email: string, password: string) => {
-        const result = await signUpWithPassword(email, password);
-        return result.message ?? "";
-    }, []);
-
     const refreshProfile = useCallback(async () => {
         await loadProfile(user, { fresh: true });
     }, [loadProfile, user]);
@@ -322,7 +317,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                     (!profile?.first_name || !profile?.last_name),
             ),
             signIn,
-            signUp,
+            signUp: signUpWithPassword,
             refreshProfile,
             completeProfile,
             signOut,
@@ -344,7 +339,6 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             session,
             signIn,
             signOut,
-            signUp,
             user,
             workflowCapabilities,
         ],

@@ -135,7 +135,8 @@ describe("mobile menu", () => {
         expect(click).toHaveBeenCalledTimes(1);
         await user().click(openButton());
         await user().click(screen.getByRole("link", { name: "Sign In" }));
-        expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
+        expect(screen.getByTestId("location")).toHaveTextContent("/sign-in");
         click.mockRestore();
     });
 
@@ -420,4 +421,11 @@ it("offers a profile retry without prompting for names after a failed read", asy
     rerenderShell(auth.partTime());
     expect(screen.queryByText("Complete your profile")).toBeNull();
     expect(value.completeProfile).not.toHaveBeenCalled();
+});
+
+it.each(["/sign-in", "/staff", "/requests", "/full-timer-tools"])("hides navigation during guest authentication at %s", path => {
+    renderShell(path, auth.guest(), { children: <h1>Sign in</h1> });
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect(sidebar()).toBeNull();
+    expect(screen.queryByRole("banner")).toBeNull();
 });

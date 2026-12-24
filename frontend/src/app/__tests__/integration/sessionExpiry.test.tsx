@@ -69,8 +69,8 @@ async function mount(path: string, bootstrap: Response) {
 
 async function signIn() {
     expect(window.location.pathname).toBe("/sign-in");
-    fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: user.email } });
-    fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: "test-pass" } });
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: user.email } });
+    fireEvent.change(screen.getByLabelText(/^(Create a password|Password)$/), { target: { value: "test-pass" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in" })); });
 }
 

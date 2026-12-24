@@ -130,8 +130,8 @@ it.each(["included", "missing account", "wrong account"] as const)("hands off Ho
     }));
     const { store } = customRender(app("/sign-in"));
     await waitFor(() => expect(fake.paths()).toEqual(["/api/account/bootstrap"]));
-    fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: user.email } });
-    fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: "synthetic" } });
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: user.email } });
+    fireEvent.change(screen.getByLabelText(/^(Create a password|Password)$/), { target: { value: "synthetic" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByText(mode === "included" ? "Home Pool" : "Fresh Pool");
     const calls = ["/api/account/bootstrap", signIn, ...(mode === "included" ? [] : ["/api/account", combined])];

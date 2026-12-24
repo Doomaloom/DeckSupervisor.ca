@@ -1,0 +1,157 @@
+.guide-wrap {
+    min-height: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    align-content: center;
+    padding: 24px 16px 12px;
+    font-size: 15px;
+    line-height: 1.45;
+    background: #edf5fa;
+}
+[data-scheme="night"] .guide-wrap { background: var(--bg) }
+.guide-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -.45px;
+}
+.guide-brand svg { color: var(--accent) }
+.guide-wrap :is(button, a) { cursor: pointer; font-weight: 500 }
+.guide-wrap button:disabled { opacity: .6; cursor: wait }
+.guide-wrap a, .guide-return button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+}
+.guide-wrap a:hover, .guide-return button:hover { text-decoration: underline }
+.guide-card {
+    display: flex;
+    width: min(804px, 100%);
+    margin: 24px 0 12px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px #13395a0a, 0 1px 3px #13395a0a;
+}
+.guide-fields {
+    width: 60%;
+    padding: clamp(26px, 4vw, 40px);
+    align-self: center;
+}
+.guide-fields h1 { margin-bottom: 24px; font-size: 27px; line-height: 1.2; letter-spacing: -.6px; font-weight: 700 }
+.guide-fields form { display: grid; gap: 16px }
+.guide-fields label { display: grid; gap: 6px; font-size: 14px; font-weight: 500 }
+.guide-fields input {
+    border: 1.5px solid #7895aa;
+    border-radius: 5px;
+    width: 100%;
+    min-width: 0;
+    font-weight: 400;
+    height: 46px;
+    padding: 0 12px;
+    font-size: 16px;
+}
+.guide-fields input::placeholder { color: var(--muted); opacity: .85 }
+.guide-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 4px; font-size: 14px }
+.guide-row a { min-height: 28px }
+.guide-password { position: relative }
+.guide-password input { padding-right: 64px }
+.guide-password button { position: absolute; right: 4px; top: 1px; height: 44px; padding: 0 10px; font-size: 14px; color: var(--accent) }
+.guide-fields #password-hint { margin-top: 6px; font-size: 13px; color: var(--muted) }
+.guide-fields [type="submit"], .guide-panel button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    border-radius: 5px;
+    padding: 8px 16px;
+}
+.guide-fields [type="submit"] { background: var(--accent); color: var(--on-action); font-size: 16px; margin-top: 3px }
+.guide-fields [type="submit"]:hover { background: var(--action-hover) }
+.guide-return { text-align: center; color: var(--muted); margin: 8px 0 -10px; font-size: 14px }
+.guide-return button { padding: 0 4px }
+.guide-panel {
+    background: linear-gradient(145deg, #00679b, #004873);
+    color: white;
+    position: relative;
+    overflow: hidden;
+    width: 40%;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    padding: 32px 16px;
+    gap: 18px;
+}
+.guide-panel :is(h2, button, ol) { position: relative }
+.guide-panel h2 { font-size: 21px; font-weight: 700; line-height: 1.25 }
+.guide-panel button { min-width: min(190px, 100%); border: 1px solid #cdefff }
+.guide-panel button:hover { background: #ffffff20 }
+.guide-panel button:focus-visible { outline-color: white; outline-offset: 4px }
+.guide-panel ol {
+    --marker: 32px;
+    --spacing: 30px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 17px;
+    font-weight: 500;
+}
+.guide-panel li {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+.guide-panel li:first-child { padding-bottom: var(--spacing) }
+.guide-panel li:first-child::before {
+    content: '';
+    position: absolute;
+    top: var(--marker);
+    bottom: 0;
+    left: calc(var(--marker) / 2 - 1px);
+    width: 2px;
+    background: #9acfe6;
+}
+.guide-panel li span {
+    flex: none;
+    width: var(--marker);
+    height: var(--marker);
+    display: grid;
+    place-items: center;
+    border: 1.5px solid #bde7fa;
+    border-radius: 50%;
+    font-size: 15px;
+}
+.guide-panel [aria-current] span { background: white; color: #005687; border-color: white }
+.guide-panel small {
+    display: block;
+    color: #d2f1ff;
+    font-size: 14px;
+    font-weight: 400;
+    margin-bottom: 2px;
+}
+@media (max-width: 680px) {
+    .guide-wrap { padding: 14px 12px 4px }
+    .guide-wrap .guide-card { flex-direction: column; max-width: 450px; margin: 14px 0 4px }
+    .guide-fields, .guide-panel { width: 100%; padding: 18px }
+    .guide-fields h1 { margin-bottom: 16px }
+    .guide-panel { gap: 10px; padding-block: 14px }
+    .guide-panel h2 { font-size: 17px }
+    .guide-panel ol { --marker: 23px; --spacing: 9px; font-size: 14px }
+    .guide-panel li { gap: 10px; line-height: 23px }
+    .guide-panel li span { font-size: 13px; line-height: 1 }
+    .guide-panel small:first-child { display: inline; font-size: inherit }
+    .guide-panel small:first-child::after { content: ' · ' }
+}
+@media (max-width: 520px) { .guide-fields form { gap: 13px } }
+@media (max-width: 360px) {
+    .guide-panel ol { font-size: 13px }
+    .guide-panel { padding-inline: 10px }
+    .guide-fields { padding-inline: 14px }
+}

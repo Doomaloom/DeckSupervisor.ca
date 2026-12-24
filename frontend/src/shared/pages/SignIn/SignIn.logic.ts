@@ -1,23 +1,26 @@
 import { useState } from "react";
 
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../../app/providers/AuthContext";
 
 export function useSignInLogic() {
     const navigate = useNavigate();
     const location = useLocation();
+    const standalone = useMatch("/sign-in");
     const [params] = useSearchParams();
     const { isGuest, signIn, signUp, user } = useAuth();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSignUp, setIsSignUp] = useState(false);
     const isTestSignup = isSignUp && import.meta.env.VITE_SYNTHETIC_AUTH === "true";
+    const [confirmation, setConfirmation] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const submit = async (address: string, secret: string) => {
         setErrorMessage("");
+        setConfirmation("");
         if (isTestSignup) {
             // Match check_email in backend/tests/fake-auth/provider.py.
             const normalized = address.toLowerCase();
@@ -35,15 +38,16 @@ export function useSignInLogic() {
         setIsSubmitting(true);
         try {
             if (isSignUp) {
-                const message = await signUp(address, secret);
-                setErrorMessage(
-                    message || "Check your email for a confirmation link.",
-                );
-                return;
+                const result = await signUp(address, secret);
+                if (!result.session) {
+                    setConfirmation(result.message || "Check your email for a confirmation link.");
+                    return;
+                }
+            } else {
+                await signIn(address, secret);
             }
-            await signIn(address, secret);
             // Inline sign-in on a protected route can stay where it is.
-            if (location.pathname === "/sign-in") {
+            if (standalone) {
                 navigate(location.state?.from ?? "/", { replace: true });
             }
         } catch (error) {
@@ -84,11 +88,14 @@ export function useSignInLogic() {
         password,
         setPassword,
         errorMessage,
+        confirmation,
         isSubmitting,
         isSignUp,
         isTestSignup,
         toggleSignUp: () => {
             setErrorMessage("");
+            setConfirmation("");
+            setPassword("");
             setIsSignUp((value) => !value);
         },
     };

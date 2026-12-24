@@ -94,6 +94,11 @@ function Layout({ children }: { children: ReactNode }) {
         navigate("/sign-in");
     }
 
+    // Staff and full-time routes show the sign-in form in place for guests.
+    if (isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path)) {
+        return <main>{children}</main>;
+    }
+
     if (profileLoadFailed) {
         return (
             <main className="p-6 text-center">

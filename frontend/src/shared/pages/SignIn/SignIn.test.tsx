@@ -8,14 +8,14 @@ const auth = vi.hoisted(() => ({ isGuest: true, user: null as {
         id: string;
     } | null, signIn: vi.fn(), signUp: vi.fn() }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => auth }));
-beforeEach(() => { auth.isGuest = true; auth.user = null; auth.signIn.mockReset().mockResolvedValue(undefined); auth.signUp.mockReset().mockResolvedValue(""); });
+beforeEach(() => { auth.isGuest = true; auth.user = null; auth.signIn.mockReset().mockResolvedValue(undefined); auth.signUp.mockReset().mockResolvedValue({ session: null }); });
 function setup() { render(<MemoryRouter initialEntries={["/sign-in"]}><Routes><Route path="/sign-in" element={<SignIn />}/><Route path="/" element={<p>Dashboard destination</p>}/></Routes></MemoryRouter>); }
 it("submits credentials and navigates to the dashboard", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();
-    await user.type(screen.getByPlaceholderText("Email"), "staff@example.invalid");
-    await user.type(screen.getByPlaceholderText("Password"), "password123");
+    await user.type(screen.getByLabelText("Email address"), "staff@example.invalid");
+    await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Dashboard destination")).toBeVisible();
     expect(auth.signIn).toHaveBeenCalledWith("staff@example.invalid", "password123");
@@ -24,18 +24,18 @@ it("retains the form and displays authentication failures", async () => {
     auth.signIn.mockRejectedValue(new Error("Invalid credentials"));
     const user = userEvent.setup();
     setup();
-    await user.type(screen.getByPlaceholderText("Email"), "staff@example.invalid");
-    await user.type(screen.getByPlaceholderText("Password"), "password123");
+    await user.type(screen.getByLabelText("Email address"), "staff@example.invalid");
+    await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Invalid credentials")).toBeVisible();
-    expect(screen.getByPlaceholderText("Email")).toHaveValue("staff@example.invalid");
+    expect(screen.getByLabelText("Email address")).toHaveValue("staff@example.invalid");
 });
 it("directs signed-in users to their account", () => {
     auth.isGuest = false;
     auth.user = { id: "staff" };
     setup();
     expect(screen.getByRole("link", { name: "Go to Account" })).toHaveAttribute("href", "/account");
-    expect(screen.queryByPlaceholderText("Password")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 });
 
 afterEach(() => {
@@ -48,10 +48,10 @@ it("explains and validates local signup rules before sending credentials", async
     const user = userEvent.setup();
     setup();
     expect(screen.queryByText(/For local testing/)).toBeNull();
-    await user.click(screen.getByText("New here? Create an account"));
+    await user.click(screen.getByText("Create account"));
     expect(screen.getByText(/For local testing/)).toBeVisible();
-    const email = screen.getByPlaceholderText("Email");
-    const password = screen.getByPlaceholderText("Password");
+    const email = screen.getByLabelText("Email address");
+    const password = screen.getByLabelText(/^(Create a password|Password)$/);
     const submit = screen.getByRole("button", { name: "Create account" });
     await user.type(email, "alex@example.com");
     await user.type(password, "short");
@@ -65,19 +65,21 @@ it("explains and validates local signup rules before sending credentials", async
     await user.type(password, "1");
     await user.click(submit);
     expect(auth.signUp).toHaveBeenCalledWith("alex@example.test", "short1");
-    await user.click(screen.getByText("Already have an account? Sign in"));
+    await user.click(screen.getByText("Sign in"));
     expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("keeps ordinary signup independent of the local test provider", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByText("New here? Create an account"));
+    await user.click(screen.getByText("Create account"));
     expect(screen.queryByText(/For local testing/)).toBeNull();
-    await user.type(screen.getByPlaceholderText("Email"), "alex@example.com");
-    await user.type(screen.getByPlaceholderText("Password"), "password123");
+    await user.type(screen.getByLabelText("Email address"), "alex@example.com");
+    await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(auth.signUp).toHaveBeenCalledWith("alex@example.com", "password123");
+    expect(screen.getByRole("status")).toHaveTextContent("Check your email");
+    expect(auth.signIn).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -93,9 +95,9 @@ it.each([
     auth.signUp.mockImplementation(signUpWithPassword);
     const user = userEvent.setup();
     setup();
-    if (status === 400) await user.click(screen.getByText("New here? Create an account"));
-    await user.type(screen.getByPlaceholderText("Email"), "staff@example.invalid");
-    await user.type(screen.getByPlaceholderText("Password"), "password123");
+    if (status === 400) await user.click(screen.getByText("Create account"));
+    await user.type(screen.getByLabelText("Email address"), "staff@example.invalid");
+    await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
     await user.click(screen.getByRole("button", { name: status === 400 ? "Create account" : "Sign in" }));
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText(/secret|invalid_credentials|sign_up_rejected/)).toBeNull();
@@ -125,11 +127,35 @@ it("keeps manual credentials after a preview error and hides shortcuts during si
     auth.signIn.mockRejectedValueOnce(new Error("Preview unavailable"));
     const user = userEvent.setup();
     setup();
-    await user.type(screen.getByPlaceholderText("Email"), "manual@example.test");
+    await user.type(screen.getByLabelText("Email address"), "manual@example.test");
     await user.click(screen.getByRole("button", { name: "Sign in as instructor" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Preview unavailable");
-    expect(screen.getByPlaceholderText("Email")).toHaveValue("manual@example.test");
-    expect(screen.getByPlaceholderText("Password")).toHaveValue("");
-    await user.click(screen.getByText("New here? Create an account"));
+    expect(screen.getByLabelText("Email address")).toHaveValue("manual@example.test");
+    expect(screen.getByLabelText(/^(Create a password|Password)$/)).toHaveValue("");
+    await user.click(screen.getByText("Create account"));
     expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();
+});
+
+it("uses the new session immediately without a second login", async () => {
+    auth.signUp.mockResolvedValue({ session: { user: { id: "new" } } });
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByText("Add your name")).toBeVisible();
+    await user.type(screen.getByLabelText("Email address"), "new@example.test");
+    await user.type(screen.getByLabelText("Create a password"), "password123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("Dashboard destination")).toBeVisible();
+    expect(auth.signIn).not.toHaveBeenCalled();
+});
+
+it("supports recovery, guest access and password visibility", async () => {
+    const user = userEvent.setup();
+    setup();
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
+    expect(screen.getByRole("link", { name: "Continue as guest" })).toHaveAttribute("href", "/");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
 });
