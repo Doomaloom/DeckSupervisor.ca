@@ -8,6 +8,8 @@ For a feature or prompt that needs brainstorming, use this workflow before produ
 4. Combine all five into one easy-to-compare demo. Check the interactions on desktop and mobile, update the preview, and open the demo on the device the user is using. If direct opening is unavailable, provide a working link and say what prevented opening it.
 5. Invite the user to choose a direction. Keep implementation issues open until the requested product changes are complete. Use the implementation and review workflow below for the chosen design.
 
+When opening a demo, check `rex client list` for the user's current device. Use `rex -C <client-id> open -v <url>` with the verified private preview URL or a forwarded localhost URL. Confirm the output names the requested device. The Linux host may be running the app while the user is on a MacBook or phone.
+
 # Subagent workflow
 
 For each task or Linear issue, use three distinct Astra subagents in order unless the user requests a different workflow. Independent tasks may run in parallel.
