@@ -93,6 +93,8 @@
       "POST /api/coverage/{id}/decline",
       "POST /api/coverage/{id}/revoke",
       "POST /api/custom-rosters",
+      "POST /api/device-shares",
+      "POST /api/device-shares/{id}/heartbeat",
       "POST /api/duties/{dutyId}/coverage",
       "POST /api/handoffs",
       "POST /api/handoffs/claim",
@@ -181,9 +183,6 @@
       "GET /api/teams/{id}/invitable-profiles",
       "PATCH /api/session-reports/{id}",
       "PATCH /api/sessions/{sessionId}/instructor-assignments/{assignmentId}",
-      "POST /api/device-shares",
-      "POST /api/device-shares/{id}/close",
-      "POST /api/device-shares/{id}/heartbeat",
       "POST /api/report-cards/sync",
       "POST /api/session-reports"
     ]
@@ -384,7 +383,7 @@
     ]
   },
   {
-    "name": "retired",
+    "name": "not-found",
     "response": {
       "status": 404,
       "headers": {
@@ -418,6 +417,7 @@
       "GET /api/sessions/{sessionId}/linkable-profiles",
       "POST /api/analyzeCSV",
       "POST /api/custom-rosters/resolve",
+      "POST /api/device-shares/redeem",
       "POST /api/roster-edits/class",
       "POST /api/session-planner/analyze",
       "POST /api/session-shares"
@@ -454,7 +454,6 @@
     },
     "scenarios": [
       "GET /api/tablet/{secret}/api/device-results",
-      "POST /api/device-shares/redeem",
       "POST /api/tablet/{secret}/api/device-results/upload",
       "POST /api/tablet/{secret}/api/device-shares/redeem"
     ]
@@ -561,6 +560,33 @@
     },
     "scenarios": [
       "POST /api/auth/sign-in"
+    ]
+  },
+  {
+    "name": "close-export",
+    "response": {
+      "status": 204,
+      "headers": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "http://localhost:3000"
+        ],
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "POST /api/device-shares/{id}/close"
     ]
   },
   {

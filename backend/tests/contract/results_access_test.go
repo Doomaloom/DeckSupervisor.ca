@@ -1,7 +1,9 @@
 package contract
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -37,19 +39,47 @@ func TestResultsCredentialBoundaries(t *testing.T) {
 				}
 			}
 		}
-		// A signed-in caller cannot publish a package through the old code
-		// exchange or use a code to retrieve a package.
-		for _, item := range []struct {
-			path, body string
-			status     int
-		}{
-			{resSharesPath, resCreateBody("", resPackage("Synthetic Instructor")), http.StatusNotImplemented},
-			{resSharesPath + "/redeem", `{"code":"123456"}`, http.StatusNotFound},
-		} {
-			denied := browser.json(t, http.MethodPost, item.path, item.body)
-			if denied.Status != item.status || len(denied.Upstream) != 0 || strings.Contains(denied.Body, "Synthetic") {
-				t.Fatalf("unexpected response for %s: %d", item.path, denied.Status)
-			}
+		// Reject the old unscoped publish after the account check. A browser
+		// cookie cannot substitute for a valid public import code.
+		invalid := browser.json(t, http.MethodPost, resSharesPath, resCreateBody("", resPackage("Synthetic Instructor")))
+		checkGuardedCalls(t, invalid, http.StatusBadRequest)
+		unknown := browser.json(t, http.MethodPost, resSharesPath+"/redeem", `{"code":"123456"}`)
+		if unknown.Status != http.StatusNotFound || len(unknown.Upstream) != 0 || strings.Contains(unknown.Body, "Synthetic") {
+			t.Fatalf("unexpected response for %s: %d", unknown.Pair, unknown.Status)
+		}
+	})
+}
+
+func TestSupervisorPublishesPublicImportOnlyCode(t *testing.T) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		const account = "00000000-0000-4000-8000-000000000001"
+		fake := NewFake(t)
+		resRPC("my_setup_snapshot", http.StatusOK, `{"detail":{"account_id":"`+account+`",
+			"sessions":[{"id":"`+resSession+`","responsible":true}],"centres":[],
+			"instructors":[{"id":"instructor-a","display_name":"Alex Example","active":true}],
+			"classes":[{"id":"`+resClass+`","session_instructor_id":"instructor-a","active":true}]},
+			"progress":{},"record":{"session_id":"`+resSession+`","revision":1,
+			"data":{"assignments":[{"instructorId":"instructor-a","classIds":["`+resClass+`"]}]}}}`)(fake)
+		resRPC("result_registry", http.StatusOK, resRegistry)(fake)
+		browser := newGuardedClient(t, tg, fake, account)
+		pkg := resPackage("Alex Example", `{"sourceId":"course-a","name":"Synthetic Course A","level":"Swimmer 1",
+			"startTime":"09:00","lessonDates":["2026-10-05","2026-10-12"],
+			"swimmers":[{"sourceId":"swimmer-a","name":"Swimmer Example One"}]}`)
+		body := `{"sessionId":"` + resSession + `","packages":[{"instructorId":"instructor-a","package":` + pkg + `}]}`
+		published := browser.json(t, http.MethodPost, resSharesPath, body)
+		checkGuardedCalls(t, published, http.StatusOK, "POST /rest/v1/rpc/my_setup_snapshot", "POST /rest/v1/rpc/result_registry")
+		var room struct{ Codes []struct{ Code string } }
+		if json.Unmarshal([]byte(published.Body), &room) != nil || len(room.Codes) != 1 || len(room.Codes[0].Code) != 6 {
+			t.Fatal("expected one supervisor code")
+		}
+		tablet := &guardedClient{target: browser.target, fake: fake, client: newClient(nil)}
+		got := tablet.json(t, http.MethodPost, resSharesPath+"/redeem", `{"code":"`+room.Codes[0].Code+`"}`)
+		if got.Status != http.StatusOK || len(got.Upstream) != 0 || len(got.Headers.Values("Set-Cookie")) != 0 {
+			t.Fatalf("public redemption: status %d, upstream %v", got.Status, got.Upstream)
+		}
+		var actual, expected any
+		if json.Unmarshal([]byte(got.Body), &actual) != nil || json.Unmarshal([]byte(`{"package":`+pkg+`}`), &expected) != nil || !reflect.DeepEqual(actual, expected) {
+			t.Fatal("expected only the selected instructor's package, without sync or host credentials")
 		}
 	})
 }
