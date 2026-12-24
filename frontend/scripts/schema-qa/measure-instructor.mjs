@@ -51,7 +51,7 @@ async function registerSwimmers() {
     const { context, page, assertClean } = await signInViaUi(browser, supervisor.email);
     await page.locator("input[type=file]").first().setInputFiles(file);
     await page.getByRole("button", { name: /Load existing session/ }).click();
-    await page.getByRole("link", { name: "Open print centre" })
+    await page.getByRole("heading", { name: "Manage Sessions" })
         .or(page.getByRole("link", { name: "Exit setup" })).first().waitFor();
     assertClean();
     await context.close();

@@ -126,14 +126,14 @@ async function run(trial) {
             const offset = requests.length;
             await measure("targeted", () => file.setFiles({
                 name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
-            }), "a", "Open print centre");
+            }), "main", "Revision ");
             const sent = requests.slice(offset);
             for (const path of ["POST /api/sessions/import-options", "POST " + base + "/enrolments"]) {
                 assert.equal(sent.filter(request => request === path).length, 1, path);
             }
-            // Older builds fetch the selected session separately.
+            // Manage Session reads the selected session after registration.
             const current = sent.filter(path => path.startsWith("GET /api/sessions/current/"));
-            if (current.length) assert.deepEqual(current, ["GET /api/sessions/current/" + session.id]);
+            assert.deepEqual(current, ["GET /api/sessions/current/" + session.id]);
             assert.ok(!sent.some(request => request === "POST /api/sessions" || request.endsWith("/csv-schedule")));
         } else if (scenario === "create") {
             // Use a previously unseen facility and distinct course codes on each trial.
@@ -149,10 +149,10 @@ async function run(trial) {
                 "main button", "Save Schedule");
         } else {
             await inspect(csv, "Load existing session");
-            await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "a", "Open print centre");
+            await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "main", "Revision ");
             await measure("returnHome", () => link("Home").click(), ...home);
-            await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "a", "Open print centre");
-            await measure("print", () => link("Open print centre").click(), '[role="status"]', "pages for the whole team");
+            await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "main", "Revision ");
+            await measure("print", () => link("Print").click(), '[role="status"]', "pages for the whole team");
             await measure("rosters", () => link("Rosters").click(), "main", swimmer);
             await measure("results", () => link("Attendance and Results").click(), '[data-component="results-class-card"]', swimmer);
             assert.equal(await page.locator('[data-component="results-class-card"]').count(), 20);

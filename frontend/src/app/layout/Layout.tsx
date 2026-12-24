@@ -70,7 +70,7 @@ function Layout({ children }: { children: ReactNode }) {
         page = <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     }
     const session = creatingSession || preparing ? undefined : navigation.session;
-    // Keep the subtree mounted between the overview and its setup redirect.
+    // Keep the subtree mounted during the automatic redirect to guided setup.
     if (setup || (signedIn && path === "/session")) page = (
         <SetupHandoff starting={preparing} accountId={user?.id} sessionId={setup ? selectedSessionId : undefined}>
             {page}
@@ -235,7 +235,7 @@ function getPageTitle(pathname: string) {
         case "/setup":
             return "Guided setup";
         case "/session":
-            return "Session overview";
+            return "Opening session";
         case "/requests":
             return "Requests";
         case "/coverage":

@@ -1,3 +1,4 @@
+import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,7 +40,25 @@ describe("navigation by role", () => {
         expect(mobileSubtitle()).toBe("Guest • Rosters");
     });
 
-    // characterization: current behaviour, see report
+    it("uses the same expanded supervisor sections on desktop and in the drawer", async () => {
+        setCurrentSessionId("own");
+        installFetch({ "/api/sessions/mine": { sessions: [
+            { id: "own", centre_name: "Maple", weekday: 1, season: "Winter", year: 2099,
+                start_time: "10:00", end_time: "11:00", access: "responsible" },
+        ] } });
+        renderShell("/rosters", auth.fullTime());
+        const nav = await screen.findByRole("navigation", { name: "Supervisor navigation" });
+        const order = () => Array.from(nav.querySelectorAll("a, h2"), node => node.getAttribute("aria-label") ?? node.textContent);
+        const expected = [
+            "Home", "Session", "Manage Session", "Schematic", "Rosters", "Print",
+            "On deck", "Device Exports", "Attendance and Results", "Report Cards", "Notes",
+            "Staff", "Coverage", "Teams", "Requests", "Staff",
+            "Other Tools", "Session Planning", "Full Timer Tools", "Account",
+        ];
+        expect(order()).toEqual(expected);
+        await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+        expect(order()).toEqual(expected);
+    });
 
     it("shows an instructor their library and account without staff controls", () => {
         renderShell("/", auth.partTime());

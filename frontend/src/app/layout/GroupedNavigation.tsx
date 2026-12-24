@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import {
     AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowRightEndOnRectangleIcon, PlusCircleIcon, ArrowsRightLeftIcon, BookOpenIcon,
     CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, HomeIcon,
-    PlayCircleIcon, PrinterIcon, Squares2X2Icon, UserCircleIcon, UserGroupIcon, UsersIcon,
+    PlayCircleIcon, PrinterIcon, UserCircleIcon, UserGroupIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
 import { ColourModeToggle } from "../../shared/components/ColourModeToggle";
 import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
@@ -14,22 +14,21 @@ export type NavigationSession = { id: string; role: "Instructor" | "Supervisor" 
 type Item = [string, string, typeof HomeIcon];
 type Group = [string, Item[]];
 
-const guestSession: Item[] = [
-    ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon],
-    ["/schematic", "Schematic", CalendarDaysIcon],
-    ["/session-planning", "Session Planning", ArrowsRightLeftIcon],
-    ["/rosters", "Rosters", UsersIcon],
+const manage: Item = ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon];
+const schematic: Item = ["/schematic", "Schematic", CalendarDaysIcon];
+const planning: Item = ["/session-planning", "Session Planning", ArrowsRightLeftIcon];
+const rosters: Item = ["/rosters", "Rosters", UsersIcon];
+const reports: Item = ["/report-cards", "Report Cards", ClipboardDocumentListIcon];
+const notes: Item = ["/staff-notes", "Notes", DocumentTextIcon];
+const print: Item = ["/print", "Print", PrinterIcon];
+const exportsItem: Item = ["/device-exports", "Device Exports", ArrowDownTrayIcon];
+const guest: Group[] = [
+    ["Session", [manage, schematic, planning, rosters]],
+    ["On deck", [reports, notes, print, exportsItem]],
 ];
-const guestDeck: Item[] = [
-    ["/report-cards", "Report Cards", ClipboardDocumentListIcon],
-    ["/staff-notes", "Notes", DocumentTextIcon],
-    ["/print", "Print", PrinterIcon],
-    ["/device-exports", "Device Exports", ArrowDownTrayIcon],
-];
-const guest: Group[] = [["Session", guestSession], ["On deck", guestDeck]];
 const supervisor: Group[] = [
-    ["Session", [["/session", "Session overview", Squares2X2Icon], ...guestSession]],
-    ["On deck", [["/results", "Attendance and Results", CalendarDaysIcon], ...guestDeck]],
+    ["Session", [manage, schematic, rosters, print]],
+    ["On deck", [exportsItem, ["/results", "Attendance and Results", CalendarDaysIcon], reports, notes]],
 ];
 
 const oversight: Group[] = [["Session", [
@@ -42,7 +41,8 @@ export function isOversightPage(path: string) {
 }
 
 export function isSessionPage(path: string) {
-    return path === "/setup" || supervisor.some(([, items]) => items.some(([to]) => to === path));
+    return path === "/session" || path === "/setup" || path === planning[0] ||
+        supervisor.some(([, items]) => items.some(([to]) => to === path));
 }
 
 const library: Item = ["/instructor/activity-library", "Activity Library", BookOpenIcon];
@@ -79,14 +79,15 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         staff.push(["/team", "Teams", UserGroupIcon]);
         if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
         if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
-        if (managesSwimming(capabilities) || workflows.supervisor) staff.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
+        const tools: Item[] = session?.role === "Supervisor" ? [planning] : staff;
+        if (managesSwimming(capabilities) || workflows.supervisor) tools.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
         const sessionLibrary: Item[] = [];
         if (workflows.supervisor) {
             sessionLibrary.push(["/manage-sessions?new=1", "New Session", PlusCircleIcon]);
         }
         sessionLibrary.push(["/?past=1", "Past sessions", ClockIcon]);
         return session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
-            ? [...supervisor, ["Staff", staff]]
+            ? [...supervisor, ["Staff", staff], ["Other Tools", tools]]
             : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
             : [
                 ["Session library", sessionLibrary],

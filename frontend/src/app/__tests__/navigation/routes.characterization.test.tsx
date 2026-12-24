@@ -20,7 +20,7 @@ vi.mock("../../../features/instructor/LessonPlans/LessonPlans.component", () => 
 vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => ({ default: ({ title }: { title?: string }) => <p>Attendance title={title}</p> }));
 vi.mock("../../../features/decksupervisor/Setup/SessionSetup", () => ({
-    SessionPage: ({ guided }: { guided: boolean }) => <p>{guided ? "GuidedSetup" : "SessionOverview"}</p>,
+    SessionPage: ({ guided }: { guided: boolean }) => <p>{guided ? "GuidedSetup" : "SessionOpening"}</p>,
     SessionPrint: () => <p>SessionPrint</p>,
 }));
 vi.mock("../../../features/decksupervisor/Dashboard/Dashboard.component", () => page("DashboardPage"));
@@ -76,7 +76,7 @@ const inventory: Record<string, string> = {
     "/staff": "Staff",
     "/team": "TeamPage",
     "/": "DashboardPage",
-    "/session": "SessionOverview",
+    "/session": "SessionOpening",
     "/setup": "GuidedSetup",
     "/manage-sessions": "ManageSessionsPage",
     "/device-exports": "DeviceExportPage",

@@ -336,7 +336,7 @@ export async function chooseFixtureSession(page, session, role, code, hours = "1
     }
     const upload = page.getByRole("button", { name: "Upload session CSV", exact: true });
     const ready = page.getByRole("link", { name: "Exit setup", exact: true })
-        .or(page.getByRole("link", { name: "Open print centre", exact: true })).first();
+        .or(page.getByRole("heading", { name: "Manage Sessions", exact: true })).first();
     await upload.or(ready).first().waitFor();
     if (await upload.isVisible()) {
         const csv = [

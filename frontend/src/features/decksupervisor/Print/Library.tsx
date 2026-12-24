@@ -94,7 +94,7 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-2xl font-semibold">Print centre</h2>
                 <p className="text-sm text-secondary/80">{model.sessionTitle}</p></div>
-            <Link className={outline + " max-sm:w-full"} to="/session">Leave print centre</Link>
+            <Link className={outline + " max-sm:w-full"} to="/manage-sessions">Leave print centre</Link>
         </header>
         <section className={surface + " xl:grid-cols-[1fr_2fr_auto]"}>
             <div>

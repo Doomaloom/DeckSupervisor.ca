@@ -54,7 +54,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     if (create || !session || session.role === "Oversight" || !allowed) return <Link className="font-semibold text-primary underline" to="/">Choose a session on Home</Link>;
     // A replacement CSV or handoff may have arrived on Rosters. Take a new
     // snapshot when entering either board, without reacting to edits within it.
-    // Only the automatic overview redirect keeps the same visit. Manual
+    // Only the automatic setup redirect keeps the same visit. Manual
     // navigation (including Exit setup) must check the new roster and layout.
     const board = path === "/setup" || path === "/session" ? ":setup:" + (state?.setupFrom ?? key)
         : path === "/schematic" ? path : "";

@@ -60,6 +60,7 @@ function open(path: string) {
             <Routes>
                 <Route path="/" element={<SwimmingDashboard userId={account.capabilities.accountId}
                     capabilities={account.capabilities} workflowCapabilities={account.workflowCapabilities} />} />
+                <Route path="/manage-sessions" element={<p>Session editor</p>} />
                 <Route path="/session" element={<SessionPage guided={false} />} />
                 <Route path="/setup" element={<SessionPage guided />} />
                 <Route path="/schematic" element={<SchematicPage />} />
@@ -85,7 +86,7 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-it("opens Home → overview → guided setup in one request and refreshes only setup on manual navigation", async () => {
+it("opens incomplete sessions in guided setup and exits Add instructors to Manage Session", async () => {
     const row = { ...session, access: "responsible" };
     const { calls } = installFetch({ [mine]: { sessions: [row, { ...row, id: "other" }] }, [setup]: snapshot });
     open("/");
@@ -95,15 +96,32 @@ it("opens Home → overview → guided setup in one request and refreshes only s
     expect(calls.map(call => call.path)).toEqual([mine, setup]);
 
     fireEvent.click(screen.getByRole("link", { name: "Exit setup" }));
-    await screen.findByRole("heading", { name: "Session overview" });
+    await screen.findByText("Session editor");
     expect(screen.queryByLabelText("Current session")).toBeNull();
     expect(screen.queryByRole("link", { name: "Change session" })).toBeNull();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
-    fireEvent.click(screen.getByRole("link", { name: "Resume setup" }));
-    await screen.findByRole("textbox", { name: "Instructor 1" });
-    fireEvent.click(screen.getByRole("link", { name: "Go to Rosters" }));
-    await screen.findByText("Rosters page");
-    expect(calls.map(call => call.path)).toEqual([mine, setup, setup, setup]);
+    expect(screen.getByRole("link", { name: "Manage Session" })).toHaveAttribute("aria-current", "page");
+    expect(calls.map(call => call.path)).toEqual([mine, setup, mine]);
+});
+
+it("opens a completed session from Home in Manage Session", async () => {
+    const row = { ...session, access: "responsible" };
+    installFetch({ [mine]: { sessions: [row] }, [setup]: board });
+    open("/");
+    fireEvent.click(await screen.findByRole("button", { name: /Open session/ }));
+    await screen.findByText("Session editor");
+    expect(screen.getByTestId("location")).toHaveTextContent("/manage-sessions");
+    expect(screen.queryByRole("link", { name: "Exit setup" })).toBeNull();
+});
+
+it("exits Build the schematic to the regular schematic without restarting setup", async () => {
+    installFetch({ [setup]: { ...board, record: null } });
+    open("/setup");
+    await screen.findByText("Save Schedule");
+    fireEvent.click(screen.getByRole("link", { name: "Exit setup" }));
+    await screen.findByRole("link", { name: "Switch session on Home" });
+    expect(screen.getByRole("link", { name: "Schematic" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Exit setup" })).toBeNull();
 });
 
 it("revalidates on retry and rejects a mismatched session before opening private records", async () => {
@@ -200,7 +218,7 @@ it("ignores a previous setup after switching the selected session", async () => 
     expect(calls.map(call => call.path)).toEqual([setup, "/api/sessions/new/setup?include=session"]);
 });
 
-it("stops showing the manual overview when the coverage in the setup response expires", async () => {
+it("stops showing the unavailable setup notice when the coverage in the setup response expires", async () => {
     vi.useFakeTimers();
     const access = { mode: "covering", linked: true, supervisorWindowEnd: new Date(Date.now() + 1000).toISOString() };
     const { calls } = installFetch({

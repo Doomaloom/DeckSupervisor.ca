@@ -52,6 +52,7 @@ function start(path = "/session?open=1", sidebar = false) {
     return render(<MemoryRouter initialEntries={[path]}>
         {sidebar && <aside><div id="setup-sidebar" /><div id="setup-navigation" /></aside>}
         <Routes>
+            <Route path="/manage-sessions" element={<p>Session editor</p>} />
             <Route path="/session" element={<SessionPage guided={false} />} />
             <Route path="/setup" element={<SessionPage guided />} />
             <Route path="/print" element={<SessionPrint />} />
@@ -164,7 +165,7 @@ describe("session setup", () => {
         expect(within(screen.getByRole("complementary")).getByRole("button", { name: /Build the schematic/ })).toBeDisabled();
         const rail = within(screen.getByRole("complementary"));
         expect(rail.getByRole("link", { name: "Go to Rosters" })).toHaveAttribute("href", "/rosters");
-        expect(rail.getByRole("link", { name: "Exit setup" })).toHaveAttribute("href", "/session");
+        expect(rail.getByRole("link", { name: "Exit setup" })).toHaveAttribute("href", "/manage-sessions");
         expect(rail.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
         fireEvent.change(input, { target: { value: " Avery " } });
         fireEvent.click(screen.getByText("Save and continue"));
@@ -254,7 +255,7 @@ describe("session setup", () => {
     it("opens a configured session directly even with an old saved step", async () => {
         api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: saved(first) });
         start();
-        await screen.findByText("Setup complete");
+        await screen.findByText("Session editor");
         expect(api.snapshot).toHaveBeenCalledTimes(1);
         expect(api.patch).not.toHaveBeenCalled();
     });
@@ -285,9 +286,9 @@ describe("session setup", () => {
     it("respects current acceptance without making a printing choice", async () => {
         api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, acceptedRevision: 7 }, record: saved() });
         start();
-        await screen.findByText("Setup complete");
+        await screen.findByText("Session editor");
         expect(api.snapshot).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("Day 1 printing · Pending")).toBeInTheDocument();
+        expect(screen.queryByText("Print · pending")).toBeNull();
         expect(api.patch).not.toHaveBeenCalled();
     });
 

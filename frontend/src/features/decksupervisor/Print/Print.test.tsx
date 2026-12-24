@@ -25,7 +25,7 @@ it("keeps Day 1 pending when leaving the preview and only resolves explicitly", 
     const user = userEvent.setup();
     const save = vi.fn().mockResolvedValue(undefined);
     render(<MemoryRouter><Print dayOneStatus="pending" onDayOneStatus={save} /></MemoryRouter>);
-    expect(screen.getByRole("link", { name: "Leave print centre" })).toHaveAttribute("href", "/session");
+    expect(screen.getByRole("link", { name: "Leave print centre" })).toHaveAttribute("href", "/manage-sessions");
     await user.click(screen.getByRole("button", { name: "Preview Masterlist in Day 1 pack" }));
     expect(screen.getByLabelText("Print jobs")).toHaveValue("one");
     await user.selectOptions(screen.getByLabelText("Print jobs"), "three");

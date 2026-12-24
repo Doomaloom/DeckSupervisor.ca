@@ -185,7 +185,7 @@ async function saveAssignedClasses(
     return handles[handles.length - 1] ?? null;
 }
 
-// The overview can reuse this response only for the exact session just saved.
+// The setup check can reuse this response only for the exact session just saved.
 // Returning undefined leaves navigation to perform its usual fresh read.
 function verifiedSetup(setup: SetupSnapshot | undefined, sessionId: string, revision: number) {
     if (setup?.detail?.session?.id !== sessionId || !setup.progress) return undefined;

@@ -314,21 +314,26 @@ try {
   const loadStart = performance.now();
   const beforeLoad = requests.length;
   await loadSession.click();
-  await link("Open print centre").waitFor();
+  await page.getByText("Revision 1", { exact: true }).waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.deepEqual(requests.filter(path => path.startsWith("/api/account")), ["/api/account/bootstrap"], "Share the initial account verification");
   assert.equal(setupReads, 0, "Use the setup snapshot from successful registration");
-  assert.deepEqual(http.slice(beforeLoad), [
+  assert.deepEqual(http.slice(beforeLoad, beforeLoad + 3), [
     "GET /api/sessions/current/" + session.id,
     "POST /api/sessions/" + session.id + "/enrolments?include=setup",
     "POST /api/workspace-keys",
-  ], "After inspection, load with one fresh check, registration with overview and the local key");
-  if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
+  ], "After inspection, load with one fresh check, registration with setup and the local key");
+  assert.deepEqual(http.slice(beforeLoad + 3).sort(), [
+    "GET /api/sessions/current/" + session.id,
+    "GET /api/sessions/mine",
+    "GET /api/teams/current",
+  ], "Manage Session reads the selected session, library and team choices once");
+  if (latency) console.log("Load existing CSV to Manage Session (ms)", Math.round(performance.now() - loadStart));
   await link("Home").click();
   setupRecord = null;
   const lakeside = page.getByText("Lakeside Pool", { exact: true });
   await lakeside.waitFor();
-  assert.equal(requests.filter(path => path === "/api/sessions/mine").length, 1, "Refresh both Home feeds in one read");
+  assert.equal(requests.filter(path => path === "/api/sessions/mine").length, 2, "Refresh both Home feeds in one read");
   assert.equal(requests.includes("/api/instructor/sessions"), false);
   const beforeResume = requests.length;
   const resumeStart = performance.now();
@@ -339,10 +344,10 @@ try {
   if (latency) console.log("Open unfinished session to setup (ms)", Math.round(performance.now() - resumeStart));
   setupRecord = layout;
   await link("Exit setup").click();
-  await page.getByText("Setup complete", { exact: true }).waitFor();
+  await link("Switch session on Home").waitFor();
   assert.equal(setupReads, 2, "Manual exit should reflect the latest saved layout");
   const beforePrint = requests.length;
-  await link("Open print centre").click();
+  await link("Print").click();
   const counter = page.getByText(/^Page \d+ of \d+$/);
   for (const [section, start] of [
     ["Masterlist", 2],
@@ -444,7 +449,7 @@ try {
     await checkWidth();
   }
   assert.deepEqual(http.slice(beforeRosters), ["GET " + currentPath + "?include=rosters"], "One read opens Rosters with edits and custom groups");
-  assert.equal(requests.includes("/api/teams/current"), false, "Session pages skip unrelated team reads");
+  assert.equal(requests.filter(path => path === "/api/teams/current").length, 1, "Only Manage Session loads team choices");
   // A session in the instructor role must ask for its own roster. Only
   // read-only matching is allowed even though this account also supervises.
   await page.setViewportSize({ width: 1366, height: 840 });

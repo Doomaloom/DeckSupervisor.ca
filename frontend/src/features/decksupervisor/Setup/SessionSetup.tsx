@@ -22,13 +22,13 @@ const primary = "inline-flex min-h-11 items-center justify-center rounded bg-pri
 const link = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const actions = "flex flex-wrap items-center gap-x-5 gap-y-1";
 
-function ManualLinks() {
+function ManualLinks({ step }: { step?: Step }) {
     const [rail, setRail] = useState<HTMLElement | null>(null);
     useLayoutEffect(() => setRail(document.getElementById("setup-navigation")), []);
     const item = "flex min-h-11 items-center gap-3 rounded px-3 py-2 text-sm font-medium hover:bg-[var(--rail-hover)]";
     const links = (
         <nav aria-label="Setup navigation" className="grid gap-1 border-t border-current/20 pt-3">
-            <Link className={item} to="/session"><ArrowRightStartOnRectangleIcon className="size-5" />Exit setup</Link>
+            <Link className={item} to={step === "schematic" ? "/schematic" : "/manage-sessions"}><ArrowRightStartOnRectangleIcon className="size-5" />Exit setup</Link>
             <Link className={item} to="/rosters"><UsersIcon className="size-5" />Go to Rosters</Link>
             <Link className={item} to="/"><HomeIcon className="size-5" />Home</Link>
         </nav>
@@ -76,7 +76,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
     const redirect = (to: string) => <Navigate replace to={to} state={{ setupFrom: location.key }} />;
     if (state === "unavailable") return guided ? redirect("/session") : (
         <div className="grid gap-4">
-            <h1 className="text-2xl font-semibold">Session overview</h1>
+            <h1 className="text-2xl font-semibold">Session setup</h1>
             <p>Setup is unavailable with your current access.</p>
             <div className={actions}>
                 <Link className={link} to="/rosters">Rosters</Link>
@@ -93,35 +93,12 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
             {!guided && <Link className={link} to="/">Home</Link>}
         </div>
     );
-    const status = checklist(state);
-    if (!guided && params.get("open") === "1") {
-        return redirect(status.complete ? "/session" : "/setup");
+    if (!guided) {
+        return redirect(params.get("open") === "1" && !checklist(state).complete ? "/setup" : "/manage-sessions");
     }
     return (
         <div className="mx-auto grid w-full min-w-0 max-w-6xl auto-rows-min grid-cols-1 content-start gap-5 text-text">
-            {guided && <ManualLinks />}
-            {guided ? <Wizard initial={state} reload={reload} /> : (
-                <>
-                    <h1 className="text-3xl font-semibold">Session overview</h1>
-                    <section className="grid gap-3 rounded-card border border-secondary/20 bg-accent p-5">
-                        <h2 className="text-xl font-semibold">{status.complete ? "Setup complete" : "Session setup"}</h2>
-                        <p>{status.named.length} named {status.named.length === 1 ? "instructor" : "instructors"} · {status.count} {status.count === 1 ? "class" : "classes"}</p>
-                        {!status.complete && <p>Next up · {titles[status.next]}</p>}
-                        {status.warning && <p>{status.confirmed && "Accepted gaps · "}{status.warning}</p>}
-                        {status.differences.length > 0 && <p>Review teaching assignments on the schematic.</p>}
-                        <div className={actions}>
-                            <Link className={status.complete ? link : primary} to="/setup">{status.complete ? "Review setup" : "Resume setup"}</Link>
-                            <Link className={link} to="/rosters">Rosters</Link>
-                            <Link className={link} to="/manage-sessions">Manage Sessions</Link>
-                            <Link className={link} to="/schematic">Schematic</Link>
-                        </div>
-                    </section>
-                    <div className={actions}>
-                        <Link className={status.complete ? primary : link} to="/print">Open print centre</Link>
-                        <span>Day 1 printing · {({ pending: "Pending", printed: "Marked printed", skipped: "No printing needed" })[state.progress.dayOneStatus]}</span>
-                    </div>
-                </>
-            )}
+            <Wizard initial={state} reload={reload} />
         </div>
     );
 }
@@ -242,6 +219,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     if (goToPrint) return <Navigate to="/print" />;
     return (
         <>
+            <ManualLinks step={step} />
             <EditGuard dirty={dirty} saving={busy} />
             <TaskList step={step} staffed={status.staffed} complete={status.complete} busy={busy} select={selectStep} />
             <div>
