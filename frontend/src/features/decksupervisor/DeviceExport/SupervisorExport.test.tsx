@@ -60,6 +60,19 @@ it("requires the saved setup before reading a roster or publishing", async () =>
     expect(mocks.publish).not.toHaveBeenCalled();
 });
 
+it("identifies duplicate tablet profile names before reading a roster or publishing", async () => {
+    const snapshot = await mocks.setup();
+    mocks.setup.mockResolvedValueOnce({
+        ...snapshot,
+        detail: { ...detail, instructors: [detail.instructors[0], { ...detail.instructors[1], display_name: " Alex " }] },
+    });
+    render(show());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/more than one instructor is named “Alex”/i);
+    expect(screen.getByRole("link", { name: "Manage Session" })).toHaveAttribute("href", "/manage-sessions");
+    expect(mocks.roster).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+});
+
 it("publishes one package per teacher automatically and stops when switching sessions", async () => {
     const view = render(show());
     expect(await screen.findByText("012345")).toBeVisible();

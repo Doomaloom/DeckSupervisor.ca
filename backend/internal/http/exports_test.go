@@ -20,6 +20,7 @@ func TestSupervisorExportCodes(t *testing.T) {
 	const session = slHTTPSess
 	setup := `null`
 	responsible := true
+	secondInstructor := "Sam"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -27,9 +28,9 @@ func TestSupervisorExportCodes(t *testing.T) {
 			io.WriteString(w, `{"id":"`+slHTTPAcc+`"}`)
 		case "/rest/v1/rpc/my_setup_snapshot":
 			fmt.Fprintf(w, `{"detail":{"account_id":%q,"sessions":[{"id":%q,"responsible":%t,"linked":true}],"centres":[],
-   "instructors":[{"id":"a","display_name":"Alex","active":true},{"id":"b","display_name":"Sam","active":true}],
+   "instructors":[{"id":"a","display_name":"Alex","active":true},{"id":"b","display_name":%q,"active":true}],
    "classes":[{"id":"one","active":true,"session_instructor_id":"a"},{"id":"two","active":true,"session_instructor_id":"b"}]},
-   "progress":{},"record":%s}`, slHTTPAcc, session, responsible, setup)
+   "progress":{},"record":%s}`, slHTTPAcc, session, responsible, secondInstructor, setup)
 		case "/rest/v1/rpc/result_registry":
 			io.WriteString(w, `{"sessionId":"`+session+`","datasetId":"dataset","courses":[
    {"classId":"one","sourceId":"first","instructorId":"a","lessonDates":["2026-10-05"],"swimmers":[{"sourceId":"x","active":true}]},
@@ -67,6 +68,9 @@ func TestSupervisorExportCodes(t *testing.T) {
 	responsible = false
 	call("", body, 403)
 	responsible = true
+	secondInstructor = "  Alex "
+	call("", strings.Replace(body, `"Sam"`, `"  Alex "`, 1), 400)
+	secondInstructor = "Sam"
 	call("", strings.Replace(body, `"first"`, `"second"`, 1), 400)
 	var room exportWindow
 	start := func() {
@@ -84,6 +88,13 @@ func TestSupervisorExportCodes(t *testing.T) {
 			t.Fatal("bad code")
 		}
 		data := redeem(i, 200)
+		var imported struct {
+			Package struct{ DatasetID, Instructor string }
+		}
+		if err := json.Unmarshal([]byte(data), &imported); err != nil || imported.Package.DatasetID != "dataset" ||
+			strings.TrimSpace(imported.Package.Instructor) != []string{"Alex", "Sam"}[i] || imported.Package.Instructor != code.Instructor {
+			t.Fatal("tablet profile and supervisor code must identify the same instructor")
+		}
 		if data != redeem(i, 200) || !strings.Contains(data, []string{"Alice", "Bob"}[i]) || strings.Contains(data, []string{"Bob", "Alice"}[i]) || strings.Contains(data, "sync") {
 			t.Fatal("wrong package")
 		}

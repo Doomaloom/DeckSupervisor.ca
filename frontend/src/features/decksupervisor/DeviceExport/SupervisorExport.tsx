@@ -9,7 +9,7 @@ import { checklist } from "../Setup/checklist";
 import { assignedClasses, buildPrivatePackage } from "./services/buildPrivatePackage";
 import { loadPrivatePlans } from "./services/loadPrivatePlans";
 
-type Status = "loading" | "unfinished" | "failed" | "expired" | Sharing;
+type Status = "loading" | "unfinished" | "failed" | "expired" | { duplicate: string } | Sharing;
 
 export function SupervisorExport({ sessionId }: { sessionId: string }) {
     const workspace = usePrivateWorkspace();
@@ -73,10 +73,19 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                 }
             }
             const classes = assignedClasses(detail).filter(row => row.instructor.trim());
-            const instructors = [...new Set(classes.map(row => row.instructorId))].sort();
+            const rosterNames = new Map(classes.map(row => [row.instructorId, row.instructor.trim()]));
+            const instructors = [...rosterNames.keys()].sort();
             if (!instructors.length) {
                 setStatus("unfinished");
                 return;
+            }
+            const profiles = new Set<string>();
+            for (const name of rosterNames.values()) {
+                if (profiles.has(name)) {
+                    setStatus({ duplicate: name });
+                    return;
+                }
+                profiles.add(name);
             }
             const [registry, roster] = await Promise.all([
                 fetchResultRegistry(sessionId),
@@ -141,7 +150,11 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                     {status === "expired" ? "Refresh codes" : "Try again"}
                 </button>
             )}
-            {typeof status === "object" && !workspace.isLocked && (
+            {typeof status === "object" && "duplicate" in status && !workspace.isLocked && (
+                <p role="alert">More than one instructor is named “{status.duplicate}”. Give each a distinct name in{" "}
+                    <Link className="underline" to="/manage-sessions">Manage Session</Link> so the tablet keeps their classes separate.</p>
+            )}
+            {typeof status === "object" && "codes" in status && !workspace.isLocked && (
                 <>
                     <p>Enter the instructor’s code in Import from Session Code. Codes expire at{" "}
                         <time dateTime={status.expiresAt}>{new Date(status.expiresAt).toLocaleTimeString()}</time> or when you leave this page.</p>

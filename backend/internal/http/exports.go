@@ -93,6 +93,17 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrNotAllowed)
 		return
 	}
+	// Without sync credentials RecTablet keys profiles by dataset and
+	// trimmed instructor name. A collision would combine two class lists.
+	profiles := make(map[string]string)
+	for _, id := range assigned {
+		name := strings.TrimSpace(names[id])
+		if other, exists := profiles[name]; exists && other != id {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		profiles[name] = id
+	}
 	var registry tabletBinding
 	if err = c.RPC(r.Context(), "result_registry", map[string]any{"p_session": input.Session}, &registry); err != nil {
 		fail(w, authz.Map(err))
