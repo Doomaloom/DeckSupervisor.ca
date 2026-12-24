@@ -6,7 +6,7 @@ import { useCsvImportFlow } from "../csv-import/CsvImportFlowContext";
 import { useAuth } from "../providers/AuthContext";
 import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
 import AppNoticeBanner from "./AppNoticeBanner";
-import { GroupedNavigation, isSessionPage, railButton, SessionHeader, SidebarBrand } from "./GroupedNavigation";
+import { GroupedNavigation, isSessionPage, railButton, SidebarBrand } from "./GroupedNavigation";
 import { LayoutDesktopSidebar } from "./LayoutDesktopSidebar";
 import { LayoutPhoneHeader } from "./LayoutPhoneHeader";
 import { ProfilePrompt } from "./ProfilePrompt";
@@ -194,7 +194,6 @@ function Layout({ children }: { children: ReactNode }) {
                 className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
-                {session && <SessionHeader session={session} />}
                 {warning}
                 <div
                     className="flex min-h-0 min-w-0 flex-1 [&>*]:min-w-0"

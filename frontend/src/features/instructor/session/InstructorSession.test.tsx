@@ -287,7 +287,7 @@ it("matches the session title in the header and My Classes", async () => {
     });
     setup("/instructor/my-classes?session=a");
     await screen.findByRole("link", { name: /Plan Splash 1/ });
-    expect(screen.getByLabelText("Current session")).toHaveTextContent("Pool a · Monday Fall 2026 | 4:00 PM-8:00 PM");
+    expect(screen.getByText(/Instructor • My Classes • Pool a/)).toHaveTextContent("Pool a · Monday Fall 2026 | 4:00 PM-8:00 PM");
     expect(screen.getByText("Monday Fall 2026 | 4:00 PM-8:00 PM")).toBeVisible();
 });
 

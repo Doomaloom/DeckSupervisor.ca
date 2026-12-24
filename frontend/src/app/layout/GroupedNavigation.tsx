@@ -130,11 +130,3 @@ export function SidebarBrand({ onNavigate }: { onNavigate: () => void }) {
         <ColourModeToggle besideBrand />
     </div>;
 }
-
-export function SessionHeader({ session }: { session: NavigationSession }) {
-    return <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3 print:hidden">
-        <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium max-md:hidden">{session.role}</span>
-        <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere] max-md:hidden">{session.label}</strong>
-        <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
-    </div>;
-}

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, matchPath } from "react-router-dom";
 import AppNoticeBanner from "../../../../app/layout/AppNoticeBanner";
-import { GroupedNavigation, railButton, SessionHeader } from "../../../../app/layout/GroupedNavigation";
+import { GroupedNavigation, railButton } from "../../../../app/layout/GroupedNavigation";
 import { NavigationSessionContext, useNavigationSessionState } from "../../../../app/layout/useNavigationSession";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { Card, PageShell } from "../../../../general-components";
@@ -108,7 +108,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             >
                 <AppNoticeBanner />
                 {workspace.storageFailureWarning && <p className="mb-4" role="status">{workspace.storageFailureWarning}</p>}
-                {teaching && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
                 {requiresSession && !state.sessionId
                     ? (
                         <PageShell>

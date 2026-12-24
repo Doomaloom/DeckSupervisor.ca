@@ -96,7 +96,9 @@ it("opens Home → overview → guided setup in one request and refreshes only s
 
     fireEvent.click(screen.getByRole("link", { name: "Exit setup" }));
     await screen.findByRole("heading", { name: "Session overview" });
-    expect(screen.getByLabelText("Current session")).toHaveTextContent(/Maple .* · own$/);
+    expect(screen.queryByLabelText("Current session")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Change session" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     fireEvent.click(screen.getByRole("link", { name: "Resume setup" }));
     await screen.findByRole("textbox", { name: "Instructor 1" });
     fireEvent.click(screen.getByRole("link", { name: "Go to Rosters" }));

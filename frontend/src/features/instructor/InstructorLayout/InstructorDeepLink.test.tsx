@@ -97,7 +97,7 @@ it.each(["assignments", "role"])("starts both checks together and stays masked w
     expect(requests()).toEqual([assignments, mine]);
     await act(async () => firstReply === "role" ? finishSchedule() : finishRole());
     expect(await screen.findByText("Private coach")).toBeVisible();
-    expect(screen.getByLabelText("Current session")).toHaveTextContent("Cedar");
+    expect(screen.getByRole("banner")).toHaveTextContent("Cedar");
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(requests()).toEqual([assignments, mine]);
@@ -120,7 +120,7 @@ it("keeps one verified teaching page when the phone drawer becomes a desktop sid
     expect(screen.getByRole("main")).not.toHaveAttribute("inert");
     expect(screen.getByRole("navigation")).toBe(navigation);
     expect(screen.getByLabelText("Private page")).toBe(page);
-    expect(screen.getByLabelText("Current session")).toHaveTextContent("Cedar");
+    expect(screen.getByRole("banner")).toHaveTextContent("Cedar");
     expect(requests()).toEqual([assignments, mine]);
 });
 
