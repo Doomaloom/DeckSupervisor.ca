@@ -251,7 +251,7 @@ function SessionGallery({ userId, cards, currentCards }: {
     const selectionVersion = useRef(0);
     const selected = cards.find(card => card.id === selection?.id && card.role === selection.role);
 
-    const open = (card: HomeSession, claim = false) => {
+    const open = (card: HomeSession) => {
         if (!currentCards().some(item => item.id === card.id && item.role === card.role)) {
             setStatus("error");
             return;
@@ -261,7 +261,7 @@ function SessionGallery({ userId, cards, currentCards }: {
             setSelectedDay(card.day);
             if (card.role === "Oversight") navigate("/manage-sessions?session=" + encodeURIComponent(card.id));
             else if (card.role === "Instructor") navigate("/instructor/my-classes?session=" + encodeURIComponent(card.id));
-            else navigate(claim ? "/session" : "/session?open=1");
+            else navigate("/session?open=1");
         } catch {
             setStatus("error");
         }
@@ -341,7 +341,7 @@ function SessionGallery({ userId, cards, currentCards }: {
                                 label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
                                 onImported: () => { if (version === selectionVersion.current) open(card); },
                             })}>Upload session CSV</button>
-                            {status !== "incomplete" && <button type="button" className={secondary} onClick={() => open(card, true)}>Claim a shared roster</button>}
+                            {status !== "incomplete" && <button type="button" className={secondary} onClick={() => open(card)}>Claim a shared roster</button>}
                         </>}
                     <button type="button" className="min-h-11 px-3 font-medium text-primary underline" onClick={() => setSelection(undefined)}>Cancel</button>
                 </div>}

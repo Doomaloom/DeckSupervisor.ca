@@ -562,7 +562,7 @@ describe("Home session entry", () => {
         fireEvent.click(await screen.findByRole("button", { name: new RegExp(pool) }));
         fireEvent.click(await screen.findByRole("button", { name: "Claim a shared roster" }));
         expect(mocks.session).toHaveBeenCalledWith(pool === "Supervised Pool" ? "a" : "b");
-        expect(screen.getByLabelText("Destination").textContent).toBe(pool === "Supervised Pool" ? "/session" : "/instructor/my-classes?session=b");
+        expect(screen.getByLabelText("Destination").textContent).toBe(pool === "Supervised Pool" ? "/session?open=1" : "/instructor/my-classes?session=b");
         expect(mocks.csv).not.toHaveBeenCalled();
     });
 

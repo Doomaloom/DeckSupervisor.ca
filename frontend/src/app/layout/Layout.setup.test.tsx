@@ -1,17 +1,19 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SwimmingDashboard from "../../features/decksupervisor/Dashboard/SwimmingDashboard";
+import { encryptHandoffPayload } from "../../features/decksupervisor/Rosters/HandoffPanel";
 import SchematicPage from "../../features/decksupervisor/Schematic/Schematic.component";
 import { SessionPage } from "../../features/decksupervisor/Setup/SessionSetup";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
-import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
+import { getCurrentSessionId, setCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { SessionBoundary } from "../SessionBoundary";
 import { auth, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
 const workspace = vi.hoisted(() => ({
     accountId: "user-new-1", state: "unlocked", isLocked: false,
-    listRosterHandles: vi.fn(), loadRoster: vi.fn(),
+    listRosterHandles: vi.fn(), loadRoster: vi.fn(), putRoster: vi.fn(), onClear: () => () => {},
 }));
 vi.mock("../providers/PrivateWorkspaceContext", async original => ({
     ...await original<typeof import("../providers/PrivateWorkspaceContext")>(),
@@ -105,13 +107,51 @@ it("opens incomplete sessions in guided setup and exits Add instructors to Manag
 });
 
 it("opens a completed session from Home in Manage Session", async () => {
+    setCurrentSessionId("other");
     const row = { ...session, access: "responsible" };
-    installFetch({ [mine]: { sessions: [row] }, [setup]: board });
+    installFetch({ [mine]: { sessions: [{ ...row, id: "other", centre_name: "Oak" }, row] }, [setup]: board });
     open("/");
-    fireEvent.click(await screen.findByRole("button", { name: /Open session/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Maple/ }));
     await screen.findByText("Session editor");
+    expect(getCurrentSessionId()).toBe("own");
     expect(screen.getByTestId("location")).toHaveTextContent("/manage-sessions");
     expect(screen.queryByRole("link", { name: "Exit setup" })).toBeNull();
+});
+
+it.each([
+    { complete: false, path: "/setup", page: "Save Schedule" },
+    { complete: true, path: "/manage-sessions", page: "Session editor" },
+])("checks setup again after claiming a roster from Home and opens $path", async ({ complete, path, page }) => {
+    vi.stubGlobal("crypto", webcrypto);
+    const key = "a1".repeat(32);
+    const ciphertext = await encryptHandoffPayload(key, "handoff", {
+        version: 1, session_id: session.id,
+        classes: [{ class_id: classId, code: "91001", level: "Swimmer 1", students: [] }],
+    });
+    const unfinished = { ...board, record: null };
+    const read = vi.fn().mockResolvedValueOnce(complete ? unfinished : board)
+        .mockResolvedValue(complete ? board : unfinished);
+    installFetch({
+        [mine]: { sessions: [{ ...session, access: "responsible" }] },
+        [setup]: read,
+        "/api/sessions/current/own": { ...board.detail, classes: [{ ...board.detail.classes[0], session_id: session.id }] },
+        "/api/handoffs/claim": { handoff_id: "handoff", content_key: key },
+        "/api/handoffs/handoff/content": { ciphertext },
+    });
+    workspace.listRosterHandles.mockResolvedValue([]);
+    workspace.putRoster.mockImplementationOnce(async (workId, roster) => {
+        workspace.listRosterHandles.mockResolvedValue([{ workId }]);
+        workspace.loadRoster.mockResolvedValue(roster);
+    });
+    open("/");
+    fireEvent.click(await screen.findByRole("button", { name: /Open session/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Claim a shared roster" }));
+    fireEvent.change(await screen.findByLabelText("Handoff Reference Code"), { target: { value: "b2".repeat(32) } });
+    fireEvent.click(screen.getByRole("button", { name: "Claim Handoff" }));
+    await screen.findByText(page);
+    expect(screen.getByTestId("location").textContent).toBe(path);
+    expect(workspace.loadRoster).toHaveBeenCalledWith({ workId: classId });
+    expect(read).toHaveBeenCalledTimes(2);
 });
 
 it("exits Build the schematic to the regular schematic without restarting setup", async () => {
