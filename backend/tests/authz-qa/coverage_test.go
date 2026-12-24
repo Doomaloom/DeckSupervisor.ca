@@ -139,6 +139,7 @@ end $$;
 
 			// 2. Saturday example (2040-04-07 09:00..12:00 at Cedar America/Toronto => 8:30..12:30 window = -30/+30).
 			satCreate := decodeJSON(t, call(supv, "POST", "sessions", map[string]any{
+				"csv":        true,
 				"program_id": swimming,
 				"centre_id":  W.ids["cedar"],
 				"season":     "SatCov-" + st,
