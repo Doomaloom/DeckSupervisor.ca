@@ -60,9 +60,9 @@ const PRINT = `GET /api/sessions/${SESSION}/print-updates`;
 const GROUPS = (owner: Account) => `GET /api/sessions/${owner.sessionId}/custom-rosters`;
 const BETA_NAME = "Beta Swimmer";
 
-function detail(owner: Account) {
+function detail(owner: Account, mode: "responsible" | "linked" = "responsible") {
     return {
-        access: { mode: "responsible" },
+        access: { mode },
         session: {
             id: owner.sessionId,
             centre_id: owner.teamId,
@@ -269,14 +269,18 @@ beforeEach(() => {
     });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
+    currentSessions("responsible");
+});
+
+function currentSessions(mode: "responsible" | "linked") {
     for (const owner of [ACCOUNT_A, ACCOUNT_B]) {
         backend.fake.route(`GET /api/sessions/current/${owner.sessionId}`, () =>
             backend.serverUser()?.id === owner.id
-                ? jsonResponse(detail(owner))
+                ? jsonResponse(detail(owner, mode))
                 : textResponse("Forbidden", 403),
         );
     }
-});
+}
 
 afterEach(async () => {
     if (auth?.user)
@@ -397,7 +401,8 @@ describe("private rosters with the real store, account and workspace providers",
         expect(recorder.scan()).toEqual({});
     });
 
-    it("keeps the tablet preview and recipient local to the active account while a lookup is pending", async () => {
+    const plans = `POST /api/instructor/sessions/${SESSION}/plans/read`;
+    async function openDeviceExport() {
         backend.fake.route(`GET /api/sessions/${SESSION}/result-identities`, () =>
             jsonResponse({
                 schemaVersion: 1,
@@ -414,7 +419,6 @@ describe("private rosters with the real store, account and workspace providers",
                 ],
             }),
         );
-        const plans = `POST /api/instructor/sessions/${SESSION}/plans/read`;
         backend.fake.route(plans, () =>
             jsonResponse({
                 plans: [
@@ -429,9 +433,6 @@ describe("private rosters with the real store, account and workspace providers",
                 rosters: [],
             }),
         );
-        const lookup = `GET /api/accounts/lookup?purpose=session_link&context=${SESSION}&email=${encodeURIComponent(MARKERS.email)}`;
-        const recipient = gate<Response>();
-        backend.fake.route(lookup, () => recipient.promise);
         render(
             <Shell>
                 <DeviceExportPage />
@@ -447,6 +448,14 @@ describe("private rosters with the real store, account and workspace providers",
             });
             setCurrentSessionId(SESSION);
         });
+    }
+
+    it("keeps the tablet preview and recipient local to the active account while a lookup is pending", async () => {
+        currentSessions("linked");
+        const lookup = `GET /api/accounts/lookup?purpose=session_link&context=${SESSION}&email=${encodeURIComponent(MARKERS.email)}`;
+        const recipient = gate<Response>();
+        backend.fake.route(lookup, () => recipient.promise);
+        await openDeviceExport();
         await screen.findByRole("option", { name: "Coach Alpha" });
         fireEvent.change(screen.getByRole("combobox"), { target: { value: INSTRUCTOR_ID } });
         const preview = await screen.findByLabelText("Tablet package preview");
@@ -473,6 +482,45 @@ describe("private rosters with the real store, account and workspace providers",
         expect(screen.queryByDisplayValue(MARKERS.email)).toBeNull();
         expect(screen.queryByRole("option", { name: "Coach Alpha" })).toBeNull();
         expect(findMarkers(document.body.textContent ?? "")).toEqual([]);
+        expect(store.getState().api.queries).toEqual({});
+        expect(recorder.scan()).toEqual({});
+    });
+
+    it("closes a supervisor's late publication without exposing codes after an account change", async () => {
+        const publishing = gate<Response>();
+        const start = "POST /api/device-shares";
+        const close = "POST /api/device-shares/room/close";
+        backend.fake.route(start, () => publishing.promise);
+        backend.fake.route(close, () => new Response(null, { status: 204 }));
+        backend.fake.route(`GET /api/sessions/${SESSION}/setup?include=session`, () => jsonResponse({
+            detail: detail(ACCOUNT_A),
+            progress: {},
+            record: {
+                session_id: SESSION, revision: 1,
+                data: { assignments: [{ instructorId: INSTRUCTOR_ID, classIds: [CLASS_ID] }] },
+            },
+        }));
+        backend.fake.route(`GET /api/sessions/${ACCOUNT_B.sessionId}/setup?include=session`, () =>
+            jsonResponse({ detail: detail(ACCOUNT_B), progress: {}, record: null }),
+        );
+        await openDeviceExport();
+        await waitFor(() => expect(backend.fake.callsTo(start)).toHaveLength(1));
+        expect(backend.fake.callsTo(start)[0].body).toMatchObject({
+            sessionId: SESSION,
+            packages: [{ instructorId: INSTRUCTOR_ID, package: { instructor: "Coach Alpha" } }],
+        });
+        await signIn(ACCOUNT_B);
+        act(() => setCurrentSessionId(ACCOUNT_B.sessionId));
+        await screen.findByRole("link", { name: "session setup" });
+        await act(async () => publishing.release(jsonResponse({
+            id: "room", hostToken: MARKERS.token, expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            codes: [{ instructor: "Coach Alpha", code: "015421" }],
+        })));
+        await waitFor(() => expect(backend.fake.callsTo(close)).toHaveLength(1));
+        expect(backend.fake.callsTo(close)[0].body).toEqual({ hostToken: MARKERS.token, suspend: false });
+        expect(backend.fake.callsTo(start)).toHaveLength(1);
+        expect(findMarkers(document.body.textContent ?? "", ["Coach Alpha", "015421"])).toEqual([]);
+        expect(sessionStorage.getItem(`device-export:${ACCOUNT_A.id}:${SESSION}`)).toBeNull();
         expect(store.getState().api.queries).toEqual({});
         expect(recorder.scan()).toEqual({});
     });
