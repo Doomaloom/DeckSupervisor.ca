@@ -1,7 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
+import { signInReturnState } from "../../../shared/pages/SignIn/signInReturnState";
 
 function TeamSignInPrompt() {
-    const { pathname, search, hash } = useLocation();
+    const location = useLocation();
     return (
         <div
             id="team-page"
@@ -16,7 +17,7 @@ function TeamSignInPrompt() {
                     You must be signed in to invite team members.
                 </p>
                 <Link
-                    to="/sign-in" state={{ from: { pathname, search, hash } }}
+                    to="/sign-in" state={signInReturnState(location)}
                     className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11 max-lg:items-center"
                 >
                     Go to Sign In

@@ -6,6 +6,7 @@ import {
     PlayCircleIcon, PrinterIcon, UserCircleIcon, UserGroupIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
 import { ColourModeToggle } from "../../shared/components/ColourModeToggle";
+import { signInReturnState } from "../../shared/pages/SignIn/signInReturnState";
 import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
 import { useAuth } from "../providers/AuthContext";
 
@@ -67,7 +68,8 @@ export function GroupedNavigation({ session, onNavigate, children }: {
     session?: NavigationSession; onNavigate: () => void; children?: ReactNode;
 }) {
     const { isGuest, capabilities, workflowCapabilities: workflows, profile, user } = useAuth();
-    const { pathname, search } = useLocation();
+    const location = useLocation();
+    const { pathname, search } = location;
     const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
     const params = new URLSearchParams(search);
     let current = path;
@@ -103,6 +105,7 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         const href = session?.role === "Instructor" && to.startsWith("/instructor/")
             ? to + "?session=" + encodeURIComponent(session.id) : to;
         return <Link key={to} to={href} onClick={onNavigate} aria-label={label}
+            state={to === "/sign-in" ? signInReturnState(location) : undefined}
             aria-current={selected ? "page" : undefined}
             className={selected ? railItem + " bg-[var(--selected)] text-[var(--selected-text)]" : railButton}>
             <Icon className="size-5 shrink-0" aria-hidden="true" />

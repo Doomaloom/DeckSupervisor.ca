@@ -1,10 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
 
 import { PageShell } from "../../../general-components";
+import { signInReturnState } from "../SignIn/signInReturnState";
 
 import { useAccountLogic } from "./Account.logic";
 function AccountPage() {
-    const { pathname, search, hash } = useLocation();
+    const returnState = signInReturnState(useLocation());
     const viewModel = useAccountLogic();
     if (viewModel.view === "guest") {
         return (
@@ -28,7 +29,7 @@ function AccountPage() {
                         invites and your teams.
                     </p>
                     <Link
-                        to="/sign-in" state={{ from: { pathname, search, hash } }}
+                        to="/sign-in" state={returnState}
                         className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
                     >
                         Go to Sign In
