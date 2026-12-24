@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, matchPath } from "react-router-dom";
+import { Link, Navigate, matchPath } from "react-router-dom";
 import AppNoticeBanner from "../../../../app/layout/AppNoticeBanner";
 import { GroupedNavigation, railButton } from "../../../../app/layout/GroupedNavigation";
 import { NavigationSessionContext, useNavigationSessionState } from "../../../../app/layout/useNavigationSession";
@@ -52,6 +52,10 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
     const matches = (path: string) => !!matchPath(path, location.pathname);
     const isCoverage = matches("/instructor/coverage");
     const requiresSession = !isCoverage && !matches("/instructor/activity-library");
+
+    if (location.state?.afterSignIn && requiresSession && !state.sessionsLoading && !state.sessionId) {
+        return <Navigate to="/" replace />;
+    }
 
     function closeMenu() {
         setMenuOpen(false);

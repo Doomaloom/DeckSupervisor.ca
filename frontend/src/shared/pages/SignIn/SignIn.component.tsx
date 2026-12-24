@@ -1,33 +1,14 @@
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 import "./SignIn.css";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import { useSignInLogic } from "./SignIn.logic";
 function SignInPage() {
     const viewModel = useSignInLogic();
     const [visible, setVisible] = useState(false);
     if (viewModel.view === "signedIn") {
-        return (
-            <div
-                id="sign-in-page"
-                data-component="sign-in-page"
-                className="mx-auto flex w-full max-w-xl flex-col gap-6"
-            >
-                <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
-                    <h2 className="text-xl font-semibold">You are signed in</h2>
-                    <p className="mt-2 text-sm text-secondary/70">
-                        Continue to your account settings.
-                    </p>
-                    <Link
-                        to="/account"
-                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
-                    >
-                        Go to Account
-                    </Link>
-                </div>
-            </div>
-        );
+        return <Navigate to={viewModel.destination} replace state={{ afterSignIn: true }} />;
     }
     const {
         params, handleSubmit, signInAs, email, setEmail, password, setPassword,
@@ -102,7 +83,9 @@ function SignInPage() {
                 </section>
                 {!isSignUp && <GuidePanel onCreate={changeMode} disabled={isSubmitting} />}
             </div>
-            <Link to="/">Continue as guest</Link>
+            <button className="guide-guest" type="button" disabled={isSubmitting} onClick={viewModel.continueAsGuest}>
+                Continue as guest
+            </button>
         </div>
     );
 }

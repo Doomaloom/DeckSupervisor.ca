@@ -21,13 +21,13 @@
 .guide-brand svg { color: var(--accent) }
 .guide-wrap :is(button, a) { cursor: pointer; font-weight: 500 }
 .guide-wrap button:disabled { opacity: .6; cursor: wait }
-.guide-wrap a, .guide-return button {
+.guide-guest, .guide-wrap a, .guide-return button {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     color: var(--accent);
 }
-.guide-wrap a:hover, .guide-return button:hover { text-decoration: underline }
+.guide-guest:hover, .guide-wrap a:hover, .guide-return button:hover { text-decoration: underline }
 .guide-card {
     display: flex;
     width: min(804px, 100%);

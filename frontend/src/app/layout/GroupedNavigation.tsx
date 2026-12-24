@@ -37,6 +37,10 @@ const oversight: Group[] = [["Session", [
     ["/staff-notes", "Session reports", DocumentTextIcon],
 ]]];
 
+export function isGuestPage(path: string) {
+    return path === "/" || guest.some(([, items]) => items.some(([to]) => to === path));
+}
+
 export function isOversightPage(path: string) {
     return oversight.some(([, items]) => items.some(([to]) => to === path));
 }

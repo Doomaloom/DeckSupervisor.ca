@@ -30,11 +30,11 @@ it("retains the form and displays authentication failures", async () => {
     expect(await screen.findByText("Invalid credentials")).toBeVisible();
     expect(screen.getByLabelText("Email address")).toHaveValue("staff@example.invalid");
 });
-it("directs signed-in users to their account", () => {
+it("directs signed-in users to Home", () => {
     auth.isGuest = false;
     auth.user = { id: "staff" };
     setup();
-    expect(screen.getByRole("link", { name: "Go to Account" })).toHaveAttribute("href", "/account");
+    expect(screen.getByText("Dashboard destination")).toBeVisible();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 });
 
@@ -165,7 +165,7 @@ it("supports recovery, guest access and password visibility", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
-    expect(screen.getByRole("link", { name: "Continue as guest" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("button", { name: "Continue as guest" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Show password" }));
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
     await user.click(screen.getByRole("button", { name: "Hide password" }));

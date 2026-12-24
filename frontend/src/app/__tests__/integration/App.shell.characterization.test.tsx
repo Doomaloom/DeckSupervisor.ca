@@ -195,7 +195,6 @@ describe("shell placement", () => {
 
     it.each([
         ["/", "DashboardPage"],
-        ["/sign-in", "SignInPage"],
         ["/account", "AccountPage"],
         ["/team", "TeamPage"],
         ["/results", "SupervisorResults"],
@@ -248,6 +247,7 @@ describe("shell placement", () => {
     });
 
     it.each(["guest", "signed in"])("opens the dashboard at the bare instructor URL when %s", async mode => {
+        if (mode === "guest") sessionStorage.setItem("decksupervisor:guest-tab", "chosen");
         if (mode === "guest") store.set({ user: null, isGuest: true, loading: false, workflowCapabilities: off });
         await mountAt("/instructor");
         expect(await screen.findByText("DashboardPage")).toBeVisible();
@@ -301,15 +301,14 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
         expect(screen.getByRole("status")).toHaveTextContent("Loading account…");
         expect(screen.queryByTestId("instructor-workspace")).toBeNull();
         expect(screen.queryByText("MyClasses")).toBeNull();
-        // the CSV provider still wraps the gate
-        expect(within(screen.getByTestId("csv-provider")).getByRole("status")).toBeVisible();
+        expect(screen.queryByTestId("csv-provider")).toBeNull();
         expect(api.fetchInstructorSessions).not.toHaveBeenCalled();
     });
-    it("shows a sign-in link to guests, without rendering the page or fetching sessions", async () => {
+    it("shows standalone sign-in to new tabs, without rendering the page or fetching sessions", async () => {
         store.set(cases[1][1]);
         await mountAt("/instructor/my-classes");
-        expect(screen.getByRole("heading", { name: "Sign in to Instructor View" })).toBeVisible();
-        expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+        expect(await screen.findByText("SignInPage")).toBeVisible();
+        expect(screen.queryByTestId("csv-provider")).toBeNull();
         expect(screen.queryByText("MyClasses")).toBeNull();
         expect(api.fetchInstructorSessions).not.toHaveBeenCalled();
     });
@@ -340,11 +339,11 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
         await mountAt("/instructor/my-classes");
         expect(screen.getByRole("heading", { name: "Instructor access unavailable" })).toBeVisible();
     });
-    it("does not gate non-instructor routes at the shell level (Layout is mocked: only that no gate card appears)", async () => {
+    it("waits for auth before mounting Home", async () => {
         store.set({ user: null, loading: true, isGuest: true, workflowCapabilities: off });
         await mountAt("/");
-        expect(screen.getByText("DashboardPage")).toBeVisible();
-        expect(screen.queryByText("Loading account…")).toBeNull();
+        expect(screen.queryByText("DashboardPage")).toBeNull();
+        expect(screen.getByText("Loading account…")).toBeVisible();
     });
 });
 

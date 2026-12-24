@@ -5,7 +5,7 @@ import {
 import ForgotPasswordPage from "../shared/pages/ForgotPassword/ForgotPassword.component";
 import ResetPasswordPage from "../shared/pages/ResetPassword/ResetPassword.component";
 import MyClasses from "../features/instructor/MyClasses/MyClasses.component";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { SessionPage, SessionPrint } from "../features/decksupervisor/Setup/SessionSetup";
 import DashboardPage from "../features/decksupervisor/Dashboard/Dashboard.component";
 import ManageSessionsPage from "../features/decksupervisor/ManageSessions/ManageSessions.component";
@@ -32,12 +32,14 @@ function RequireFullTime({
     allowSupervisor?: boolean;
 }) {
     const { isGuest, capabilities, workflowCapabilities } = useAuth();
+    const { state } = useLocation();
     if (isGuest) {
         return <SignInPage />;
     }
     const permitted = managesSwimming(capabilities) ||
         (allowSupervisor && capabilities?.emailConfirmed && workflowCapabilities?.supervisor);
     if (!permitted) {
+        if (state?.afterSignIn) return <Navigate to="/" replace />;
         return (
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
                 <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
@@ -56,10 +58,11 @@ function RequireFullTime({
 }
 
 function StaffRoute() {
+    const { state } = useLocation();
     const { isGuest, loading, capabilities } = useAuth();
     if (loading) return <p role="status">Loading account…</p>;
     if (isGuest) return <SignInPage />;
-    if (!canManageStaff(capabilities)) return <p>Staff management is unavailable for this account.</p>;
+    if (!canManageStaff(capabilities)) return state?.afterSignIn ? <Navigate to="/" replace /> : <p>Staff management is unavailable for this account.</p>;
     return <Staff />;
 }
 
@@ -69,6 +72,7 @@ function PrintRoute() {
 }
 
 function AppRoutes() {
+    const { state } = useLocation();
     return (
         <Routes>
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -118,7 +122,7 @@ function AppRoutes() {
                     </RequireFullTime>
                 }
             />
-            <Route path="*" element={<NotFoundPage />} />
+            <Route path="*" element={state?.afterSignIn ? <Navigate to="/" replace /> : <NotFoundPage />} />
         </Routes>
     );
 }

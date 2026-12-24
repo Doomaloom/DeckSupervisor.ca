@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -57,6 +57,7 @@ async function mount(path: string, bootstrap: Response) {
         const { pathname } = useLocation();
         if (pathname === "/instructor/lesson-plans") return <Lesson />;
         if (pathname === "/sign-in") return <SignIn />;
+        if (pathname === "/rosters") return <p>Rosters page</p>;
         if (pathname === "/team") return <><GroupedNavigation onNavigate={() => {}} /><TeamPrompt /></>;
         return <p>Home page</p>;
     }
@@ -75,6 +76,7 @@ async function signIn() {
 }
 
 afterEach(() => {
+    sessionStorage.clear();
     window.history.replaceState(null, "", "/");
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -101,6 +103,7 @@ it("protects a dirty lesson on ordinary navigation but expires silently and sign
 
 const deepLink = "/team?check=deep#section";
 it.each(["Sign In", "Go to Sign In"])("returns an ordinary guest via %s with query and fragment", async name => {
+    sessionStorage.setItem("decksupervisor:guest-tab", "chosen");
     await mount(deepLink, unauthorized(false));
     fireEvent.click(screen.getByRole("link", { name }));
     await signIn();
@@ -111,4 +114,43 @@ it("drops the requested destination on an expired bootstrap", async () => {
     await mount(deepLink, unauthorized(true));
     await signIn();
     expect(window.location.pathname).toBe("/");
+});
+
+const rosters = "/rosters?filter=morning#class";
+
+it("preserves a direct Rosters link through sign-in without starting a guest visit", async () => {
+    await mount(rosters, unauthorized(false));
+    expect(screen.queryByText("Rosters page")).toBeNull();
+    expect(sessionStorage.getItem("decksupervisor:guest-tab")).toBeNull();
+    await signIn();
+    expect(window.location.href).toMatch(rosters);
+    expect(screen.getByText("Rosters page")).toBeVisible();
+    expect(sessionStorage.getItem("decksupervisor:guest-tab")).toBeNull();
+});
+
+it("opens a direct Rosters link only after guest choice and restores that choice on reload", async () => {
+    await mount(rosters, unauthorized(false));
+    expect(window.location.pathname).toBe("/sign-in");
+    expect(screen.queryByText("Rosters page")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue as guest" }));
+    expect(window.location.href).toMatch(rosters);
+    expect(screen.getByText("Rosters page")).toBeVisible();
+    cleanup();
+    await mount(rosters, unauthorized(false));
+    expect(screen.getByText("Rosters page")).toBeVisible();
+    cleanup();
+    // Simulate window.open copying the opener's sessionStorage into a new tab.
+    const marker = sessionStorage.getItem("decksupervisor:guest-tab");
+    expect(marker).toBeTruthy();
+    vi.stubGlobal("opener", { sessionStorage: { getItem: () => marker } });
+    await mount(rosters, unauthorized(false));
+    expect(window.location.pathname).toBe("/sign-in");
+    expect(screen.queryByText("Rosters page")).toBeNull();
+});
+
+it("falls back to Home when choosing guest for an instructor-only link", async () => {
+    await mount("/instructor/lesson-plans?session=s1", unauthorized(false));
+    fireEvent.click(screen.getByRole("button", { name: "Continue as guest" }));
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByText("Home page")).toBeVisible();
 });

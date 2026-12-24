@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 
+import { signInReturnState } from "./signInReturnState";
+import { setGuestVisit } from "./guestTab";
 import { useAuth } from "../../../app/providers/AuthContext";
 
 export function useSignInLogic() {
@@ -16,6 +18,14 @@ export function useSignInLogic() {
     const isTestSignup = isSignUp && import.meta.env.VITE_SYNTHETIC_AUTH === "true";
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const from = location.state?.from;
+    const destination = typeof from?.pathname === "string" && /^\/(?![\/\\])/.test(from.pathname)
+        ? signInReturnState(from)?.from ?? "/" : "/";
+    function continueAsGuest() {
+        setGuestVisit(true);
+        navigate(destination, { replace: true, state: { afterGuestChoice: true } });
+    }
 
     const submit = async (address: string, secret: string) => {
         setErrorMessage("");
@@ -43,7 +53,9 @@ export function useSignInLogic() {
             // Inline sign-in on a protected route can stay where it is.
             if (standalone) {
                 // Home mounts the profile prompt even when the return link opens Instructor View.
-                navigate(isSignUp ? "/" : location.state?.from ?? "/", { replace: true });
+                navigate(isSignUp ? "/" : destination, {
+                    replace: true, state: isSignUp ? null : { afterSignIn: true },
+                });
             }
         } catch (error) {
             setErrorMessage(
@@ -69,13 +81,14 @@ export function useSignInLogic() {
         ? (role: "supervisor" | "instructor") => submit(`pool-${role}@example.test`, demoPassword)
         : undefined;
 
-    if (!isGuest && user) {
-        return { view: "signedIn" as const };
+    if (!isGuest && user && !isSubmitting) {
+        return { view: "signedIn" as const, destination };
     }
 
     return {
         view: "form" as const,
         params,
+        continueAsGuest,
         handleSubmit,
         signInAs,
         email,
