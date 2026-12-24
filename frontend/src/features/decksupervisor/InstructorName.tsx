@@ -64,9 +64,16 @@ function Matches({ sessionId, query, onChange }: Required<Pick<Props, "sessionId
     }, [sessionId, query]);
     if (matches === undefined) return null;
     if (!matches?.length) return <p role="status">{matches ? "No matches." : "Search unavailable."} You can save the name without linking.</p>;
+    // Names are the only identifying detail returned by search. Never ask
+    // someone to choose between indistinguishable accounts.
+    const unique = matches.filter(match => matches.filter(other =>
+        other.display_name?.toLowerCase() === match.display_name?.toLowerCase()).length === 1);
     return (
         <div className="grid gap-1 rounded border border-secondary/20 bg-bg p-2">
-            {matches.map(({ id, display_name }) => display_name && (
+            {unique.length < matches.length && (
+                <p role="status">Multiple accounts share a name. Save the name and link by email in Manage Session.</p>
+            )}
+            {unique.map(({ id, display_name }) => display_name && (
                 <button key={id} type="button" className="min-h-10 text-left underline"
                     onMouseDown={event => event.preventDefault()}
                     onClick={() => onChange({ display_name, link_account_id: id })}>

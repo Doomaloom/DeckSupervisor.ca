@@ -296,7 +296,9 @@ describe("SwimmingManageSessions", () => {
         mocks.useAuth.mockReturnValue({ ...auth, profile: { ...auth.profile, instructor_search: true } });
         mocks.mine.mockResolvedValue({ sessions: [baseSession] });
         mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
-        mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "acct", display_name: "Alex Lee" }] });
+        mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [
+            { id: "acct", display_name: "Alex Lee" }, { id: "one", display_name: "Al Ray" }, { id: "two", display_name: "Al Ray" },
+        ] });
         mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
         setCurrentSessionId(baseSession.id);
         renderPage();
@@ -308,6 +310,8 @@ describe("SwimmingManageSessions", () => {
         await user.keyboard("{Backspace}");
         expect(screen.queryByText("Link Alex Lee")).toBeNull();
         await user.type(field, "l");
+        await screen.findByText(/Multiple accounts share a name/);
+        expect(screen.queryByText("Link Al Ray")).toBeNull();
         await user.click(await screen.findByText("Link Alex Lee"));
         await user.click(screen.getByRole("button", { name: "Save instructors" }));
         expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
