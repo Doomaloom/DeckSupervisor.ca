@@ -17,7 +17,6 @@ type AuthResponse = {
     session?: BrowserSession | null;
     account?: AccountDataResponse;
     user?: AuthUser | null;
-    message?: string;
 };
 
 type AuthListener = (session: BrowserSession | null, account?: AccountDataResponse) => void;
@@ -73,17 +72,18 @@ class AuthError extends Error {
     }
 }
 
+const signupRejected = "Could not create your account. Try signing in or resetting your password.";
+
 function authMessage(path: string, status: number, body: string): string {
     const fallback = "Authentication request failed. Please try again.";
     const unavailable = "Sign-in service is unavailable right now. Try again in a moment.";
     const credentials = "Check your email and password and try again.";
-    const rejected = "Could not create your account. Check your email and password and try again.";
+    if (path === "/api/auth/sign-up") return status === 503 ? unavailable : signupRejected;
     if (!body.startsWith("{") && !body.startsWith("[") && !body.startsWith('"')) {
-        if (path === "/api/auth/sign-in" || path === "/api/auth/sign-up") {
+        if (path === "/api/auth/sign-in") {
             if (status === 503 || body === unavailable) return unavailable;
             if (body === "Invalid login credentials" || body === "Invalid credentials") return body;
             if (status === 401) return credentials;
-            if (status === 400) return rejected;
             return fallback;
         }
         return body.startsWith("<") ? fallback : body || fallback;
@@ -96,7 +96,6 @@ function authMessage(path: string, status: number, body: string): string {
     }
     if (status === 401 && code === "invalid_credentials") return credentials;
     if (status === 503 && code === "unavailable") return unavailable;
-    if (status === 400 && code === "sign_up_rejected") return rejected;
     return fallback;
 }
 
@@ -264,10 +263,9 @@ export async function signUpWithPassword(email: string, password: string) {
     });
     const next = data.session ?? null;
     if (invalidatedBySignOut(startVersion)) throw new Error("Sign-out in progress");
-    if (next) {
-        setSession(next, undefined, data.remainingMs);
-    }
-    return data;
+    if (!next?.user?.id) throw new Error(signupRejected);
+    setSession(next, undefined, data.remainingMs);
+    return next;
 }
 
 export function signOut(cleanup?: Promise<unknown>) {

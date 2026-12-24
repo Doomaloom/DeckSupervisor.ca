@@ -14,13 +14,11 @@ export function useSignInLogic() {
     const [password, setPassword] = useState("");
     const [isSignUp, setIsSignUp] = useState(false);
     const isTestSignup = isSignUp && import.meta.env.VITE_SYNTHETIC_AUTH === "true";
-    const [confirmation, setConfirmation] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const submit = async (address: string, secret: string) => {
         setErrorMessage("");
-        setConfirmation("");
         if (isTestSignup) {
             // Match check_email in backend/tests/fake-auth/provider.py.
             const normalized = address.toLowerCase();
@@ -38,11 +36,7 @@ export function useSignInLogic() {
         setIsSubmitting(true);
         try {
             if (isSignUp) {
-                const result = await signUp(address, secret);
-                if (!result.session) {
-                    setConfirmation(result.message || "Check your email for a confirmation link.");
-                    return;
-                }
+                await signUp(address, secret);
             } else {
                 await signIn(address, secret);
             }
@@ -89,13 +83,11 @@ export function useSignInLogic() {
         password,
         setPassword,
         errorMessage,
-        confirmation,
         isSubmitting,
         isSignUp,
         isTestSignup,
         toggleSignUp: () => {
             setErrorMessage("");
-            setConfirmation("");
             setPassword("");
             setIsSignUp((value) => !value);
         },

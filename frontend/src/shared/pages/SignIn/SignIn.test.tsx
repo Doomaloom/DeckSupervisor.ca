@@ -8,7 +8,7 @@ const auth = vi.hoisted(() => ({ isGuest: true, user: null as {
         id: string;
     } | null, signIn: vi.fn(), signUp: vi.fn() }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => auth }));
-beforeEach(() => { auth.isGuest = true; auth.user = null; auth.signIn.mockReset().mockResolvedValue(undefined); auth.signUp.mockReset().mockResolvedValue({ session: null }); });
+beforeEach(() => { auth.isGuest = true; auth.user = null; auth.signIn.mockReset().mockResolvedValue(undefined); auth.signUp.mockReset().mockRejectedValue(new Error("Signup unavailable")); });
 function setup() { render(<MemoryRouter initialEntries={["/sign-in"]}><Routes><Route path="/sign-in" element={<SignIn />}/><Route path="/" element={<p>Dashboard destination</p>}/></Routes></MemoryRouter>); }
 it("submits credentials and navigates to the dashboard", async () => {
     const user = userEvent.setup();
@@ -69,7 +69,9 @@ it("explains and validates local signup rules before sending credentials", async
     expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("keeps ordinary signup independent of the local test provider", async () => {
+it.each([null, {}, undefined])("keeps signup open for an invalid session %j without exposing provider details", async session => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ session, message: "Email already registered" })));
+    auth.signUp.mockImplementation(signUpWithPassword);
     const user = userEvent.setup();
     setup();
     await user.click(screen.getByText("Create account"));
@@ -78,17 +80,18 @@ it("keeps ordinary signup independent of the local test provider", async () => {
     await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(auth.signUp).toHaveBeenCalledWith("alex@example.com", "password123");
-    expect(screen.getByRole("status")).toHaveTextContent("Check your email");
-    expect(screen.getByRole("heading", { name: "Confirm your email" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try signing in or resetting your password.");
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
+    expect(screen.queryByText(/Email already registered|Confirm your email/i)).toBeNull();
     expect(screen.queryByText(/signed in automatically/i)).toBeNull();
-    expect(screen.queryByText("Add your name")).toBeNull();
+    expect(screen.getByLabelText("Email address")).toHaveValue("alex@example.com");
     expect(auth.signIn).not.toHaveBeenCalled();
 });
 
 it.each([
     [401, '{"error":"invalid_credentials","detail":"secret"}', "Check your email and password and try again."],
     [503, '{"error":"unavailable"}', "Sign-in service is unavailable right now. Try again in a moment."],
-    [400, '{"error":"sign_up_rejected"}', "Could not create your account. Check your email and password and try again."],
+    [400, '{"error":"sign_up_rejected"}', "Could not create your account. Try signing in or resetting your password."],
     [401, "Email not confirmed", "Check your email and password and try again."],
     [401, "Invalid credentials\n", "Invalid credentials"],
     [401, '{"error":"unknown","detail":"secret"}', "Authentication request failed. Please try again."],
@@ -140,7 +143,7 @@ it("keeps manual credentials after a preview error and hides shortcuts during si
 });
 
 it("uses the new session immediately without a second login", async () => {
-    auth.signUp.mockResolvedValue({ session: { user: { id: "new" } } });
+    auth.signUp.mockResolvedValue({ user: { id: "new" } });
     const user = userEvent.setup();
     setup();
     await user.click(screen.getByRole("button", { name: "Create account" }));

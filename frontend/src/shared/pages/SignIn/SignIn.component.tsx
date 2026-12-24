@@ -31,7 +31,7 @@ function SignInPage() {
     }
     const {
         params, handleSubmit, signInAs, email, setEmail, password, setPassword,
-        errorMessage, confirmation, isSubmitting, isSignUp, isTestSignup, toggleSignUp,
+        errorMessage, isSubmitting, isSignUp, isTestSignup, toggleSignUp,
     } = viewModel;
     function changeMode() {
         setVisible(false);
@@ -48,7 +48,7 @@ function SignInPage() {
                 DeckSupervisor.ca
             </div>
             <div className="guide-card">
-                {isSignUp && <GuidePanel awaitingConfirmation={!!confirmation} />}
+                {isSignUp && <GuidePanel hasError={!!errorMessage} />}
                 <section className="guide-fields">
                     <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
                     <form onSubmit={handleSubmit}>
@@ -80,7 +80,7 @@ function SignInPage() {
                         <div>
                             <div className="guide-row">
                                 <label htmlFor="auth-password">{isSignUp ? "Create a password" : "Password"}</label>
-                                {!isSignUp && <Link to="/forgot-password">Forgot password?</Link>}
+                                {(!isSignUp || errorMessage) && <Link to="/forgot-password">Forgot password?</Link>}
                             </div>
                             <div className="guide-password">
                                 <input id="auth-password" name="password" type={visible ? "text" : "password"}
@@ -96,7 +96,6 @@ function SignInPage() {
                             {isSignUp && <p id="password-hint">At least 6 characters</p>}
                         </div>
                         {errorMessage && <p role="alert" className="text-sm font-semibold text-danger">{errorMessage}</p>}
-                        {confirmation && <p role="status">{confirmation}</p>}
                         <button type="submit" disabled={isSubmitting}>{isSignUp ? "Create account" : "Sign in"}</button>
                     </form>
                     {isSignUp && <p className="guide-return">Already registered? <button type="button" disabled={isSubmitting} onClick={changeMode}>Sign in</button></p>}
@@ -108,10 +107,10 @@ function SignInPage() {
     );
 }
 
-function GuidePanel({ onCreate, disabled, awaitingConfirmation }: {
+function GuidePanel({ onCreate, disabled, hasError }: {
     onCreate?: () => void;
     disabled?: boolean;
-    awaitingConfirmation?: boolean;
+    hasError?: boolean;
 }) {
     return (
         <aside className="guide-panel">
@@ -129,13 +128,11 @@ function GuidePanel({ onCreate, disabled, awaitingConfirmation }: {
                         Create account <ArrowRightIcon className="size-[18px]" />
                     </button>
                 </>
-            ) : awaitingConfirmation ? (
-                <h2>Confirm your email</h2>
             ) : (
                 <ol aria-label="Account setup">
                     <li aria-current="step">
                         <span aria-hidden="true">1</span>
-                        <div><small>Now</small>Create your account<small>You’ll be signed in automatically.</small></div>
+                        <div><small>Now</small>Create your account{!hasError && <small>You’ll be signed in automatically.</small>}</div>
                     </li>
                     <li>
                         <span aria-hidden="true">2</span>
