@@ -48,7 +48,7 @@ function SignInPage() {
                 DeckSupervisor.ca
             </div>
             <div className="guide-card">
-                {isSignUp && <GuidePanel />}
+                {isSignUp && <GuidePanel awaitingConfirmation={!!confirmation} />}
                 <section className="guide-fields">
                     <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
                     <form onSubmit={handleSubmit}>
@@ -108,7 +108,11 @@ function SignInPage() {
     );
 }
 
-function GuidePanel({ onCreate, disabled }: { onCreate?: () => void; disabled?: boolean }) {
+function GuidePanel({ onCreate, disabled, awaitingConfirmation }: {
+    onCreate?: () => void;
+    disabled?: boolean;
+    awaitingConfirmation?: boolean;
+}) {
     return (
         <aside className="guide-panel">
             <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-[.22] pointer-events-none"
@@ -125,6 +129,8 @@ function GuidePanel({ onCreate, disabled }: { onCreate?: () => void; disabled?: 
                         Create account <ArrowRightIcon className="size-[18px]" />
                     </button>
                 </>
+            ) : awaitingConfirmation ? (
+                <h2>Confirm your email</h2>
             ) : (
                 <ol aria-label="Account setup">
                     <li aria-current="step">

@@ -79,6 +79,9 @@ it("keeps ordinary signup independent of the local test provider", async () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(auth.signUp).toHaveBeenCalledWith("alex@example.com", "password123");
     expect(screen.getByRole("status")).toHaveTextContent("Check your email");
+    expect(screen.getByRole("heading", { name: "Confirm your email" })).toBeVisible();
+    expect(screen.queryByText(/signed in automatically/i)).toBeNull();
+    expect(screen.queryByText("Add your name")).toBeNull();
     expect(auth.signIn).not.toHaveBeenCalled();
 });
 
