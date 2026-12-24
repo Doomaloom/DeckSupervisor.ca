@@ -540,6 +540,9 @@ func CreateSession(ctx context.Context, c Caller, account string, in CreateSessi
 		}
 		return createScheduledSession(ctx, c, account, in.CentreID, fields, *in.InitialSchedule.Val)
 	}
+	if in.ProgramID == swimmingProgram && !in.CSV {
+		return nil, ErrNotAllowed
+	}
 
 	var id string
 	rpc := "create_session"

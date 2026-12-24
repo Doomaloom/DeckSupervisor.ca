@@ -39,6 +39,7 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 
 			// 1. Setup session, instructor link, and classes.
 			sessResp := call(supv, "POST", "sessions", map[string]any{
+				"csv":        true,
 				"program_id": swimming, "centre_id": W.ids["cedar"],
 				"season": "Winter", "year": 2040, "weekday": 6,
 				"start_date": "2040-01-06", "end_date": "2040-03-24",
@@ -433,6 +434,7 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 			}
 
 			sessResp := call(supv, "POST", "sessions", map[string]any{
+				"csv":        true,
 				"program_id": swimming, "centre_id": W.ids["cedar"],
 				"season": "Winter", "year": 2040, "weekday": 6,
 				"start_date": "2040-01-06", "end_date": "2040-03-24",

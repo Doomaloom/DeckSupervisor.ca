@@ -204,7 +204,7 @@ func TestCreateWithoutInitialScheduleKeepsLegacyResponses(t *testing.T) {
 		rpc, request string
 		wantFields   int
 	}{
-		{"create_session", body, 1},
+		{"create_session", strings.Replace(body, "5001", "5002", 1), 1},
 		{"create_csv_session", strings.Replace(body, "{", `{"csv":true,`, 1), 5},
 	} {
 		t.Run(tc.rpc, func(t *testing.T) {

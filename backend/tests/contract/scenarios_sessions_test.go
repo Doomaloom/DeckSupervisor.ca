@@ -381,14 +381,16 @@ func TestSessionsValidateWrites(t *testing.T) {
 			t.Fatal("retired session sharing should return a fixed 404 without upstream calls")
 		}
 
-		fake.JSON("POST", "/rest/v1/rpc/create_session", 200, `"`+sessSID+`"`)
+		fake.JSON("POST", "/rest/v1/rpc/create_csv_session", 200, `"`+sessSID+`"`)
 		fake.JSON("POST", "/rest/v1/rpc/my_session_snapshot", 200,
 			`{"account_id":"`+impUserID+`","centres":[],"instructors":[],"classes":[],"pools":[],
-            "sessions":[{"id":"`+sessSID+`","responsible":true,"revision":1}]}`)
+            "sessions":[{"id":"`+sessSID+`","centre_name":"Test Pool","responsible":true,"revision":1}]}`)
 		body := `{"program_id":"` + guardedProgram + `","centre_id":"` + guardedCentre + `",
             "weekday":1,"start_date":"2026-09-14","end_date":"2026-12-07","start_time":"17:30","end_time":"18:30"}`
+		checkGuardedCalls(t, c.json(t, "POST", "/api/sessions", body), 403)
+		body = strings.Replace(body, "{", `{"csv":true,`, 1)
 		created := c.json(t, "POST", "/api/sessions", body)
-		checkGuardedCalls(t, created, 200, "POST /rest/v1/rpc/create_session", "POST /rest/v1/rpc/my_session_snapshot")
+		checkGuardedCalls(t, created, 200, "POST /rest/v1/rpc/create_csv_session", "POST /rest/v1/rpc/my_session_snapshot")
 		if !strings.Contains(created.Body, `"id":"`+sessSID+`"`) {
 			t.Fatal("missing saved session")
 		}

@@ -65,7 +65,7 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 				"supervisor_designation_id": supvDesID,
 			}, 400)
 
-			// Plain instructor, wrong-centre programmer, and central admin get 403.
+			// Manual Swimming creation is unavailable to every role.
 			cedarBody := map[string]any{
 				"program_id": swimming,
 				"centre_id":  W.ids["cedar"],
@@ -80,8 +80,11 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 			call(plain, "POST", "sessions", cedarBody, 403)
 			call(progb, "POST", "sessions", cedarBody, 403)
 			call(admin, "POST", "sessions", cedarBody, 403)
+			call(supv, "POST", "sessions", cedarBody, 403)
+			call(proga, "POST", "sessions", cedarBody, 403)
 
-			// Supervisor & scoped programmer create sessions without a Team.
+			// Supervisor and scoped programmer import sessions without a Team.
+			cedarBody["csv"] = true
 			supvRaw := call(supv, "POST", "sessions", cedarBody, 200)
 			supvSess := decodeJSON(t, supvRaw)["session"].(map[string]any)
 			supvSID := supvSess["id"].(string)

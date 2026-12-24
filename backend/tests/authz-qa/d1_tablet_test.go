@@ -64,7 +64,7 @@ func TestD1TabletRestartRetry(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"session"`
 	}
-	_ = json.Unmarshal([]byte(call(sup, "POST", "sessions", map[string]any{"program_id": swimming, "centre_id": W.ids["cedar"], "season": "Winter", "year": 2040, "weekday": 6, "start_date": "2040-01-06", "end_date": "2040-03-24", "start_time": "09:00", "end_time": "12:00"}, 200)), &ss)
+	_ = json.Unmarshal([]byte(call(sup, "POST", "sessions", map[string]any{"csv": true, "program_id": swimming, "centre_id": W.ids["cedar"], "season": "Winter", "year": 2040, "weekday": 6, "start_date": "2040-01-06", "end_date": "2040-03-24", "start_time": "09:00", "end_time": "12:00"}, 200)), &ss)
 	sid := ss.Session.ID
 	var ins struct {
 		Instructors []struct {

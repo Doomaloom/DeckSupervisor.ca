@@ -310,8 +310,14 @@ func TestCSVSessionRPCs(t *testing.T) {
 			}
 		},
 	}
-	for _, csv := range []bool{false, true} {
-		in.CSV = csv
+	if _, err := CreateSession(ctx, mock, sessTestAcc, in); err != ErrNotAllowed {
+		t.Fatalf("manual Swimming creation: got %v, want ErrNotAllowed", err)
+	}
+	for _, tc := range []struct {
+		program string
+		csv     bool
+	}{{id1, false}, {swimmingProgram, true}} {
+		in.ProgramID, in.CSV = tc.program, tc.csv
 		session, err := CreateSession(ctx, mock, sessTestAcc, in)
 		if err != nil || session.Session.Revision != 2 {
 			t.Fatalf("session=%v err=%v", session, err)
