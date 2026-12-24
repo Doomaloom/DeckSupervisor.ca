@@ -33,7 +33,7 @@ type Props = {
 
 /**
  * Capability-driven Swimming Session Management & Direct Instructor Linking (Modules 4, 6).
- * Keeps all session, centre, class, instructor, and email data strictly out of Redux.
+ * Keeps all session, centre, instructor, and email data strictly out of Redux.
  */
 export default function SwimmingManageSessions({
     userId,
@@ -164,7 +164,7 @@ export default function SwimmingManageSessions({
                         Manage Sessions
                     </h2>
                     <p className="text-sm text-secondary/75">
-                        Schedule instructors, link accounts and configure classes.
+                        Edit session details, schedule instructors and link accounts.
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -233,7 +233,7 @@ export default function SwimmingManageSessions({
 
             {sessions && !createOnly && activeSessions.length > 0 && (
                 <>
-                    {!effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>}
+                    {!effectiveSessionId && <p>Choose a session on Home to edit its details and manage instructors.</p>}
                     {effectiveSessionId && (
                         <SessionWorkspace
                             key={`${userId}:${effectiveSessionId}:${selectedSession?.access}:${selectedSession?.canReadReports}`}

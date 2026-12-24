@@ -288,7 +288,7 @@ describe("SwimmingManageSessions", () => {
         await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("sess-1"));
     });
 
-    it("manages schedule instructors, direct exact-email link/unlink without Team, and saves classes", async () => {
+    it("manages schedule instructors and direct exact-email links without Team or class edits", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth());
         mocks.mine.mockResolvedValue({
@@ -335,21 +335,6 @@ describe("SwimmingManageSessions", () => {
             account: { id: "acct-alex", display_name: "Alex Account" },
         });
         mocks.linkInstructor.mockResolvedValue({});
-        mocks.replaceClasses.mockResolvedValueOnce({
-            revision: 5,
-            classes: [
-                {
-                    id: "cls-1",
-                    code: "SW1-A",
-                    level: "Swimmer 1",
-                    session_instructor_id: "inst-1",
-                    start_time: "09:00",
-                    end_time: "09:45",
-                    pool_id: "pool-1",
-                    active: true,
-                },
-            ],
-        });
 
         setCurrentSessionId(baseSession.id);
         renderPage();
@@ -398,67 +383,10 @@ describe("SwimmingManageSessions", () => {
             expect(mocks.linkInstructor).toHaveBeenCalledWith("sess-1", "inst-1", null),
         );
 
-        await user.click(screen.getByRole("button", { name: "Add class" }));
-        await user.type(screen.getByLabelText("Class 1 code"), "SW1-A");
-        await user.type(screen.getByLabelText("Class 1 level"), "Swimmer 1");
-        await user.selectOptions(screen.getByLabelText("Class 1 pool"), "pool-1");
-        await user.click(screen.getByRole("button", { name: "Save classes" }));
-
-        await waitFor(() =>
-            expect(mocks.replaceClasses).toHaveBeenCalledWith("sess-1", [
-                {
-                    code: "SW1-A",
-                    level: "Swimmer 1",
-                    session_instructor_id: "inst-1",
-                    start_time: "09:00",
-                    end_time: "11:00",
-                    pool_id: "pool-1",
-                },
-            ], 4),
-        );
-        await screen.findByText("Revision 5");
-        mocks.replaceClasses.mockRejectedValueOnce(Object.assign(new Error("stale"), { status: 409 }));
-        await user.click(screen.getByRole("button", { name: "Save classes" }));
-        expect(mocks.replaceClasses).toHaveBeenLastCalledWith("sess-1", expect.any(Array), 5);
-        await screen.findByRole("button", { name: "Reload session" });
+        expect(mocks.replaceClasses).not.toHaveBeenCalled();
     });
 
-    it("retains a removed instructor only on the original class with the same code", async () => {
-        const user = userEvent.setup();
-        mocks.useAuth.mockReturnValue(supervisorAuth());
-        mocks.mine.mockResolvedValue({ centres: [{ id: "c-1", name: "Cedar Centre" }], sessions: [baseSession] });
-        const lesson = { id: "lesson", code: "A", level: "Swimmer", session_instructor_id: "removed",
-            start_time: "09:00", end_time: "09:30", active: true };
-        mocks.current.mockResolvedValue({
-            session: baseSession, access: { mode: "oversight" }, classes: [lesson], pools: [],
-            instructors: [
-                { id: "inst-1", display_name: "Alex", position: 0, active: true },
-                { id: "removed", display_name: "Sam", position: 1, active: false },
-            ],
-        });
-        mocks.replaceClasses.mockResolvedValue({ classes: [{ ...lesson, level: "Swimmer 1" }], revision: 4 });
-        setCurrentSessionId(baseSession.id);
-        renderPage();
-        const label = "Unassigned (instructor removed)";
-        expect(await screen.findByLabelText("Class 1 instructor")).toHaveDisplayValue(label);
-        await user.type(screen.getByLabelText("Class 1 level"), " 1");
-        await user.click(screen.getByRole("button", { name: "Save classes" }));
-        await screen.findByText("Classes saved.");
-        expect(mocks.replaceClasses).toHaveBeenCalledWith("sess-1", [
-            expect.objectContaining({ code: "A", level: "Swimmer 1", session_instructor_id: "removed" }),
-        ], 3);
-        await user.click(screen.getByRole("button", { name: "Add class" }));
-        expect(within(screen.getByLabelText("Class 2 instructor")).queryByText(label)).toBeNull();
-        await user.type(screen.getByLabelText("Class 1 code"), "B");
-        expect(screen.queryByText(label)).toBeNull();
-        expect(screen.getByLabelText("Class 1 instructor")).toBeInvalid();
-        await user.keyboard("{Backspace}");
-        expect(screen.getByLabelText("Class 1 instructor")).toHaveDisplayValue(label);
-        await user.selectOptions(screen.getByLabelText("Class 1 instructor"), "inst-1");
-        expect(screen.queryByText(label)).toBeNull();
-    });
-
-    it("keeps class drafts and refreshes pool choices after moving centres", async () => {
+    it("saves a centre change without rewriting imported classes or assignments", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth());
         mocks.mine.mockResolvedValue({
@@ -470,28 +398,20 @@ describe("SwimmingManageSessions", () => {
             session: baseSession,
             access: { mode: "oversight" },
             instructors: [{ id: "inst-1", display_name: "Alex", position: 0, active: true }],
-            classes: [],
+            classes: [{ id: "cls-1", code: "SW101", session_instructor_id: "inst-1", pool_id: "pool-1" }],
             pools: [{ id: "pool-1", name: "Old pool" }],
-        }).mockResolvedValueOnce({ session: moved, pools: [{ id: "pool-2", name: "New pool" }] });
+        });
         mocks.update.mockResolvedValueOnce({ session: moved });
-        mocks.replaceClasses.mockResolvedValueOnce({ classes: [], revision: 5 });
         setCurrentSessionId(baseSession.id);
         renderPage();
-        await user.click(await screen.findByRole("button", { name: "Add class" }));
-        await user.type(screen.getByLabelText("Class 1 code"), "A");
-        await user.type(screen.getByLabelText("Class 1 level"), "Swimmer 1");
-        const pool = screen.getByLabelText("Class 1 pool");
-        await user.selectOptions(pool, "pool-1");
+        await screen.findByLabelText("Instructor 1 name");
+        expect(screen.queryByRole("heading", { name: "Classes" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /add class|save classes/i })).toBeNull();
         await user.selectOptions(screen.getByLabelText("Centre"), "c-2");
         await user.click(screen.getByRole("button", { name: "Save session" }));
-        await screen.findByText("New pool");
-        expect(screen.queryByText("Old pool")).toBeNull();
-        expect(pool).toHaveValue("");
-        await user.selectOptions(pool, "pool-2");
-        await user.click(screen.getByRole("button", { name: "Save classes" }));
-        expect(mocks.replaceClasses).toHaveBeenCalledWith("sess-1", [
-            expect.objectContaining({ code: "A", level: "Swimmer 1", pool_id: "pool-2" }),
-        ], 4);
+        await screen.findByText("Session saved.");
+        expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("classes");
+        expect(mocks.replaceClasses).not.toHaveBeenCalled();
     });
 
     it("renders read-only view for linked/covering access and clears state when userId swaps", async () => {
@@ -519,6 +439,7 @@ describe("SwimmingManageSessions", () => {
         setCurrentSessionId(baseSession.id);
         const { rerender } = renderPage();
         expect(await screen.findByText(/Read-only view \(Covering access\)/)).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Classes" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Save session" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Archive session" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Save instructors" })).toBeNull();

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DayProvider } from "../../../app/providers/DayContext";
 import { setCsvImportDatasetForSession } from "../../../lib/storage/csvImportDatasetStorage";
-import { setExtractedClassesForSession } from "../../../lib/storage/extractedClassesStorage";
+import { getExtractedClassesForSession, setExtractedClassesForSession } from "../../../lib/storage/extractedClassesStorage";
 import { clearParticipantStorage } from "../../../lib/storage/participantStorage";
 import {
     getCurrentSessionId, loadSessions, saveSessions, setCurrentSessionId, type StoredSessionEntry,
@@ -75,6 +75,8 @@ it("loads guest times from local classes and saves instructor changes across the
     expect(screen.getByLabelText("Session End Time")).toHaveValue("10:00");
     expect(screen.getByText("Roster: example.csv")).toBeVisible();
     expect(screen.queryByLabelText("Team")).toBeNull();
+    expect(screen.queryByLabelText(/Account email/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Classes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
     const input = screen.getByLabelText("Instructor 1 name");
     await user.clear(input);
@@ -85,6 +87,7 @@ it("loads guest times from local classes and saves instructor changes across the
         sessionStartTime24: "09:00", sessionEndTime24: "10:00",
         instructors: [{ id: "row-a", name: "Morgan" }],
     });
+    expect(getExtractedClassesForSession(session.id)).toEqual([lesson]);
     expect(getScheduleForDay("Tu")).toMatchObject({ instructors: ["Morgan"], codes: ["100"] });
     expect(getInstructorCoursesForDay("Tu")?.instructors).toEqual([{ name: "Morgan", codes: ["100"] }]);
     expect(getStudentsForDay("Tu", session.id)[0].instructor).toBe("Morgan");

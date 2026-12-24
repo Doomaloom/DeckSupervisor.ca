@@ -176,6 +176,7 @@ describe("session setup", () => {
         api.replaceInstructors.mockResolvedValue({ instructors, revision: 12 });
         const view = start("/setup");
         fireEvent.click(await screen.findByRole("button", { name: "Remove instructor 1" }));
+        expect(screen.queryByRole("button", { name: /add class|save classes/i })).toBeNull();
         expect(screen.queryByRole("button", { name: /Remove instructor/ })).toBeNull();
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "Morgan" } });
         fireEvent.click(screen.getByText("Save and continue"));

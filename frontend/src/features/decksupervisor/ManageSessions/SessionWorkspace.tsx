@@ -3,8 +3,6 @@ import { ActionButton, Card, Notice } from "../../../general-components";
 import {
     sessionsApi,
     type SwimmingCentre,
-    type SwimmingClass,
-    type SwimmingPool,
     type SwimmingSession,
     type SwimmingSessionAccess,
     type SwimmingSessionInstructor,
@@ -21,23 +19,18 @@ import {
     type TeamOption,
     type SessionDraft,
     type EditableInstructorRow,
-    type EditableClassRow,
     emptyDraft,
     draftFromSession,
     sessionFields,
     instructorDraft,
-    classDraft,
 } from "./sessionDrafts";
 import { SessionScheduleFields } from "./SessionScheduleFields";
 import { SessionInstructorEditor } from "./SessionInstructorEditor";
-import { SessionClassEditor } from "./SessionClassEditor";
 
 type SessionDetail = {
     session: SwimmingSession;
     access: SwimmingSessionAccess;
     instructors: SwimmingSessionInstructor[];
-    classes: SwimmingClass[];
-    pools: SwimmingPool[];
 };
 
 export function SessionWorkspace({
@@ -62,7 +55,6 @@ export function SessionWorkspace({
 
     const [draft, setDraft] = useState<SessionDraft>(() => emptyDraft(centres));
     const [instructorRows, setInstructorRows] = useState<EditableInstructorRow[]>([]);
-    const [classRows, setClassRows] = useState<EditableClassRow[]>([]);
 
     const [busy, setBusy] = useState(false);
     const [statusMessage, setStatusMessage] = useState("");
@@ -86,19 +78,13 @@ export function SessionWorkspace({
                 const activeInstructors = (data.instructors ?? [])
                     .filter((row) => row.active !== false)
                     .sort((a, b) => a.position - b.position);
-                const activeClasses = (data.classes ?? []).filter(
-                    (row) => row.active !== false,
-                );
                 setDetail({
                     session: data.session,
                     access: data.access,
                     instructors: activeInstructors,
-                    classes: activeClasses,
-                    pools: data.pools ?? [],
                 });
                 setDraft(draftFromSession(data.session));
                 setInstructorRows(activeInstructors.map(instructorDraft));
-                setClassRows(activeClasses.map(classDraft));
             })
             .catch(() => {
                 if (!controller.signal.aborted) setLoadError("Could not load this session.");
@@ -125,7 +111,7 @@ export function SessionWorkspace({
         return <p role="status">Loading session details…</p>;
     }
 
-    const { session, access, instructors, pools } = detail;
+    const { session, access, instructors } = detail;
     if (access.mode === "covering" && !(Date.parse(access.windowEnd ?? "") > detailAccessTime)) {
         return <Notice tone="info">Coverage access for this session has ended.</Notice>;
     }
@@ -183,34 +169,10 @@ export function SessionWorkspace({
                 ...fields,
                 revision: session.revision + 1,
             };
-            const moved = updatedSession.centre_id !== session.centre_id;
-            setDetail({ ...detail, session: updatedSession, pools: moved ? [] : detail.pools });
+            setDetail({ ...detail, session: updatedSession });
             setDraft(draftFromSession(updatedSession));
             onSessionUpdated(updatedSession);
             setStatusMessage("Session saved.");
-            // Pools belong to a centre. Drop the old choices immediately,
-            // then use only a response that includes the move we just saved.
-            if (moved) {
-                setClassRows((rows) => rows.map((row) => ({ ...row, pool_id: "" })));
-                try {
-                    const refreshed = await sessionsApi.current(session.id);
-                    if (
-                        refreshed.session.id !== updatedSession.id ||
-                        refreshed.session.centre_id !== updatedSession.centre_id ||
-                        refreshed.session.revision < updatedSession.revision
-                    ) {
-                        setConflictDetected(true);
-                        setErrorMessage("Reload the session to get the latest pools for this centre.");
-                        return;
-                    }
-                    setDetail((current) => current?.session === updatedSession
-                        ? { ...current, pools: refreshed.pools ?? [] }
-                        : current);
-                } catch {
-                    setConflictDetected(true);
-                    setErrorMessage("Could not load pools for the new centre. Reload the session to retry.");
-                }
-            }
         } catch (err) {
             if (isConflictError(err)) {
                 setConflictDetected(true);
@@ -291,47 +253,6 @@ export function SessionWorkspace({
         }
     }
 
-    async function handleSaveClasses(event: FormEvent) {
-        event.preventDefault();
-        if (busy || !detail) return;
-        setBusy(true);
-        setStatusMessage("");
-        setErrorMessage("");
-        try {
-            setConflictDetected(false);
-            const payload = classRows.map((row) => ({
-                code: row.code.trim(),
-                level: row.level.trim(),
-                session_instructor_id: row.session_instructor_id,
-                start_time: row.start_time,
-                end_time: row.end_time,
-                ...(row.pool_id ? { pool_id: row.pool_id } : {}),
-            }));
-            const response = await sessionsApi.replaceClasses(
-                session.id,
-                payload,
-                session.revision,
-            );
-            const activeClasses = (response.classes ?? []).filter(
-                (row) => row.active !== false,
-            );
-            const updatedSession = { ...session, revision: response.revision };
-            setDetail({ ...detail, session: updatedSession, classes: activeClasses });
-            onSessionUpdated(updatedSession);
-            setClassRows(activeClasses.map(classDraft));
-            setStatusMessage("Classes saved.");
-        } catch (err) {
-            if (isConflictError(err)) {
-                setConflictDetected(true);
-                setErrorMessage("Session was updated elsewhere. Reload to get the latest revision.");
-            } else {
-                setErrorMessage("Could not save classes.");
-            }
-        } finally {
-            setBusy(false);
-        }
-    }
-
     return (
         <div className="space-y-6">
             <Card className="space-y-3">
@@ -393,20 +314,6 @@ export function SessionWorkspace({
                             </ul>
                         )}
                     </div>
-                    <div className="space-y-2">
-                        <h4 className="font-semibold">Classes</h4>
-                        {detail.classes.length === 0 ? (
-                            <p className="text-sm text-secondary/75">No classes scheduled.</p>
-                        ) : (
-                            <ul className="space-y-1 text-sm">
-                                {detail.classes.map((cls, idx) => (
-                                    <li key={cls.id ?? `${cls.code}-${idx}`}>
-                                        {cls.code} ({cls.level}) · {normalizeTimeInput(cls.start_time)}–{normalizeTimeInput(cls.end_time)}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
                 </Card>
             ) : (
                 <>
@@ -446,16 +353,6 @@ export function SessionWorkspace({
                         onLinkError={setLinkError}
                         onLinked={handleLinked}
                         onSave={handleSaveInstructors}
-                    />
-
-                    <SessionClassEditor
-                        session={session}
-                        savedInstructors={savedInstructors}
-                        pools={pools}
-                        classRows={classRows}
-                        setClassRows={setClassRows}
-                        busy={busy}
-                        onSave={handleSaveClasses}
                     />
                 </>
             )}

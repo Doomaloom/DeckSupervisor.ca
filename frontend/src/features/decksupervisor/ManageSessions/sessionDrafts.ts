@@ -1,6 +1,5 @@
 import {
     type SwimmingCentre,
-    type SwimmingClass,
     type SwimmingSession,
     type SwimmingSessionInstructor,
 } from "../../../lib/serverApi";
@@ -25,17 +24,6 @@ export type EditableInstructorRow = {
     id?: string;
     display_name: string;
     account_id: string | null;
-};
-
-export type EditableClassRow = {
-    original?: SwimmingClass;
-    clientKey: string;
-    code: string;
-    level: string;
-    session_instructor_id: string;
-    start_time: string;
-    end_time: string;
-    pool_id: string;
 };
 
 export function emptyDraft(centres: SwimmingCentre[]): SessionDraft {
@@ -87,18 +75,5 @@ export function instructorDraft(row: SwimmingSessionInstructor, index: number): 
         id: row.id,
         display_name: row.display_name,
         account_id: row.account_id ?? null,
-    };
-}
-
-export function classDraft(row: SwimmingClass, index: number): EditableClassRow {
-    return {
-        original: row,
-        clientKey: `cls-${index}-${row.id ?? row.code}`,
-        code: row.code,
-        level: row.level,
-        session_instructor_id: row.session_instructor_id,
-        start_time: normalizeTimeInput(row.start_time),
-        end_time: normalizeTimeInput(row.end_time),
-        pool_id: row.pool_id ?? "",
     };
 }

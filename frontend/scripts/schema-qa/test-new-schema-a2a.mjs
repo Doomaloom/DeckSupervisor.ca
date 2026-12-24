@@ -147,7 +147,7 @@ try {
         assert.equal(createdBody.session.team_id, null);
 
         // A manual session starts with no private roster. Load SW101 on this
-        // device, then use the editor to configure both instructors and classes.
+        // device, then use the editor to configure instructors.
         await page.getByRole("heading", { name: "Load this session’s roster" }).waitFor();
         const schedule = await browserWrite(page, "PUT", `/api/sessions/${sessionId}/csv-schedule`,
             () => loadRoster(page, "Upload CSV", true));
@@ -170,30 +170,8 @@ try {
         revision++;
         await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
-        // Add 2 classes: SW101 -> Jordan, SW102 -> Other.
-        const classesForm = page.locator("form").filter({ hasText: "Classes" });
-        await classesForm.getByRole("button", { name: "Remove class" }).click();
-        await classesForm.getByRole("button", { name: "Add class" }).click();
-        await classesForm.getByRole("button", { name: "Add class" }).click();
-        await classesForm.getByLabel("Class 1 code").fill("SW101");
-        await classesForm.getByLabel("Class 1 level").fill("Swimmer 1");
-        await classesForm.getByLabel("Class 1 instructor").selectOption({ label: "Jordan" });
-        await classesForm.getByLabel("Class 1 start").fill("10:00");
-        await classesForm.getByLabel("Class 1 end").fill("10:30");
-        const desktop = page.viewportSize();
-        await page.setViewportSize({ width: 390, height: 844 });
-        assert.equal(await classesForm.getByLabel("Class 1 code").inputValue(), "SW101");
-        await classesForm.getByLabel("Class 2 code").fill("SW102");
-        await page.setViewportSize(desktop);
-        assert.equal(await classesForm.getByLabel("Class 2 code").inputValue(), "SW102");
-        await classesForm.getByLabel("Class 2 level").fill("Swimmer 2");
-        await classesForm.getByLabel("Class 2 instructor").selectOption({ label: "Other" });
-        await classesForm.getByLabel("Class 2 start").fill("10:00");
-        await classesForm.getByLabel("Class 2 end").fill("10:30");
-        await classesForm.getByRole("button", { name: "Save classes" }).click();
-        await page.getByText("Classes saved.", { exact: true }).waitFor();
-        revision++;
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Classes", exact: true }).count(), 0);
+        assert.equal(await page.getByRole("button", { name: /Add class|Save classes/ }).count(), 0);
 
         // Direct link Jordan to plain instructor by exact email lookup (NO Team, NO staff record).
         const linkSection = page.getByLabel("Direct Instructor Account Links");
@@ -217,6 +195,22 @@ try {
 
         assertClean();
         await context.close();
+        // Seed two assignments for the instructor visibility checks.
+        const current = await supervisor.client.request(`/api/sessions/current/${sessionId}`);
+        assert.equal(current.status, 200, current.raw);
+        const seeded = await supervisor.client.request(`/api/sessions/${sessionId}/classes`, {
+            method: "PUT",
+            body: {
+                expected_revision: revision,
+                classes: ["Jordan", "Other"].map((name, index) => ({
+                    code: `SW10${index + 1}`, level: `Swimmer ${index + 1}`,
+                    session_instructor_id: current.json.instructors.find(row => row.display_name === name).id,
+                    start_time: "10:00", end_time: "10:30",
+                })),
+            },
+        });
+        assert.equal(seeded.status, 200, seeded.raw);
+        revision = seeded.json.revision;
         summary.supervisorCreateLinkAndSwitch = { sessionWithoutTeam: true, linkedJordan: true, teachingToolsAndHome: true };
     }
 
