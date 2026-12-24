@@ -18,6 +18,7 @@ afterEach(() => {
 
 const navLinks = () => within(screen.getByRole("navigation")).getAllByRole("link");
 const inventory = () => navLinks().map(a => [a.getAttribute("aria-label"), a.getAttribute("href")]);
+const order = (nav: HTMLElement) => Array.from(nav.querySelectorAll("a, h2"), node => node.getAttribute("aria-label") ?? node.textContent);
 const mobileSubtitle = () => document.querySelector("[data-component=layout-mobile-header] p")?.textContent;
 
 describe("navigation by role", () => {
@@ -48,16 +49,28 @@ describe("navigation by role", () => {
         ] } });
         renderShell("/rosters", auth.fullTime());
         const nav = await screen.findByRole("navigation", { name: "Supervisor navigation" });
-        const order = () => Array.from(nav.querySelectorAll("a, h2"), node => node.getAttribute("aria-label") ?? node.textContent);
         const expected = [
             "Home", "Session", "Manage Session", "Schematic", "Rosters", "Print",
             "On deck", "Device Exports", "Attendance and Results", "Report Cards", "Notes",
             "Staff", "Coverage", "Teams", "Requests", "Staff",
             "Other Tools", "Session Planning", "Full Timer Tools", "Account",
         ];
-        expect(order()).toEqual(expected);
+        expect(order(nav)).toEqual(expected);
         await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
-        expect(order()).toEqual(expected);
+        expect(order(nav)).toEqual(expected);
+    });
+
+    it("keeps Full Timer Tools with Staff for oversight and omits Session Planning", async () => {
+        setCurrentSessionId("managed");
+        installFetch({ "/api/sessions/mine": { sessions: [
+            { id: "managed", weekday: 1, access: "oversight" },
+        ] } });
+        renderShell("/staff-notes", auth.fullTime());
+        const nav = await screen.findByRole("navigation", { name: "Oversight navigation" });
+        expect(order(nav)).toEqual([
+            "Home", "Session", "Manage Session", "Session reports",
+            "Staff", "Coverage", "Teams", "Requests", "Staff", "Full Timer Tools", "Account",
+        ]);
     });
 
     it("shows an instructor their library and account without staff controls", () => {

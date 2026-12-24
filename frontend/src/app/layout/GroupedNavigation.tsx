@@ -81,8 +81,12 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         staff.push(["/team", "Teams", UserGroupIcon]);
         if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
         if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
-        const tools: Item[] = session?.role === "Supervisor" ? [planning] : staff;
-        if (managesSwimming(capabilities) || workflows.supervisor) tools.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
+        const tools: Item[] = [planning];
+        if (managesSwimming(capabilities) || workflows.supervisor) {
+            const fullTimer: Item = ["/full-timer-tools", "Full Timer Tools", ClockIcon];
+            if (session?.role === "Supervisor") tools.push(fullTimer);
+            else staff.push(fullTimer);
+        }
         const sessionLibrary: Item[] = [];
         if (workflows.supervisor) {
             sessionLibrary.push(["/manage-sessions?new=1", "New Session", PlusCircleIcon]);
