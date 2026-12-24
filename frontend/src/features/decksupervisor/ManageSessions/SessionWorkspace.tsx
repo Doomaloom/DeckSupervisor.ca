@@ -141,11 +141,11 @@ export function SessionWorkspace({
         setDetail(current => current && ({
             ...current,
             instructors: current.instructors.map(row =>
-                row.id === instructorId ? { ...row, account_id: accountId, link_account_id: undefined } : row
+                row.id === instructorId ? { ...row, account_id: accountId } : row
             ),
         }));
         setInstructorRows(rows => rows.map(row =>
-            row.id === instructorId ? { ...row, account_id: accountId } : row
+            row.id === instructorId ? { ...row, account_id: accountId, link_account_id: undefined } : row
         ));
         setStatusMessage(accountId ? "Instructor linked." : "Instructor unlinked.");
     }

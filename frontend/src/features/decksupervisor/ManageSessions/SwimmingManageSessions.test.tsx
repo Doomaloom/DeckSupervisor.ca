@@ -319,6 +319,40 @@ describe("SwimmingManageSessions", () => {
         ], 3);
     });
 
+    it.each([false, true])("a direct link supersedes a pending selection, including after unlink (%s)", async unlink => {
+        const user = userEvent.setup();
+        const auth = supervisorAuth();
+        mocks.useAuth.mockReturnValue({ ...auth, profile: { ...auth.profile, instructor_search: true } });
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({
+            session: baseSession, access: { mode: "responsible" },
+            instructors: [{ id: "inst-1", display_name: "Alex", position: 0, account_id: null }],
+        });
+        mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "old-choice", display_name: "Alex Lee" }] });
+        mocks.lookupLinkAccount.mockResolvedValue({ account: { id: "email-choice", display_name: "Other account" } });
+        mocks.linkInstructor.mockResolvedValue({});
+        mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        await user.click(await screen.findByLabelText("Instructor 1 name"));
+        await user.click(await screen.findByText("Link Alex Lee"));
+        await user.click(screen.getByRole("button", { name: "Add instructor" }));
+        await user.type(screen.getByLabelText("Instructor 2 name"), "Sam");
+        await user.type(screen.getByLabelText("Account email for Alex"), "other@example.test");
+        await user.click(screen.getByRole("button", { name: "Find account" }));
+        await user.click(await screen.findByRole("button", { name: "Link instructor" }));
+        await screen.findByText("Instructor linked.");
+        if (unlink) {
+            await user.click(screen.getByRole("button", { name: "Unlink" }));
+            await screen.findByText("Instructor unlinked.");
+        }
+        await user.click(screen.getByRole("button", { name: "Save instructors" }));
+        expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
+            { id: "inst-1", display_name: "Alex Lee", position: 0 },
+            { display_name: "Sam", position: 1 },
+        ], 3);
+    });
+
     it("manages schedule instructors and direct exact-email links without Team or class edits", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth());
