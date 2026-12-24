@@ -15,29 +15,18 @@ export function useSignInLogic() {
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    // Only the local phone build supplies a disposable supervisor fixture.
-    const demoPassword = import.meta.env.VITE_SYNTHETIC_AUTH === "true" && !isSignUp
-        ? import.meta.env.VITE_PHONE_FIXTURE
-        : undefined;
-    const fillSupervisor = demoPassword ? () => {
-        setErrorMessage("");
-        setEmail("pool-supervisor@example.test");
-        setPassword(demoPassword);
-    } : undefined;
-
-    const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const submit = async (address: string, secret: string) => {
         setErrorMessage("");
         if (isTestSignup) {
             // Match check_email in backend/tests/fake-auth/provider.py.
-            const address = email.trim().toLowerCase();
-            const domain = address.split("@")[1];
-            if (!/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,190}$/.test(address) ||
+            const normalized = address.toLowerCase();
+            const domain = normalized.split("@")[1];
+            if (!/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,190}$/.test(normalized) ||
                 !(domain === "example.test" || domain.endsWith(".example.test") || domain.endsWith(".invalid"))) {
                 setErrorMessage("Use a test email address like alex@example.test.");
                 return;
             }
-            if (Array.from(password).length < 6) {
+            if (Array.from(secret).length < 6) {
                 setErrorMessage("Use a test password with at least 6 characters.");
                 return;
             }
@@ -45,13 +34,13 @@ export function useSignInLogic() {
         setIsSubmitting(true);
         try {
             if (isSignUp) {
-                const message = await signUp(email.trim(), password);
+                const message = await signUp(address, secret);
                 setErrorMessage(
                     message || "Check your email for a confirmation link.",
                 );
                 return;
             }
-            await signIn(email.trim(), password);
+            await signIn(address, secret);
             navigate("/");
         } catch (error) {
             setErrorMessage(
@@ -64,6 +53,19 @@ export function useSignInLogic() {
         }
     };
 
+    const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return submit(email.trim(), password);
+    };
+
+    // Only the disposable phone preview supplies both flags.
+    const demoPassword = import.meta.env.VITE_SYNTHETIC_AUTH === "true" && !isSignUp
+        ? import.meta.env.VITE_PHONE_FIXTURE
+        : undefined;
+    const signInAs = demoPassword
+        ? (role: "supervisor" | "instructor") => submit(`pool-${role}@example.test`, demoPassword)
+        : undefined;
+
     if (!isGuest && user) {
         return { view: "signedIn" as const };
     }
@@ -72,7 +74,7 @@ export function useSignInLogic() {
         view: "form" as const,
         params,
         handleSubmit,
-        fillSupervisor,
+        signInAs,
         email,
         setEmail,
         password,

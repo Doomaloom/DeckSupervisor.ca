@@ -28,7 +28,7 @@ function SignInPage() {
     const {
         params,
         handleSubmit,
-        fillSupervisor,
+        signInAs,
         email,
         setEmail,
         password,
@@ -58,7 +58,7 @@ function SignInPage() {
                 <p className="mt-2 text-sm text-secondary/70" id="auth-hint">
                     {isTestSignup
                         ? "For local testing, use a unique address like alex@example.test and a throwaway password of at least 6 characters."
-                        : fillSupervisor
+                        : signInAs
                           ? "Local preview. Use a test account here."
                           : "Use email + password to access your account."}
                 </p>
@@ -67,15 +67,20 @@ function SignInPage() {
                         className="flex flex-col gap-4"
                         onSubmit={handleSubmit}
                     >
-                        {fillSupervisor && (
-                            <button
-                                type="button"
-                                className="rounded-2xl border border-primary px-3 py-3 font-semibold text-primary"
-                                disabled={isSubmitting}
-                                onClick={fillSupervisor}
-                            >
-                                Fill supervisor account
-                            </button>
+                        {signInAs && (
+                            <div className="grid grid-cols-2 gap-2">
+                                {(["supervisor", "instructor"] as const).map(role => (
+                                    <button
+                                        key={role}
+                                        type="button"
+                                        className="rounded-2xl border border-primary px-2 py-3 text-sm font-semibold text-primary disabled:opacity-60"
+                                        disabled={isSubmitting}
+                                        onClick={() => signInAs(role)}
+                                    >
+                                        Sign in as {role}
+                                    </button>
+                                ))}
+                            </div>
                         )}
                         <input
                             className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"

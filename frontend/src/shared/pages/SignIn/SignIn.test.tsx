@@ -13,7 +13,7 @@ function setup() { render(<MemoryRouter initialEntries={["/sign-in"]}><Routes><R
 it("submits credentials and navigates to the dashboard", async () => {
     const user = userEvent.setup();
     setup();
-    expect(screen.queryByText("Fill supervisor account")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();
     await user.type(screen.getByPlaceholderText("Email"), "staff@example.invalid");
     await user.type(screen.getByPlaceholderText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -101,15 +101,35 @@ it.each([
     expect(screen.queryByText(/secret|invalid_credentials|sign_up_rejected/)).toBeNull();
 });
 
-it("fills the local supervisor fixture only on explicit request and leaves sign-in to the user", async () => {
+it.each(["supervisor", "instructor"])("signs in as the preview %s in one click", async role => {
     vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
     vi.stubEnv("VITE_PHONE_FIXTURE", "demo-only");
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByRole("button", { name: "Fill supervisor account" }));
     expect(auth.signIn).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText("Email")).toHaveValue("pool-supervisor@example.test");
-    expect(screen.getByPlaceholderText("Password")).toHaveValue("demo-only");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(auth.signIn).toHaveBeenCalledWith("pool-supervisor@example.test", "demo-only");
+    await user.click(screen.getByRole("button", { name: `Sign in as ${role}` }));
+    expect(auth.signIn).toHaveBeenCalledTimes(1);
+    expect(auth.signIn).toHaveBeenCalledWith(`pool-${role}@example.test`, "demo-only");
+    expect(await screen.findByText("Dashboard destination")).toBeVisible();
+});
+
+it.each(["VITE_SYNTHETIC_AUTH", "VITE_PHONE_FIXTURE"])("hides both shortcuts with only %s set", flag => {
+    vi.stubEnv(flag, "true");
+    setup();
+    expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();
+});
+
+it("keeps manual credentials after a preview error and hides shortcuts during signup", async () => {
+    vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
+    vi.stubEnv("VITE_PHONE_FIXTURE", "demo-only");
+    auth.signIn.mockRejectedValueOnce(new Error("Preview unavailable"));
+    const user = userEvent.setup();
+    setup();
+    await user.type(screen.getByPlaceholderText("Email"), "manual@example.test");
+    await user.click(screen.getByRole("button", { name: "Sign in as instructor" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Preview unavailable");
+    expect(screen.getByPlaceholderText("Email")).toHaveValue("manual@example.test");
+    expect(screen.getByPlaceholderText("Password")).toHaveValue("");
+    await user.click(screen.getByText("New here? Create an account"));
+    expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();
 });
