@@ -3,6 +3,7 @@ export default function render({ mode, form, icon, brand, lanes }) {
   const fields = `
     <section class="guide-fields">
       <h1>${signup ? 'Create account' : 'Sign in'}</h1>
+      ${signup ? '<p class="muted">You’ll be signed in automatically.</p>' : ''}
       ${form(mode)}
       ${signup ? '<p>Already registered? <button class="link" data-go="signin">Sign in</button></p>' : ''}
     </section>`
@@ -18,7 +19,7 @@ export default function render({ mode, form, icon, brand, lanes }) {
           </li>
           <li>
             <span aria-hidden="true">2</span>
-            <div><small>On your first sign-in</small>Add your name</div>
+            <div><small>Next</small>Add your name</div>
           </li>
         </ol>` : `
         <h2>Need an account?</h2>
@@ -47,6 +48,8 @@ export default function render({ mode, form, icon, brand, lanes }) {
         align-self: center;
       }
       .guide-fields h1 { margin-bottom: 24px }
+      .guide-fields h1:has(+ .muted) { margin-bottom: 6px }
+      .guide-fields > .muted { margin-bottom: 18px; font-size: 14px }
       .guide-fields p:has([data-go]) {
         text-align: center;
         color: var(--muted);

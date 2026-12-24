@@ -32,7 +32,7 @@ const stage = $('#stage');
 const menu = $('#menu');
 const sidebar = $('#sidebar');
 const info = $('#info');
-let variant, mode, firstLogin = false;
+let variant, mode;
 let email = 'alex@example.test';
 
 function form(state) {
@@ -67,8 +67,7 @@ function followUp() {
     const screens = {
         recover: ['mail', 'Reset password', 'Enter your email to request a password reset link.', form('recover') + back],
         sent: ['mail', 'Check your inbox', 'In the app, you’d receive a reset link if the address belongs to an account. This demo sends no email.', back],
-        created: ['check', 'Account created', 'Sign in to finish setting up your profile.', '<button class="primary" data-go="signin">Sign in</button>'],
-        name: ['people', 'What’s your name?', 'This is how your team will recognize you.',
+        name: ['people', 'What’s your name?', 'You’re signed in. Add your name so your team can recognize you.',
             '<form class="auth" autocomplete="off"><label>First name<input required value="Alex"></label><label>Last name<input required value="Reed"></label><button class="primary">Save and continue</button></form>'],
         signed: ['check', 'You’re signed in', 'You’ve reached the end of this sample sign-in.', '<button class="primary" data-go="start">Try another flow</button>']
     };
@@ -132,13 +131,10 @@ const thumbnails = new ResizeObserver(entries => {
 function render() {
     const [slug, flow] = location.hash.slice(1).split('/');
     const next = Object.hasOwn(variants, slug) ? slug : Object.keys(variants)[0];
-    if (variant !== next || !flow) {
-        email = 'alex@example.test';
-        firstLogin = false;
-    }
+    if (variant !== next || !flow) email = 'alex@example.test';
     variant = next;
     const start = study === 'signup' ? 'signup' : variant === 'choice' ? 'choose' : 'signin';
-    mode = ['signin','signup','recover','sent','created','name','signed','guest'].includes(flow) ? flow : start;
+    mode = ['signin','signup','recover','sent','name','signed','guest'].includes(flow) ? flow : start;
     if (admin && flow === 'compare' && !params.has('focus')) mode = 'compare';
     document.body.classList.toggle('comparing', mode === 'compare');
     $('#compare').textContent = mode === 'compare' ? 'Try design' : 'Compare';
@@ -223,15 +219,9 @@ document.addEventListener('input', event => {
 });
 stage.addEventListener('submit', event => {
     event.preventDefault();
-    if (mode === 'signup') {
-        firstLogin = true;
-        go('created');
-    } else if (mode === 'recover') go('sent');
-    else if (mode === 'signin' && firstLogin) go('name');
-    else {
-        firstLogin = false;
-        go('signed');
-    }
+    if (mode === 'signup') go('name');
+    else if (mode === 'recover') go('sent');
+    else go('signed');
 });
 document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || info.open) return;

@@ -2,7 +2,7 @@
 
 Open [the paired comparison](http://127.0.0.1:18089/design/sign-in/index.html?study=admin#guide/compare) on the local phone preview. Its build copies this directory into the preview and supplies the app’s Rubik font. The ordinary sign-in screen stays separate.
 
-Use the top bar to switch concepts, preview phone width or restart the current flow. The fields contain sample values. No data is sent or saved. Registration uses email and password. Sign in after registration to see the first-login name prompt. Try resetting the password or continuing as a guest.
+Use the top bar to switch concepts, preview phone width or restart the current flow. The fields contain sample values. No data is sent or saved. Registration uses email and password. Creating an account signs you in and opens the name prompt immediately. Try resetting the password or continuing as a guest.
 
 ## Administrative account access
 
@@ -10,7 +10,7 @@ Select either preview to try that page. **Compare** brings both pages back. The 
 
 | Pair | Why it made the shortlist |
 | --- | --- |
-| Guide | Keeps Split and uses its blue panel to explain when staff will add their name. |
+| Guide | Keeps Split and uses its blue panel to explain that staff add their name next. |
 | Compact | Keeps Split for returning staff and concentrates signup in a narrower form. |
 | Sheet | Gives everyday sign-in the smallest footprint and separates setup instructions from registration fields. |
 | Band | Moves the blue footer to the top and aligns signup labels and fields like an administrative settings form. |

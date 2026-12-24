@@ -82,10 +82,8 @@ async function exercise(width, study) {
         await click('#show');
         assert.equal(await page.locator('#pw').getAttribute('type'), 'text');
         await submit();
-        await heading('Account created');
-        await go('signin');
-        await submit();
         await heading('What’s your name?');
+        assert.equal(await page.locator('#stage [data-go="signin"]').count(), 0);
         await submit();
         await heading('You’re signed in');
 
