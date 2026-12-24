@@ -89,22 +89,28 @@ it.each([null, {}, undefined])("keeps signup open for an invalid session %j with
 });
 
 it.each([
-    [401, '{"error":"invalid_credentials","detail":"secret"}', "Check your email and password and try again."],
-    [503, '{"error":"unavailable"}', "Sign-in service is unavailable right now. Try again in a moment."],
-    [400, '{"error":"sign_up_rejected"}', "Could not create your account. Try signing in or resetting your password."],
-    [401, "Email not confirmed", "Check your email and password and try again."],
-    [401, "Invalid credentials\n", "Invalid credentials"],
-    [401, '{"error":"unknown","detail":"secret"}', "Authentication request failed. Please try again."],
-] as const)("translates %s %s through the auth client", async (status, body, message) => {
+    ["Sign in", 401, '{"error":"invalid_credentials","detail":"secret"}', "Check your email and password and try again."],
+    ["Sign in", 503, '{"error":"unavailable"}', "Sign-in service is unavailable right now. Try again in a moment."],
+    ["Create account", 400, '{"error":"sign_up_rejected"}', "Could not create your account. Try signing in or resetting your password."],
+    ["Create account", 400, "secret", "Authentication request failed. Please try again."],
+    ["Create account", 400, '{"error":"secret"}', "Authentication request failed. Please try again."],
+    ["Create account", 429, "secret", "Sign-in service is unavailable right now. Try again in a moment."],
+    ["Create account", 500, "secret", "Sign-in service is unavailable right now. Try again in a moment."],
+    ["Create account", 502, "<html>secret</html>", "Sign-in service is unavailable right now. Try again in a moment."],
+    ["Create account", 503, '{"error":"unavailable"}', "Sign-in service is unavailable right now. Try again in a moment."],
+    ["Sign in", 401, "Email not confirmed", "Check your email and password and try again."],
+    ["Sign in", 401, "Invalid credentials\n", "Invalid credentials"],
+    ["Sign in", 401, '{"error":"unknown","detail":"secret"}', "Authentication request failed. Please try again."],
+] as const)("translates %s %s %s through the auth client", async (action, status, body, message) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })));
     auth.signIn.mockImplementation(signInWithPassword);
     auth.signUp.mockImplementation(signUpWithPassword);
     const user = userEvent.setup();
     setup();
-    if (status === 400) await user.click(screen.getByText("Create account"));
+    if (action === "Create account") await user.click(screen.getByText(action));
     await user.type(screen.getByLabelText("Email address"), "staff@example.invalid");
     await user.type(screen.getByLabelText(/^(Create a password|Password)$/), "password123");
-    await user.click(screen.getByRole("button", { name: status === 400 ? "Create account" : "Sign in" }));
+    await user.click(screen.getByRole("button", { name: action }));
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText(/secret|invalid_credentials|sign_up_rejected/)).toBeNull();
 });

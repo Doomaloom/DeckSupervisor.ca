@@ -5,7 +5,23 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
+
+func TestSignUpAcceptsRelativeLifetime(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"access_token":"synthetic","expires_in":3600,"user":{"id":"new"}}`))
+	}))
+	defer provider.Close()
+	service := &Service{supabaseURL: provider.URL, anonKey: "anon", httpClient: provider.Client()}
+	session, _, err := service.SignUp(context.Background(), "staff@example.invalid", "synthetic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session == nil || session.ExpiresAt <= time.Now().Unix() {
+		t.Fatal("expected a live signup session from expires_in alone")
+	}
+}
 
 func logoutTestService(t *testing.T, gotScope *string, calls *int) *Service {
 	t.Helper()

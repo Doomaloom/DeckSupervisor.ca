@@ -96,10 +96,10 @@ func (s *Service) SignUp(ctx context.Context, email, password string) (*Session,
 	}
 
 	// Registration succeeds only when the provider signs the new user in.
-	if payload.AccessToken == "" || payload.User.ID == "" {
+	session := payload.toSession()
+	if strings.TrimSpace(session.AccessToken) == "" || strings.TrimSpace(session.User.ID) == "" || session.ExpiresAt <= time.Now().Unix() {
 		return nil, "", errors.New("signup did not establish a session")
 	}
-	session := payload.toSession()
 	return &session, payload.RefreshToken, nil
 }
 

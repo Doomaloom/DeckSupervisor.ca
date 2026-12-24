@@ -20,7 +20,11 @@ func TestSignUpRefusals(t *testing.T) {
 		wantBody   string
 	}{
 		{"pending", 200, `{"user":{"id":"new"}}`, 400, rejected},
-		{"missing user", 200, `{"access_token":"synthetic"}`, 400, rejected},
+		{"missing user", 200, `{"access_token":"synthetic","expires_in":3600}`, 400, rejected},
+		{"blank user", 200, `{"access_token":"synthetic","expires_in":3600,"user":{"id":"  "}}`, 400, rejected},
+		{"blank token", 200, `{"access_token":"  ","expires_in":3600,"user":{"id":"new"}}`, 400, rejected},
+		{"missing lifetime", 200, `{"access_token":"synthetic","user":{"id":"new"}}`, 400, rejected},
+		{"expired", 200, `{"access_token":"synthetic","expires_at":1,"expires_in":3600,"user":{"id":"new"}}`, 400, rejected},
 		{"duplicate", 422, `{"error_code":"user_already_exists","msg":"Address in use"}`, 400, rejected},
 		{"uncoded", 400, `{"msg":"User already registered"}`, 400, rejected},
 		{"other code", 400, `{"error_code":"weak_password","msg":"Password already compromised"}`, 400, rejected},

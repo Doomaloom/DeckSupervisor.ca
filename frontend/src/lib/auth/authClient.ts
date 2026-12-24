@@ -79,8 +79,10 @@ function authMessage(path: string, status: number, body: string): string {
     const fallback = "Authentication request failed. Please try again.";
     const unavailable = "Sign-in service is unavailable right now. Try again in a moment.";
     const credentials = "Check your email and password and try again.";
-    if (path === "/api/auth/sign-up") return status === 503 ? unavailable : signupRejected;
+    const isSignup = path === "/api/auth/sign-up";
+    if (isSignup && (status >= 500 || status === 429)) return unavailable;
     if (!body.startsWith("{") && !body.startsWith("[") && !body.startsWith('"')) {
+        if (isSignup) return fallback;
         if (path === "/api/auth/sign-in") {
             if (status === 503 || body === unavailable) return unavailable;
             if (body === "Invalid login credentials" || body === "Invalid credentials") return body;
@@ -95,6 +97,7 @@ function authMessage(path: string, status: number, body: string): string {
     } catch {
         return fallback;
     }
+    if (isSignup) return status === 400 && code === "sign_up_rejected" ? signupRejected : fallback;
     if (status === 401 && code === "invalid_credentials") return credentials;
     if (status === 503 && code === "unavailable") return unavailable;
     return fallback;
