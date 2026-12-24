@@ -81,34 +81,23 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	ok2(w, map[string]any{"session": handlers.ToBrowserSession(session), "user": session.User})
 }
 
-// signUp does not reveal whether an address is registered: a refusal because
-// the address exists gets the response of a sign-up that awaits confirmation.
 func (s *server) signUp(w http.ResponseWriter, r *http.Request) {
 	svc, req, ok := s.credentials(w, r)
 	if !ok {
 		return
 	}
-	result, refresh, err := svc.SignUp(r.Context(), req.Email, req.Password)
+	session, refresh, err := svc.SignUp(r.Context(), req.Email, req.Password)
 	switch {
 	case errors.Is(err, authsvc.ErrAuthUnavailable):
 		failCode(w, http.StatusServiceUnavailable, "unavailable")
-		return
-	case authsvc.IsDuplicateSignUp(err):
-		ok2(w, map[string]string{"message": confirmMessage})
 		return
 	case err != nil:
 		failCode(w, http.StatusBadRequest, "sign_up_rejected")
 		return
 	}
-	if result.Session != nil {
-		svc.SetSessionCookies(w, r, result.Session, refresh)
-		ok2(w, map[string]any{"session": handlers.ToBrowserSession(result.Session), "message": result.Message})
-		return
-	}
-	ok2(w, map[string]string{"message": confirmMessage})
+	svc.SetSessionCookies(w, r, session, refresh)
+	ok2(w, map[string]any{"session": handlers.ToBrowserSession(session)})
 }
-
-const confirmMessage = "Check your email for a confirmation link."
 
 func failCode(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Content-Type", "application/json")

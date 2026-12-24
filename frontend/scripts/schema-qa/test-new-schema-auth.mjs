@@ -187,10 +187,10 @@ const dupSignup = await dupClient.request("/api/auth/sign-up", {
     method: "POST",
     body: { email: instructorEmail, password: PASSWORD },
 });
-assert.equal(dupSignup.status, 200);
+assert.equal(dupSignup.status, 400);
 assert.equal(dupClient.jar.size, 0);
 assert.equal(dupSignup.json?.session, undefined, "duplicate signup must not return a session");
-assert.equal(dupSignup.json?.message, "Check your email for a confirmation link.");
+assert.deepEqual(dupSignup.json, { error: "sign_up_rejected" });
 assert.equal(
     psql(`select count(*) from public.account_roles where account_id = '${instructorId}';`),
     "1",

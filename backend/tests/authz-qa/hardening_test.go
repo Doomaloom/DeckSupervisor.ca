@@ -224,7 +224,7 @@ func TestSignInAndSignUpFixedCodes(t *testing.T) {
 			defer W.control("POST", "/__control/config", map[string]any{"signup_mode": "immediate"})
 			fresh := post("/api/auth/sign-up", map[string]string{"email": email("fresh-" + st), "password": password})
 			exists := post("/api/auth/sign-up", map[string]string{"email": email("plain"), "password": password})
-			if fresh.Status != 200 || fresh.Status != exists.Status || fresh.Body != exists.Body || strings.Contains(strings.ToLower(exists.Body), "registered") {
+			if fresh.Status != 400 || fresh.Status != exists.Status || fresh.Body != exists.Body || fresh.Body != `{"error":"sign_up_rejected"}`+"\n" {
 				t.Fatalf("new %d %q / existing %d %q", fresh.Status, fresh.Body, exists.Status, exists.Body)
 			}
 			if r := post("/api/auth/sign-up", map[string]string{"email": email("short-" + st), "password": "x"}); r.Status != 400 || r.Body != `{"error":"sign_up_rejected"}`+"\n" {

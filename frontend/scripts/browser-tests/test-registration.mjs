@@ -34,7 +34,8 @@ async function register(width, entry) {
     assert.equal(await page.locator('form input').count(), 2);
     // This preview-only hint prevents accidental writes against an ordinary build.
     await page.getByText(/For local testing/).waitFor();
-    await page.getByLabel('Email address', { exact: true }).fill('preview-' + randomUUID() + '@example.test');
+    const email = 'preview-' + randomUUID() + '@example.test';
+    await page.getByLabel('Email address', { exact: true }).fill(email);
     await page.getByLabel('Create a password', { exact: true }).fill(randomUUID());
     await button('Create account').click();
     await page.getByRole('heading', { name: 'Complete your profile' }).waitFor();
@@ -51,7 +52,25 @@ async function register(width, entry) {
     assert.equal(await page.locator('#account-page [placeholder="Last name"]').inputValue(), 'Reed');
     assert.deepEqual(requests, ['/api/auth/sign-up']);
     await page.close();
-    console.log('Passed registration and profile persistence from', entry, 'at width', width);
+
+    // A repeat registration has no session and must not direct staff to wait for email.
+    const retry = await browser.newPage({ viewport: { width, height: 800 } });
+    retry.setDefaultTimeout(10000);
+    await retry.goto(origin + '/sign-in');
+    const create = retry.getByRole('button', { name: 'Create account', exact: true });
+    await create.click();
+    await retry.getByLabel('Email address', { exact: true }).fill(email);
+    await retry.getByLabel('Create a password', { exact: true }).fill(randomUUID());
+    const response = retry.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/sign-up');
+    await create.click();
+    assert.equal((await response).status(), 400);
+    const alert = retry.getByRole('alert');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /try signing in or resetting your password/i);
+    assert.doesNotMatch(await retry.locator('body').innerText(), /confirm your email|confirmation link|check your inbox/i);
+    assert.ok(await retry.getByRole('link', { name: 'Forgot password?' }).isVisible());
+    await retry.close();
+    console.log('Passed immediate signup, saved profile and duplicate signup from', entry, 'at width', width);
 }
 
 try {

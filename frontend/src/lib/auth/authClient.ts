@@ -17,6 +17,7 @@ type AuthResponse = {
     session?: BrowserSession | null;
     account?: AccountDataResponse;
     user?: AuthUser | null;
+    message?: string;
 };
 
 type AuthListener = (session: BrowserSession | null, account?: AccountDataResponse) => void;

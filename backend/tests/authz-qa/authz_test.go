@@ -326,13 +326,13 @@ func TestUnconfirmedAndDisabledAccounts(t *testing.T) {
 	if out := as("select * from public.lookup_account('x@example.test','team_invite','00000000-0000-4000-8000-000000000001')"); !strings.Contains(out, "42501") && !strings.Contains(out, "not allowed") && !strings.Contains(out, "authentication required") {
 		t.Fatalf("unconfirmed lookup: %s", out)
 	}
-	// A sign-up in confirm mode gives no session until the address is confirmed.
+	// An unexpected sessionless signup must fail without setting cookies.
 	if _, err := W.control("POST", "/__control/config", map[string]any{"signup_mode": "confirm"}); err != nil {
 		t.Fatal(err)
 	}
 	defer W.control("POST", "/__control/config", map[string]any{"signup_mode": "immediate"})
 	b := newBrowser(t, srv.URL)
-	if r := b.do("POST", "/api/auth/sign-up", map[string]string{"email": email("later"), "password": password}); r.Status != 200 || b.cookie("decksupervisor_access_token") != "" || b.cookie("decksupervisor_session") != "" {
+	if r := b.do("POST", "/api/auth/sign-up", map[string]string{"email": email("later"), "password": password}); r.Status != 400 || b.cookie("decksupervisor_access_token") != "" || b.cookie("decksupervisor_session") != "" {
 		t.Fatalf("unconfirmed sign-up: %d %s", r.Status, r.Body)
 	}
 	if r := b.do("GET", "/api/account", nil); r.Status != 401 {

@@ -25,24 +25,6 @@ const (
 // on it. Its text is written for the user.
 var ErrAuthUnavailable = errors.New("Sign-in service is unavailable right now. Try again in a moment.")
 
-type providerRefusal struct {
-	code, message string
-}
-
-func (e *providerRefusal) Error() string { return e.message }
-
-// IsDuplicateSignUp falls back to legacy message matching only for uncoded refusals.
-func IsDuplicateSignUp(err error) bool {
-	var refusal *providerRefusal
-	if !errors.As(err, &refusal) {
-		return false
-	}
-	if refusal.code != "" {
-		return refusal.code == "user_already_exists"
-	}
-	return strings.Contains(strings.ToLower(refusal.message), "already")
-}
-
 // providerFailed reports a response status that is the provider's own trouble.
 func providerFailed(status int) bool {
 	return status >= 500 || status == http.StatusTooManyRequests
@@ -65,11 +47,6 @@ type Session struct {
 	ExpiresIn   int    `json:"expires_in"`
 	ExpiresAt   int64  `json:"expires_at"`
 	User        User   `json:"user"`
-}
-
-type SignUpResult struct {
-	Session *Session `json:"session,omitempty"`
-	Message string   `json:"message,omitempty"`
 }
 
 type authResponse struct {
@@ -109,7 +86,7 @@ func (s *Service) SignIn(ctx context.Context, email, password string) (*Session,
 	return &session, payload.RefreshToken, nil
 }
 
-func (s *Service) SignUp(ctx context.Context, email, password string) (*SignUpResult, string, error) {
+func (s *Service) SignUp(ctx context.Context, email, password string) (*Session, string, error) {
 	payload, err := s.authRequest(ctx, "/auth/v1/signup", map[string]string{
 		"email":    strings.TrimSpace(email),
 		"password": password,
@@ -118,17 +95,12 @@ func (s *Service) SignUp(ctx context.Context, email, password string) (*SignUpRe
 		return nil, "", err
 	}
 
-	result := &SignUpResult{}
-	if payload.AccessToken != "" {
-		session := payload.toSession()
-		result.Session = &session
-		return result, payload.RefreshToken, nil
+	// Registration succeeds only when the provider signs the new user in.
+	if payload.AccessToken == "" || payload.User.ID == "" {
+		return nil, "", errors.New("signup did not establish a session")
 	}
-	result.Message = "Check your email for a confirmation link."
-	if payload.User.ID != "" {
-		result.Session = nil
-	}
-	return result, "", nil
+	session := payload.toSession()
+	return &session, payload.RefreshToken, nil
 }
 
 func (s *Service) SessionFromCookies(ctx context.Context, accessToken, refreshToken string) (*Session, string, error) {
@@ -232,16 +204,6 @@ func (s *Service) authRequest(ctx context.Context, path string, payload map[stri
 		return nil, ErrAuthUnavailable
 	}
 	if resp.StatusCode >= 400 {
-		var authErr struct {
-			Code             string `json:"error_code"`
-			Msg              string `json:"msg"`
-			Error            string `json:"error"`
-			ErrorDescription string `json:"error_description"`
-		}
-		if err := json.NewDecoder(resp.Body).Decode(&authErr); err == nil {
-			message := firstNonEmpty(authErr.Msg, authErr.ErrorDescription, authErr.Error, resp.Status)
-			return nil, &providerRefusal{code: authErr.Code, message: message}
-		}
 		return nil, fmt.Errorf("auth request failed: %s", resp.Status)
 	}
 

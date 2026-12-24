@@ -11,7 +11,7 @@ import (
 )
 
 func TestSignUpRefusals(t *testing.T) {
-	const confirmation = `{"message":"Check your email for a confirmation link."}`
+	const rejected = `{"error":"sign_up_rejected"}`
 	for _, tc := range []struct {
 		name       string
 		status     int
@@ -19,10 +19,11 @@ func TestSignUpRefusals(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
-		{"pending", 200, `{"user":{"id":"new"}}`, 200, confirmation},
-		{"duplicate", 422, `{"error_code":"user_already_exists","msg":"Address in use"}`, 200, confirmation},
-		{"uncoded", 400, `{"msg":"User already registered"}`, 200, confirmation},
-		{"other code", 400, `{"error_code":"weak_password","msg":"Password already compromised"}`, 400, `{"error":"sign_up_rejected"}`},
+		{"pending", 200, `{"user":{"id":"new"}}`, 400, rejected},
+		{"missing user", 200, `{"access_token":"synthetic"}`, 400, rejected},
+		{"duplicate", 422, `{"error_code":"user_already_exists","msg":"Address in use"}`, 400, rejected},
+		{"uncoded", 400, `{"msg":"User already registered"}`, 400, rejected},
+		{"other code", 400, `{"error_code":"weak_password","msg":"Password already compromised"}`, 400, rejected},
 		{"outage", 503, `{"error_code":"user_already_exists"}`, 503, `{"error":"unavailable"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
