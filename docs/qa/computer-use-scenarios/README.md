@@ -53,7 +53,7 @@ P0 covers the critical data/access workflow; P1 covers extended operations and r
 | [ds-01-create-edit-and-validate-session.md](deck-supervisor/ds-01-create-edit-and-validate-session.md) | P0 | Create, edit, and validate a supervisor session |
 | [ds-02-import-rosters-and-reject-invalid-csv.md](deck-supervisor/ds-02-import-rosters-and-reject-invalid-csv.md) | P0 | Import synthetic rosters and reject malformed CSV |
 | [ds-03-same-weekday-session-isolation.md](deck-supervisor/ds-03-same-weekday-session-isolation.md) | P0 | Keep two Monday sessions distinct |
-| [ds-04-delete-disposable-session.md](deck-supervisor/ds-04-delete-disposable-session.md) | P1 | Delete only the selected disposable session |
+| [ds-04-delete-disposable-session.md](deck-supervisor/ds-04-delete-disposable-session.md) | P1 | Archive only the selected disposable session |
 | [ds-05-edit-roster-and-swimmer-levels.md](deck-supervisor/ds-05-edit-roster-and-swimmer-levels.md) | P0 | Persist class levels and individual swimmer overrides |
 | [ds-06-custom-roster-lifecycle.md](deck-supervisor/ds-06-custom-roster-lifecycle.md) | P1 | Combine same-time classes into a custom roster |
 | [ds-07-schematic-assign-move-and-save.md](deck-supervisor/ds-07-schematic-assign-move-and-save.md) | P0 | Assign and move classes on the schematic |

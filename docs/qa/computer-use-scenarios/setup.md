@@ -8,6 +8,12 @@ Record BASE_URL, build, RUN_ID, account aliases, browser-profile purpose, absolu
 
 Use fresh disposable accounts for a run, or confirm there are no conflicting QA Pool A/B sessions. Fixtures deliberately have stable course codes and locations. Merely changing a display label does not make a CSV import a new session. If matching pre-existing sessions are not disposable, stop setup as BLOCKED rather than overwrite them.
 
+## Disposable sessions
+
+For GUEST-01, DS-01 and DS-04, use a text editor to save a copy of [disposable-sessions.csv](fixtures/disposable-sessions.csv) in the run directory. Replace all three `RUN_ID` tokens in the copy with the same unique tag from the manifest. Keep the original fixture intact.
+
+The file offers three separate sessions, each with one class and one swimmer. Choose only the facility named in the scenario. If the app offers to load an existing session for that facility, stop and record BLOCKED. Creating a new facility as a supervisor can add it to the shared centre directory, so use only the supplied test site.
+
 ## Session A: import and configure
 
 1. Sign in as SUPERVISOR_A. Home → Upload CSV and Choose Session → choose `fixtures/session-a-rosters.csv`.

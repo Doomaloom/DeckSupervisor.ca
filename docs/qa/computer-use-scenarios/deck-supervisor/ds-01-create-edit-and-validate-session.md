@@ -1,40 +1,38 @@
-# DS-01 — Create, edit, and validate a supervisor session
+# DS-01 — Import, edit and validate a supervisor session
 
 **Priority:** P0  
 **Accounts:** SUPERVISOR_A
 
 ## Before starting
 
-Read the [runner guide](../README.md). Use the supplied `BASE_URL`, private credentials, and run manifest. All actions below use visible UI.
-
-Open `/`. Use a fresh Display Location `QA Manual RUN_ID`; this session is separate from baseline Session A.
+Read the [runner guide](../README.md). Use the [disposable CSV copy](../setup.md#disposable-sessions) for this run. Leave baseline Sessions A and B unchanged.
 
 ## Steps and expected results
 
-1. **Action:** Click Start New Session and try Save Session with required fields empty.
+1. On Home, verify there is no manual creation option. Click **Upload CSV**, open the disposable CSV and click **Create new session** for **QA Edit RUN_ID** only. Enter QA Alpha for Instructor 1, click **Save and continue**, then **Go to Rosters → Manage Session**.
 
-   **Expected:** Validation prevents an incomplete session from being created.
+   Rosters should contain class 96002 with QA Robin. The editor should show QA Edit RUN_ID, Monday, 2040-09-10 to 2040-12-03, 16:00–16:30 and No team. Record the revision.
 
-2. **Action:** Fill Monday, Fall, 2026, start 2026-09-14, end 2026-09-07, times 16:00–17:30, Display Location QA Manual RUN_ID, raw location QA Pool A; choose No team when offered. Try Save Session.
+2. In **Edit Session Details**, clear **End date** and click **Save session**.
 
-   **Expected:** The reversed date range is rejected.
+   Required-field validation should prevent saving. The revision should stay the same.
 
-3. **Action:** Correct End Date to 2026-12-07 and click Save Session.
+3. Set **End date** to 2040-09-03 and click **Save session**.
 
-   **Expected:** Exactly one session is created and selected.
+   The reversed date range should fail to save. Reload and verify the original dates and revision.
 
-4. **Action:** Open `/manage-sessions`. Change Display Location to QA Manual Updated RUN_ID. Set Number of instructors to 2, press Enter, and enter QA Alpha and QA Beta. Click Save Changes.
+4. Set **Season** to Summer and click **Save session**. Under **Schedule Instructors**, click **Add instructor**, enter QA Beta and click **Save instructors**.
 
-   **Expected:** Changes save without duplicating the session.
+   Expect “Session saved.” followed by “Instructors saved.”
 
-5. **Action:** Reload, then select this session again from Home.
+5. Reload Home, select QA Edit RUN_ID and reopen **Manage Session**.
 
-   **Expected:** Correct dates, time range, location, and both instructor names persist.
+   Exactly one QA Edit RUN_ID session should appear. Verify Summer, the original dates and times, both instructor names and the original roster in **Rosters**.
 
 ## Evidence and result
 
-Capture both validation cases and reloaded session details. Record actual results by step using the README result template. PASS requires every mandatory assertion; FAIL means an observed mismatch; BLOCKED means a required prerequisite or interaction capability is missing. Report any passed steps before a blocker.
+Capture both validation cases and reloaded session details. Record results using the [runner guide](../README.md).
 
 ## Cleanup
 
-Delete this standalone manual test session after recording evidence; retain Session A/B.
+Verify the selected centre is QA Edit RUN_ID before confirming **Archive session**. Keep A and B intact.

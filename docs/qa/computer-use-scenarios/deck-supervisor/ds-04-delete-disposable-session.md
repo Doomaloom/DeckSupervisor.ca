@@ -1,36 +1,34 @@
-# DS-04 — Delete only the selected disposable session
+# DS-04 — Archive only the selected disposable session
 
 **Priority:** P1  
 **Accounts:** SUPERVISOR_A
 
 ## Before starting
 
-Read the [runner guide](../README.md). Use the supplied `BASE_URL`, private credentials, and run manifest. All actions below use visible UI.
-
-Create a standalone manual session using ds-01 values with Display Location QA Delete RUN_ID. Baseline A/B must already exist.
+Read the [runner guide](../README.md). Baseline A and B must already exist. Follow [DS-01 step 1](ds-01-create-edit-and-validate-session.md#steps-and-expected-results) with **QA Archive RUN_ID** from the disposable CSV. Verify class 96003 with QA Quinn and the QA Archive RUN_ID centre before continuing.
 
 ## Steps and expected results
 
-1. **Action:** Select QA Delete RUN_ID and open `/manage-sessions`; click Delete Session. Cancel any confirmation if offered.
+1. In **Manage Session**, click **Archive session** and cancel the confirmation.
 
-   **Expected:** If confirmation is offered, cancellation leaves the session intact. Record whether confirmation exists rather than requiring one.
+   The disposable session should remain selected and editable.
 
-2. **Action:** Click Delete Session again and complete any confirmation.
+2. Check the centre again, click **Archive session** and confirm.
 
-   **Expected:** The disposable session is removed and cannot remain a usable current session.
+   The editor should close for that session.
 
-3. **Action:** Reload Home → Select Existing Session.
+3. Reload Home, check active sessions and click **View past sessions**.
 
-   **Expected:** QA Delete RUN_ID is absent; A/B remain selectable.
+   QA Archive RUN_ID should be absent from active sessions and marked Archived under past sessions. A and B should remain available in their original lists.
 
-4. **Action:** Select A and inspect Manage Sessions.
+4. Select A and open **Manage Session**.
 
-   **Expected:** A’s details and instructor list remain intact.
+   A’s details and instructor list should remain intact.
 
 ## Evidence and result
 
-Capture the selected target before deletion and the remaining session list afterward. Record actual results by step using the README result template. PASS requires every mandatory assertion; FAIL means an observed mismatch; BLOCKED means a required prerequisite or interaction capability is missing. Report any passed steps before a blocker.
+Capture the selected target before archiving and both session lists afterward. Record results using the [runner guide](../README.md).
 
 ## Cleanup
 
-No additional deletion is necessary.
+Leave the disposable session archived.
