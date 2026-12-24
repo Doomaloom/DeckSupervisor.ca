@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 const origin = 'http://127.0.0.1:' + (process.env.QA_PHONE_PORT || 18089);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
 
-async function register(width) {
+async function register(width, entry) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     page.setDefaultTimeout(10000);
     const requests = [];
@@ -21,7 +21,10 @@ async function register(width) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.ok(await page.getByRole('link', { name: 'Continue as guest' }).isVisible());
     };
-    await page.goto(origin + '/sign-in');
+    await page.goto(origin + entry);
+    if (entry !== '/sign-in') {
+        await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+    }
     await checkForm('Sign in');
     const recovery = page.getByRole('link', { name: 'Forgot password?' });
     assert.equal(await recovery.getAttribute('href'), '/forgot-password');
@@ -48,11 +51,12 @@ async function register(width) {
     assert.equal(await page.locator('#account-page [placeholder="Last name"]').inputValue(), 'Reed');
     assert.deepEqual(requests, ['/api/auth/sign-up']);
     await page.close();
-    console.log('Passed immediate registration and profile persistence at width', width);
+    console.log('Passed registration and profile persistence from', entry, 'at width', width);
 }
 
 try {
-    for (const width of [1366, 390]) await register(width);
+    await register(1366, '/sign-in');
+    await register(390, '/instructor/my-classes');
 } finally {
     await browser.close();
 }
