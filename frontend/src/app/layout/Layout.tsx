@@ -38,7 +38,12 @@ function Layout({ children }: { children: ReactNode }) {
             ? "Preparing workspace…" : "Private data is unavailable."}</p>;
     }
     const { requestCsvFile, startingSetup, takeImportedSetup } = useCsvImportFlow();
-    const { selectedSessionId, currentSessionName, showRosterUpload } = useGuestLayoutSession(isGuest && !privateUnavailable);
+    const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
+    // Staff and full-time routes show the sign-in form in place for guests.
+    const standaloneSignIn = isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path);
+    const { selectedSessionId, currentSessionName, showRosterUpload } = useGuestLayoutSession(
+        isGuest && !privateUnavailable && !standaloneSignIn,
+    );
     const { menuOpen, setMenuOpen, panelRef, menuButtonRef } = useNavigationDrawer(location.pathname);
     const isPlannerPopout = location.pathname === "/session-planning" &&
         new URLSearchParams(location.search).get("popout") === "1";
@@ -49,7 +54,6 @@ function Layout({ children }: { children: ReactNode }) {
             : `${pageTitle} | DeckSupervisor.ca`;
     }, [pageTitle]);
 
-    const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     const preparing = signedIn && startingSetup && startingSetup.accountId === user?.id ? startingSetup : undefined;
     const setup = signedIn && (!!preparing || path === "/setup");
     const board = signedIn && (path === "/session" || path === "/setup" || path === "/schematic");
@@ -94,8 +98,7 @@ function Layout({ children }: { children: ReactNode }) {
         navigate("/sign-in");
     }
 
-    // Staff and full-time routes show the sign-in form in place for guests.
-    if (isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path)) {
+    if (standaloneSignIn) {
         return <main>{children}</main>;
     }
 

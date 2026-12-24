@@ -41,6 +41,17 @@ const localSession = (id: string, day = "Th") =>
     }]);
 
 describe("print cache prefetch for a guest", () => {
+    it.each(["/sign-in", "/staff", "/requests", "/full-timer-tools"])("skips the guest roster while signing in at %s", async path => {
+        const id = nextId("pf-sign-in");
+        installFetch();
+        localSession(id);
+        setCurrentSessionId(id);
+        setStudentsForDay("Th", [student("s1")], id);
+        renderShell(path, auth.guest());
+        await act(async () => undefined);
+        expect(mocks.prefetch).not.toHaveBeenCalled();
+    });
+
     it("runs once with the session's own day when no day is selected: exact argument keys, no stored layout, local custom rosters, and no network", async () => {
         const id = nextId("pf-guest");
         const { calls } = installFetch();
