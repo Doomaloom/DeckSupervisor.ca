@@ -113,7 +113,9 @@ try {
     await peer.getByRole('button', {name:'Logout'}).waitFor();
     await ui.page.getByRole('button', {name:'Logout'}).click();
     await ui.page.waitForURL(`${VITE_URL}/sign-in`);
-    await peer.getByRole('navigation', {name:'Guest navigation'}).waitFor();
+    await peer.waitForURL(`${VITE_URL}/sign-in`);
+    await peer.getByRole('heading', {name:'Sign in', exact:true}).waitFor();
+    assert.equal(await peer.getByRole('navigation', {includeHidden:true}).count(), 0);
     assert.equal(await peer.getByRole('button', {name:/lock workspace|logout/i}).count(), 0);
     await peer.close();
     await ui.page.getByPlaceholder('Email', {exact:true}).fill(supervisor.email);

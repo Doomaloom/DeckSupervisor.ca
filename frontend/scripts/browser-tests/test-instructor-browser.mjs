@@ -181,8 +181,9 @@ try {
         await page.getByRole("button", { name: "Logout", exact: true }).click();
         await page.waitForURL(base + "/sign-in");
         await page.goto(base + "/instructor");
-        await page.getByText("Sign in to Instructor View", { exact: true })
-            .waitFor();
+        await page.waitForURL(base + "/sign-in");
+        await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+        assert.equal(await page.getByRole("navigation", { includeHidden: true }).count(), 0);
         const denied = await context.request.get(
             base + "/api/instructor/sessions",
         );

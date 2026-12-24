@@ -214,6 +214,14 @@ describe("route access gates", () => {
         },
     );
 
+    it("returns to Home if a sign-in destination no longer matches a route", () => {
+        render(<MemoryRouter initialEntries={[{ pathname: "/nope", state: { afterSignIn: true } }]}>
+            <AppRoutes />
+        </MemoryRouter>);
+        expect(screen.getByText("DashboardPage")).toBeVisible();
+        expect(screen.queryByRole("heading", { name: "Page not found" })).toBeNull();
+    });
+
     it("matches case-insensitively and ignores a trailing slash", () => {
         setup("/Sign-In/");
         expect(screen.getByText("SignInPage")).toBeVisible();

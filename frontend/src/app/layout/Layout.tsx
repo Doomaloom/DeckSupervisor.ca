@@ -39,7 +39,7 @@ function Layout({ children }: { children: ReactNode }) {
     }
     const { requestCsvFile, startingSetup, takeImportedSetup } = useCsvImportFlow();
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
-    // Staff and full-time routes show the sign-in form in place for guests.
+    // Keep the guest roster and navigation closed while restricted routes redirect to sign-in.
     const standaloneSignIn = isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path);
     const { selectedSessionId, currentSessionName, showRosterUpload } = useGuestLayoutSession(
         isGuest && !privateUnavailable && !standaloneSignIn,

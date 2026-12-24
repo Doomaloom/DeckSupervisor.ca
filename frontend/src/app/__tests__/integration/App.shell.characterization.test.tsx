@@ -87,7 +87,7 @@ vi.mock("../../../features/decksupervisor/ReportCards/ReportCards.component", ()
 vi.mock("../../../features/decksupervisor/StaffNotes/StaffNotes.component", () => page("StaffNotesPage"));
 vi.mock("../../../features/decksupervisor/FullTimerTools/FullTimerTools.component", () => page("FullTimerToolsPage"));
 vi.mock("../../../features/decksupervisor/Requests/Requests.component", () => page("RequestsPage"));
-vi.mock("../../../shared/pages/SignIn/SignIn.component", () => page("SignInPage"));
+vi.mock("../../../features/decksupervisor/Staff/Staff", () => page("StaffPage"));
 vi.mock("../../../shared/pages/Account/Account.component", () => page("AccountPage"));
 vi.mock("../../../features/decksupervisor/Team/Team.component", () => page("TeamPage"));
 vi.mock("../../../features/decksupervisor/SessionPlanning/SessionPlanning.component", () => page("SessionPlanningPage"));
@@ -97,6 +97,13 @@ const off = { instructor: false, supervisor: false };
 const userA = (extra: Partial<AuthValue> = {}): AuthValue => ({ user: { id: "user-a" }, loading: false, isGuest: false,
     capabilities: { accountId: extra.user?.id ?? "user-a", emailConfirmed: true, roles: [] },
     workflowCapabilities: on, ...extra });
+const programmer = userA({
+    capabilities: {
+        accountId: "user-a",
+        emailConfirmed: true,
+        roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c" }] }],
+    },
+});
 const sessionRecord = (id: string) => ({ id, session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool", start_date: "2026-10-05", end_date: "2026-10-26", weeks: ["2026-10-05"] });
 
 // Recreate these wrappers after resetModules so they share the live router and session contexts.
@@ -210,13 +217,7 @@ describe("shell placement", () => {
         ["/full-timer-tools", "FullTimerToolsPage"],
     ])("%s renders inside CsvImportFlowProvider > Layout", async (path, text) => {
         if (path === "/requests" || path === "/full-timer-tools") {
-            store.set(userA({
-                capabilities: {
-                    accountId: "user-a",
-                    emailConfirmed: true,
-                    roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c" }] }],
-                },
-            }));
+            store.set(programmer);
         }
         await mountAt(path);
         const csv = screen.getByTestId("csv-provider");
@@ -307,7 +308,7 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
     it("shows standalone sign-in to new tabs, without rendering the page or fetching sessions", async () => {
         store.set(cases[1][1]);
         await mountAt("/instructor/my-classes");
-        expect(await screen.findByText("SignInPage")).toBeVisible();
+        expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
         expect(screen.queryByTestId("csv-provider")).toBeNull();
         expect(screen.queryByText("MyClasses")).toBeNull();
         expect(api.fetchInstructorSessions).not.toHaveBeenCalled();
@@ -344,6 +345,36 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
         await mountAt("/");
         expect(screen.queryByText("DashboardPage")).toBeNull();
         expect(screen.getByText("Loading account…")).toBeVisible();
+    });
+});
+
+describe("voluntary sign-in from an active guest visit", () => {
+    const denied = userA({ workflowCapabilities: off });
+
+    it.each([
+        ["/staff", "StaffPage"],
+        ["/requests", "RequestsPage"],
+        ["/full-timer-tools", "FullTimerToolsPage"],
+    ])("returns to %s when allowed and Home otherwise", async (path, destination) => {
+        for (const account of [programmer, denied]) {
+            sessionStorage.setItem("decksupervisor:guest-tab", "chosen");
+            store.set({ user: null, isGuest: true, loading: false, workflowCapabilities: off,
+                signIn: async () => store.set(account) });
+            const url = path + "?source=guest#details";
+            await mountAt(url);
+            expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+            expect(window.location.pathname).toBe("/sign-in");
+            expect(screen.queryByTestId("csv-provider")).toBeNull();
+            const user = userEvent.setup();
+            await user.type(screen.getByLabelText("Email address"), "staff@example.test");
+            await user.type(screen.getByLabelText("Password"), "test-password");
+            await user.click(screen.getByRole("button", { name: "Sign in" }));
+            expect(await screen.findByText(account === programmer ? destination : "DashboardPage")).toBeVisible();
+            expect(window.location.pathname + window.location.search + window.location.hash)
+                .toBe(account === programmer ? url : "/");
+            expect(sessionStorage.getItem("decksupervisor:guest-tab")).toBeNull();
+            cleanup();
+        }
     });
 });
 

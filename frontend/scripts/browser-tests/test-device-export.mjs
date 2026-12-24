@@ -108,6 +108,9 @@ try {
         await page.getByText("Export IDs restored for this session.").waitFor();
     };
     await page.goto(`${base}/device-exports`);
+    await page.waitForURL(`${base}/sign-in`);
+    await page.getByRole("button", { name: "Continue as guest", exact: true }).click();
+    await page.waitForURL(`${base}/device-exports`);
     const originalId = await importGuestRoster();
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("option", { name: "Alex", exact: true }).waitFor({

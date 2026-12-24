@@ -17,6 +17,7 @@ import FullTimerToolsPage from "../features/decksupervisor/FullTimerTools/FullTi
 import RequestsPage from "../features/decksupervisor/Requests/Requests.component";
 import NotFoundPage from "../shared/pages/NotFound/NotFound.component";
 import SignInPage from "../shared/pages/SignIn/SignIn.component";
+import { signInReturnState } from "../shared/pages/SignIn/signInReturnState";
 import AccountPage from "../shared/pages/Account/Account.component";
 import Staff from "../features/decksupervisor/Staff/Staff";
 import { canManageStaff, managesSwimming } from "../state/api/accounts/accountCapabilities";
@@ -32,14 +33,14 @@ function RequireFullTime({
     allowSupervisor?: boolean;
 }) {
     const { isGuest, capabilities, workflowCapabilities } = useAuth();
-    const { state } = useLocation();
+    const location = useLocation();
     if (isGuest) {
-        return <SignInPage />;
+        return <Navigate to="/sign-in" state={signInReturnState(location)} replace />;
     }
     const permitted = managesSwimming(capabilities) ||
         (allowSupervisor && capabilities?.emailConfirmed && workflowCapabilities?.supervisor);
     if (!permitted) {
-        if (state?.afterSignIn) return <Navigate to="/" replace />;
+        if (location.state?.afterSignIn) return <Navigate to="/" replace />;
         return (
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
                 <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
@@ -58,11 +59,14 @@ function RequireFullTime({
 }
 
 function StaffRoute() {
-    const { state } = useLocation();
+    const location = useLocation();
     const { isGuest, loading, capabilities } = useAuth();
     if (loading) return <p role="status">Loading account…</p>;
-    if (isGuest) return <SignInPage />;
-    if (!canManageStaff(capabilities)) return state?.afterSignIn ? <Navigate to="/" replace /> : <p>Staff management is unavailable for this account.</p>;
+    if (isGuest) return <Navigate to="/sign-in" state={signInReturnState(location)} replace />;
+    if (!canManageStaff(capabilities)) {
+        if (location.state?.afterSignIn) return <Navigate to="/" replace />;
+        return <p>Staff management is unavailable for this account.</p>;
+    }
     return <Staff />;
 }
 
@@ -71,8 +75,12 @@ function PrintRoute() {
     return isGuest ? <PrintPage /> : <SessionPrint />;
 }
 
-function AppRoutes() {
+function UnmatchedRoute() {
     const { state } = useLocation();
+    return state?.afterSignIn ? <Navigate to="/" replace /> : <NotFoundPage />;
+}
+
+function AppRoutes() {
     return (
         <Routes>
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -122,7 +130,7 @@ function AppRoutes() {
                     </RequireFullTime>
                 }
             />
-            <Route path="*" element={state?.afterSignIn ? <Navigate to="/" replace /> : <NotFoundPage />} />
+            <Route path="*" element={<UnmatchedRoute />} />
         </Routes>
     );
 }

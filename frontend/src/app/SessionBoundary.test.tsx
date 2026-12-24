@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useContext } from "react";
 import { ClassCountsContext } from "../shared/rosters/classCounts";
-import { Link, MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { notifySessionDataWritten } from "../lib/sessionDataEvents";
 import { setCurrentSessionId } from "../lib/storage/sessionStorage";
@@ -57,6 +57,19 @@ it("keeps the editor closed while the signed-in account is missing permissions",
     expect(screen.getByRole("status")).toHaveTextContent("Loading account");
     expect(screen.queryByLabelText("Editor")).toBeNull();
     expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it.each(["Supervisor", "Instructor"] as const)("checks a %s session before returning to Rosters after sign-in", async role => {
+    render(<MemoryRouter initialEntries={[{ pathname: "/rosters", state: { afterSignIn: true } }]}>
+        <NavigationSessionContext.Provider value={{ loading: false, session: { id: "own", label: "Pool", role } }}>
+            <Routes>
+                <Route path="/" element={<p>Home</p>} />
+                <Route path="/rosters" element={<SessionBoundary><p>Rosters</p></SessionBoundary>} />
+            </Routes>
+        </NavigationSessionContext.Provider>
+    </MemoryRouter>);
+    expect(await screen.findByText(role === "Supervisor" ? "Rosters" : "Home")).toBeVisible();
+    expect(mocks.read).toHaveBeenCalledTimes(role === "Supervisor" ? 1 : 0);
 });
 
 it("rejects supervisor tools after switching to a taught session, including encoded paths", async () => {

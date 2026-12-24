@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { signInReturnState } from "./signInReturnState";
 import { setGuestVisit } from "./guestTab";
@@ -9,7 +9,6 @@ import { useAuth } from "../../../app/providers/AuthContext";
 export function useSignInLogic() {
     const navigate = useNavigate();
     const location = useLocation();
-    const standalone = useMatch("/sign-in");
     const [params] = useSearchParams();
     const { isGuest, signIn, signUp, user } = useAuth();
     const [email, setEmail] = useState("");
@@ -50,13 +49,10 @@ export function useSignInLogic() {
             } else {
                 await signIn(address, secret);
             }
-            // Inline sign-in on a protected route can stay where it is.
-            if (standalone) {
-                // Home mounts the profile prompt even when the return link opens Instructor View.
-                navigate(isSignUp ? "/" : destination, {
-                    replace: true, state: isSignUp ? null : { afterSignIn: true },
-                });
-            }
+            // Home mounts the profile prompt even when the return link opens Instructor View.
+            navigate(isSignUp ? "/" : destination, {
+                replace: true, state: isSignUp ? null : { afterSignIn: true },
+            });
         } catch (error) {
             setErrorMessage(
                 error instanceof Error
