@@ -2,11 +2,13 @@ import { StrictMode } from "react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DashboardPage from "../../features/decksupervisor/Dashboard/Dashboard.component";
+import InstructorLayout from "../../features/instructor/InstructorLayout/InstructorLayout.component";
 import { handleRemoteSignOut, refreshSession } from "../../lib/auth/authClient";
 import SignInPage from "../../shared/pages/SignIn/SignIn.component";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../test/fakeBackend";
 import { act, cleanup, customRender, fireEvent, screen, waitFor } from "../../test/render";
+import Layout from "../layout/Layout";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { DayProvider } from "./DayContext";
 
@@ -153,6 +155,34 @@ it("keeps deep links and later auth checks account-only", async () => {
     await waitFor(() => expect(fake.paths()).toEqual(["/api/account/bootstrap"]));
     await act(async () => { await refreshSession(); });
     expect(fake.paths()).toEqual(["/api/account/bootstrap", "/api/auth/session", "/api/account"]);
+});
+
+it("opens the name prompt on Home after creating an account from an instructor link", async () => {
+    const fake = backend();
+    fake.route("GET /api/account/bootstrap", () => jsonResponse({ session: null }));
+    fake.route("POST /api/auth/sign-up", () => jsonResponse({ session: { user } }));
+    fake.route("GET /api/account", () => jsonResponse({
+        profile: { ...user, first_name: "", last_name: "" },
+        capabilities: { ...account.capabilities, roles: [] },
+    }));
+    customRender(<AuthProvider initialPage="account">
+        <DayProvider>
+            <MemoryRouter initialEntries={["/instructor/my-classes?session=teach"]}>
+                <Routes>
+                    <Route path="/instructor/my-classes" element={<InstructorLayout>Classes</InstructorLayout>} />
+                    <Route path="/sign-in" element={<SignInPage />} />
+                    <Route path="/" element={<Layout>Home</Layout>} />
+                </Routes>
+            </MemoryRouter>
+        </DayProvider>
+    </AuthProvider>);
+    fireEvent.click(await screen.findByRole("link", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: user.email } });
+    fireEvent.change(screen.getByLabelText("Create a password"), { target: { value: "synthetic" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: "Complete your profile" })).toBeVisible();
+    expect(fake.paths()).toEqual(["/api/account/bootstrap", "/api/auth/sign-up", "/api/account"]);
 });
 
 it("does not include instructor data on refresh for a supervisor-only account", async () => {

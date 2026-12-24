@@ -48,7 +48,8 @@ export function useSignInLogic() {
             }
             // Inline sign-in on a protected route can stay where it is.
             if (standalone) {
-                navigate(location.state?.from ?? "/", { replace: true });
+                // Home mounts the profile prompt even when the return link opens Instructor View.
+                navigate(isSignUp ? "/" : location.state?.from ?? "/", { replace: true });
             }
         } catch (error) {
             setErrorMessage(
