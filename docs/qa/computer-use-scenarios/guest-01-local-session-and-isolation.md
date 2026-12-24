@@ -17,17 +17,21 @@ Read the [runner guide](README.md). Use the [disposable CSV copy](setup.md#dispo
 
    The instructor should save without any account-link search.
 
-3. Reload the same tab, then use **Home → Select Existing Session**. Open QA Guest RUN_ID.
+3. Follow the **Home** link without refreshing the page. Choose **Select Existing Session** and open QA Guest RUN_ID.
 
    Only the selected CSV session should appear. Its details and instructor should persist.
 
-4. Use **Sign In** to sign in as SUPERVISOR_A. Inspect both active and past sessions on Home.
+4. Reload the same tab. Follow **Home → Select Existing Session**.
+
+   The tab should still be in guest mode. The list should be empty because guest data stays in page memory.
+
+5. Import QA Guest RUN_ID again, then use **Sign In** to sign in as SUPERVISOR_A. Inspect both active and past sessions on Home.
 
    QA Guest RUN_ID should be absent from both lists.
 
-5. Log out, choose **Continue as guest** and reopen the guest session.
+6. Log out, choose **Continue as guest** and check **Select Existing Session**.
 
-   Its details should remain in this browser. No supervisor-only session should appear.
+   No supervisor-only session should appear.
 
 ## Evidence and result
 
@@ -35,4 +39,4 @@ Capture the guest session before reload and both account-scoped session lists. R
 
 ## Cleanup
 
-Use **Manage Session → Delete Session** only for QA Guest RUN_ID. Leave other browser data intact.
+Close the dedicated guest tab to discard any remaining in-memory data. Leave other browser data intact.
