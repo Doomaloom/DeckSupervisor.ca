@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     session: vi.fn(),
     workspace: vi.fn(),
     guest: vi.fn(() => <p>Guest download</p>),
-    signedIn: vi.fn(() => <p>Private screen</p>),
+    signedIn: vi.fn((_props: unknown) => <p>Private screen</p>),
 }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: mocks.auth }));
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
@@ -134,4 +134,24 @@ it("routes supervisors to automatic sharing and preserves dual-role teaching del
     mocks.session.mockReturnValue({ ...teaching, detail: { session, access: { mode: "oversight", linked: true } } });
     page.rerender(<DeviceExportPage />);
     expect(screen.getByText("Private screen")).toBeVisible();
+});
+
+it("explains supervisor coverage and limits a linked instructor to assigned teaching classes", () => {
+    mocks.auth.mockReturnValue({ ...account, workflowCapabilities: { instructor: true, supervisor: true } });
+    const access = { mode: "covering", supervisorWindowEnd: new Date(Date.now() + 60_000).toISOString() };
+    const assigned = { id: "mine", assigned: true };
+    const classes = [assigned, { id: "covered", supervisor_covered: true, assigned: false }];
+    const covering = (linked: boolean) => ({
+        ...current("covering"), detail: { session, access: { ...access, linked }, classes },
+    });
+    mocks.session.mockReturnValue(covering(false));
+    const page = render(<DeviceExportPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/ask the session supervisor/i);
+    expect(screen.queryByText("Supervisor codes")).toBeNull();
+    expect(mocks.signedIn).not.toHaveBeenCalled();
+
+    mocks.session.mockReturnValue(covering(true));
+    page.rerender(<DeviceExportPage />);
+    expect(screen.getByText("Private screen")).toBeVisible();
+    expect(mocks.signedIn.mock.lastCall?.[0]).toMatchObject({ detail: { classes: [assigned] } });
 });

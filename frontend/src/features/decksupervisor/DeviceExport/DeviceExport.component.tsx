@@ -18,6 +18,9 @@ export default function DeviceExportPage() {
     if (viewModel.view === "loading") {
         return <p role="status">Loading selected session…</p>;
     }
+    if (viewModel.view === "coverage") {
+        return <p role="alert">Supervisor coverage does not include session export codes. Ask the session supervisor to share them.</p>;
+    }
     if (viewModel.view === "empty") {
         return (
             <PageShell maxWidth="5xl" className="min-w-0">

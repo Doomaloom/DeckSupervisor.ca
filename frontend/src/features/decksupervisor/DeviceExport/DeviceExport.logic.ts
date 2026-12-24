@@ -74,6 +74,14 @@ export function useDeviceExportLogic() {
         detail.access.mode === access.mode &&
         ["responsible", "oversight", "linked", "covering"].includes(access.mode)
     ) {
+        // Supervisor coverage can span only part of the session and grants no
+        // setup read. Keep a simultaneous teaching assignment scoped to its classes.
+        if (access.mode === "covering" && detail.access.supervisorWindowEnd) {
+            const teaching = detail.access.linked || Date.parse(detail.access.instructorWindowEnd ?? "") > Date.now();
+            if (!teaching) return { view: "coverage" as const };
+            const classes = detail.classes.filter(row => row.assigned === true);
+            return { view: "private" as const, key, sessionId, detail: { ...detail, classes }, supervisor: false };
+        }
         const role = getSessionRole({ ...detail.session, ...detail.access, access: access.mode });
         const supervisor = workflowCapabilities?.supervisor === true &&
             (role === "Supervisor" || role === "Oversight");
