@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	idle     = 10 * time.Minute
+	idle     = 15 * time.Minute
 	absolute = 12 * time.Hour
 )
 
@@ -66,7 +66,7 @@ func TestForegroundActivityExtendsIdle(t *testing.T) {
 	srv := startApp(t, "legacy", serverOpts{clock: clk})
 	b := signedIn(t, srv.URL, "plain")
 	for i := 0; i < 6; i++ {
-		clk.Advance(9 * time.Minute)
+		clk.Advance(10 * time.Minute)
 		if r := b.do("GET", "/api/staff/link", nil); r.Status != 200 {
 			t.Fatalf("activity %d: %d", i, r.Status)
 		}
@@ -85,7 +85,7 @@ func TestAccountBootstrapIsForegroundActivity(t *testing.T) {
 				t.Fatalf("unauthenticated bootstrap: %d", r.Status)
 			}
 			b := signedIn(t, srv.URL, "plain")
-			clk.Advance(9 * time.Minute)
+			clk.Advance(14 * time.Minute)
 			r := b.do("GET", path, nil)
 			if r.Status != 200 || !strings.Contains(r.Body, `"account":`) || strings.Contains(r.Body, `"home":`) {
 				t.Fatalf("deep link bootstrap: %d", r.Status)
@@ -94,7 +94,7 @@ func TestAccountBootstrapIsForegroundActivity(t *testing.T) {
 			if r := b.do("GET", "/api/auth/session", nil); r.Status != 200 {
 				t.Fatalf("foreground account read did not refresh activity: %d", r.Status)
 			}
-			clk.Advance(8 * time.Minute)
+			clk.Advance(13 * time.Minute)
 			expectExpired(t, b, "bootstrap at the idle limit", b.do("GET", path+"?include=home", nil))
 		})
 	}
@@ -110,7 +110,7 @@ func TestBackgroundRefreshIsNotActivity(t *testing.T) {
 			if r := b.do("GET", "/api/auth/session", nil); r.Status != 200 {
 				t.Fatalf("background refresh: %d %s", r.Status, r.Body)
 			}
-			clk.Advance(4 * time.Minute) // 10 minutes after sign-in, 4 after the refresh
+			clk.Advance(9 * time.Minute) // 15 minutes after sign-in, 9 after the refresh
 			expectExpired(t, b, "foreground after background", b.do("GET", "/api/staff/link", nil))
 
 			// The refresh endpoint itself reports an ended session.
@@ -153,7 +153,7 @@ func TestTwoTabsBothEnd(t *testing.T) {
 	tab1 := signedIn(t, srv.URL, "plain")
 	tab2 := &browser{t: t, base: srv.URL, client: tab1.client, origin: allowedOrigin} // same cookie jar
 	// Both tabs left alone: each polls the background refresh every minute.
-	for i := 0; i < 9; i++ {
+	for i := 0; i < 14; i++ {
 		clk.Advance(time.Minute)
 		if tab1.do("GET", "/api/auth/session", nil).Status != 200 || tab2.do("GET", "/api/auth/session", nil).Status != 200 {
 			t.Fatalf("poll %d", i)
@@ -228,13 +228,13 @@ func TestOldEnvelopeCannotExtendSession(t *testing.T) {
 	srv := startApp(t, "legacy", serverOpts{clock: clk})
 	b := signedIn(t, srv.URL, "plain")
 	access, refresh, old := b.cookie("decksupervisor_access_token"), b.cookie("decksupervisor_refresh_token"), b.cookie("decksupervisor_session")
-	clk.Advance(9 * time.Minute)
+	clk.Advance(14 * time.Minute)
 	b.do("GET", "/api/staff/link", nil) // activity: a newer envelope is issued
 	fresh := b.cookie("decksupervisor_session")
 	if fresh == old {
 		t.Fatal("activity did not renew the envelope")
 	}
-	clk.Advance(2 * time.Minute) // 11 minutes since sign-in, 2 since activity
+	clk.Advance(2 * time.Minute) // 16 minutes since sign-in, 2 since activity
 	use := func(env string) reply {
 		return newBrowser(t, srv.URL).raw("GET", "/api/staff/link", nil, map[string]string{"Cookie": "decksupervisor_access_token=" + access + "; decksupervisor_refresh_token=" + refresh + "; decksupervisor_session=" + env})
 	}

@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -82,6 +83,7 @@ func (w *writer) expire() {
 		cancel()
 	}
 	w.ResponseWriter.Header().Set("Cache-Control", "no-store")
+	w.ResponseWriter.Header().Set("X-Session-Remaining-Ms", "0")
 	w.clearAll()
 	w.sent = true
 	http.Error(w.ResponseWriter, "Unauthorized", http.StatusUnauthorized)
@@ -145,7 +147,9 @@ func (w *writer) prepare(code int) {
 			_, _ = w.ResponseWriter.Write([]byte("Unauthorized\n"))
 			return
 		}
-		if extend {
+		if !extend {
+			w.remaining(w.env, now)
+		} else {
 			e := w.env
 			e.ACT = ms(now)
 			w.issue(e, now)
@@ -154,10 +158,20 @@ func (w *writer) prepare(code int) {
 		e := w.env
 		e.ACT = ms(now)
 		w.issue(e, now)
+	case w.haveEnv:
+		w.remaining(w.env, now)
 	}
 }
 
+// A passive check may observe a later activity time from another tab.
+// Report the server's remaining window without renewing either deadline.
+func (w *writer) remaining(e envelope, now time.Time) {
+	deadline := min(e.IAT+w.g.absolute.Milliseconds(), e.ACT+w.g.idle.Milliseconds())
+	w.ResponseWriter.Header().Set("X-Session-Remaining-Ms", strconv.FormatInt(max(0, deadline-ms(now)), 10))
+}
+
 func (w *writer) issue(e envelope, now time.Time) {
+	w.remaining(e, now)
 	remain := time.Duration(e.IAT)*time.Millisecond + w.g.absolute - time.Duration(ms(now))*time.Millisecond
 	secs := int(remain / time.Second)
 	if secs < 1 {

@@ -15,7 +15,7 @@ every handler, every golden and the legacy binary are unchanged (`go test ./test
 | `LOOKUP_RATE_PER_MINUTE`, `LOOKUP_RATE_PER_HOUR` | default 10 and 60 targeted lookups per account (whole numbers, minute not above hour). |
 | `ALLOWED_ORIGINS` | new mode, required: an entry naming the default port (`https://host:443`, `http://host:80`) is refused with a clear error (browsers never send it, so it would never match); comma-separated exact origins (`scheme://host[:port]`). No wildcard, path, query or user info; scheme and host are lower-cased. Also becomes the CORS allow-list unless the caller supplied one. |
 | `SESSION_ENVELOPE_KEY` | new mode, required: 32 random bytes, base64; all-zero or a repeated 1, 2, 4, 8 or 16 byte block is refused. HMAC key of the session envelope. |
-| `SESSION_IDLE_TIMEOUT` | default `10m` (Go duration, at least 1 s). |
+| `SESSION_IDLE_TIMEOUT` | default `15m` (Go duration, at least 1 s). |
 | `SESSION_ABSOLUTE_TIMEOUT` | default `12h`, at most 30 days, never below the idle limit. |
 
 Validation (`config.Config.NewMode`) happens once at start-up in `app.New` and `candidate.NewStandalone`

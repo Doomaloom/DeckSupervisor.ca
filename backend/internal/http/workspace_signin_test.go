@@ -93,7 +93,7 @@ func TestWorkspaceSignInPreservesLiveEnvelopeAndRenewsExpiredSession(t *testing.
 	if len(verify(initial)) != 0 || grants.Load() != 2 || retirements.Load() != 1 {
 		t.Fatal("live session was replaced or password was not checked")
 	}
-	now = now.Add(10 * time.Minute)
+	now = now.Add(15 * time.Minute)
 	if len(verify(initial)) == 0 || grants.Load() != 3 || retirements.Load() != 1 {
 		t.Fatal("expired envelope was not renewed after verification")
 	}

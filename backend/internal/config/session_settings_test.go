@@ -24,7 +24,7 @@ func TestServerSettings(t *testing.T) {
 		}
 	}
 	m, err := load(good).SessionSettings()
-	if err != nil || m.Idle != 10*time.Minute || m.Absolute != 12*time.Hour || m.AllowedOrigins[0] != "https://app.example.test" {
+	if err != nil || m.Idle != 15*time.Minute || m.Absolute != 12*time.Hour || m.AllowedOrigins[0] != "https://app.example.test" {
 		t.Fatalf("%+v %v", m, err)
 	}
 	with := func(k, v string) Config {

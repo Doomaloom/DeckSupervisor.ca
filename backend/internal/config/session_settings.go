@@ -19,7 +19,7 @@ const (
 	EnvSessionAbsolute  = "SESSION_ABSOLUTE_TIMEOUT"
 	EnvLookupPerMinute  = "LOOKUP_RATE_PER_MINUTE"
 	EnvLookupPerHour    = "LOOKUP_RATE_PER_HOUR"
-	DefaultSessionIdle  = 10 * time.Minute
+	DefaultSessionIdle  = 15 * time.Minute
 	DefaultSessionAbs   = 12 * time.Hour
 	maxSessionAbsolute  = 30 * 24 * time.Hour
 	minSessionTimeout   = time.Second
