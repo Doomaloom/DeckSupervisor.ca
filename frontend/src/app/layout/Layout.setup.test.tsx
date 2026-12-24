@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SwimmingDashboard from "../../features/decksupervisor/Dashboard/SwimmingDashboard";
 import { encryptHandoffPayload } from "../../features/decksupervisor/Rosters/HandoffPanel";
 import SchematicPage from "../../features/decksupervisor/Schematic/Schematic.component";
-import { SessionPage } from "../../features/decksupervisor/Setup/SessionSetup";
+import { SessionPage, SessionPrint } from "../../features/decksupervisor/Setup/SessionSetup";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { getCurrentSessionId, setCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { SessionBoundary } from "../SessionBoundary";
@@ -66,6 +66,7 @@ function open(path: string) {
                 <Route path="/session" element={<SessionPage guided={false} />} />
                 <Route path="/setup" element={<SessionPage guided />} />
                 <Route path="/schematic" element={<SchematicPage />} />
+                <Route path="/print" element={<SessionPrint />} />
                 <Route path="/rosters" element={<p>Rosters page</p>} />
             </Routes>
         </SessionBoundary>
@@ -162,6 +163,24 @@ it("exits Build the schematic to the regular schematic without restarting setup"
     await screen.findByRole("link", { name: "Switch session on Home" });
     expect(screen.getByRole("link", { name: "Schematic" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "Exit setup" })).toBeNull();
+});
+
+it("returns to Past sessions when leaving Print for an archived session", async () => {
+    const archived = { ...session, archived_at: "2026-01-01" };
+    const detail = { ...board.detail, session: archived };
+    installFetch({
+        [mine]: { sessions: [{ ...archived, access: "responsible" }] },
+        [setup]: { detail, record: null, progress: null },
+        "/api/sessions/current/own": { ...detail, print: { record: null, pending_updates: 0 },
+            edits: { classes: [], enrolments: [] } },
+    });
+    open("/?past=1");
+    fireEvent.click(await screen.findByRole("button", { name: /Maple/ }));
+    fireEvent.click(await screen.findByRole("link", { name: "Print centre" }));
+    await screen.findByText("All caught up. No reprints waiting.");
+    fireEvent.click(screen.getByRole("link", { name: "Leave print centre" }));
+    expect(screen.getByTestId("location").textContent).toBe("/?past=1");
+    expect(await screen.findByRole("button", { name: /Maple/ })).toHaveTextContent("Archived");
 });
 
 it("revalidates on retry and rejects a mismatched session before opening private records", async () => {
