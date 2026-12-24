@@ -697,6 +697,3 @@ func (s *server) tabletResults(w http.ResponseWriter, r *http.Request) {
 	}
 	s.api.Results(w, clone)
 }
-func (s *server) retiredTabletRedeem(w http.ResponseWriter, r *http.Request) {
-	http.Error(w, "Not found", 404)
-}

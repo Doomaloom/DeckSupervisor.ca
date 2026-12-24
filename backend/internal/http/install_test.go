@@ -78,9 +78,6 @@ func TestRegisteredRoutesAndUnavailableResponses(t *testing.T) {
 		"PATCH /api/session-reports/{id}":                                       unsupported,
 		"DELETE /api/session-reports/{id}":                                      unsupported,
 		"POST /api/report-cards/sync":                                           unsupported,
-		"POST /api/device-shares":                                               unsupported,
-		"POST /api/device-shares/{id}/heartbeat":                                unsupported,
-		"POST /api/device-shares/{id}/close":                                    unsupported,
 		"PATCH /api/sessions/{sessionId}/instructor-assignments/{assignmentId}": unsupported,
 		"POST /api/session-shares":                                              retired,
 		"GET /api/session-shares/today":                                         retired,
@@ -90,7 +87,7 @@ func TestRegisteredRoutesAndUnavailableResponses(t *testing.T) {
 		"POST /api/custom-rosters/resolve":                                      retired,
 		"GET /api/sessions/{sessionId}/linkable-profiles":                       retired,
 		"GET /api/sessions/{sessionId}/instructor-assignments":                  retired,
-		"POST /api/device-shares/redeem":                                        {http.StatusNotFound, "Not found\n"},
+		"POST /api/device-shares/redeem":                                        {http.StatusBadRequest, string(authz.ErrInvalid.Body())},
 	}
 	r := httpapi.NewRouterFor(testAPI(""))
 	placeholder := regexp.MustCompile("[{][^/]+[}]")

@@ -24,6 +24,7 @@ type server struct {
 	api           *handlers.API
 	lookups       *limiter
 	tablet        *tabletrendezvous.Store
+	shares        exportStore
 	tabletMu      sync.Mutex
 	tabletPending map[string]tabletApproval
 }
@@ -146,10 +147,11 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		FirstName string  `json:"first_name"`
-		LastName  string  `json:"last_name"`
-		Location  *string `json:"location"`
-		Include   string  `json:"include"`
+		InstructorSearch *bool   `json:"instructor_search"`
+		FirstName        string  `json:"first_name"`
+		LastName         string  `json:"last_name"`
+		Location         *string `json:"location"`
+		Include          string  `json:"include"`
 	}
 	if !decode(w, r, &body, true) {
 		return
@@ -159,7 +161,13 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		loc = *body.Location
 	}
 	var row authz.AccountProfile
-	if err := c.RPC(r.Context(), "update_my_profile", map[string]any{"p_first_name": body.FirstName, "p_last_name": body.LastName, "p_preferred_location": loc}, &row); err != nil {
+	rpc := "update_my_profile"
+	args := map[string]any{"p_first_name": body.FirstName, "p_last_name": body.LastName, "p_preferred_location": loc}
+	if body.InstructorSearch != nil {
+		rpc = "update_my_profile_preferences"
+		args["p_search"] = *body.InstructorSearch
+	}
+	if err := c.RPC(r.Context(), rpc, args, &row); err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
@@ -202,6 +210,16 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	w.Header().Set("Cache-Control", "no-store")
+	if q.Get("purpose") == authz.PurposeSessionLink && q.Has("name") {
+		accounts, err := authz.SearchInstructorAccounts(r.Context(), c, q.Get("context"), q.Get("name"))
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"accounts": accounts})
+		return
+	}
 	a, err := authz.LookupAccount(r.Context(), c, q.Get("email"), q.Get("purpose"), q.Get("context"))
 	if err != nil {
 		fail(w, authz.Map(err))
