@@ -133,3 +133,52 @@ dialog button { float:right }
     .sum strong { font-size:28px }
     #review { padding:11px }
 }
+
+/* Card comparison. Keep previous counts in a single session-wide review. */
+.lab strong a { color:var(--accent); text-underline-offset:3px }
+.lab:not(.card-study) strong span { padding:0 10px 0 0; border:0; border-right:1px solid var(--line) }
+.card-study #variants a { padding-inline:12px }
+.card-study #variants a:last-child { border:1px solid var(--line); margin-left:8px }
+.refined #review {
+    background:transparent; border:0; border-radius:0; padding:0; box-shadow:none;
+}
+.refined .summary-line,.refined .summary-line h2 { display:flex; align-items:center }
+.refined .summary-line { gap:16px }
+.refined .summary-line h2 { font-size:16px; font-weight:500; gap:9px }
+.refined .summary-line strong { font-size:23px; font-weight:600 }
+.refined .summary-line span { color:var(--muted); font-size:14px }
+.refined #save { width:auto; padding:8px 16px; min-height:40px }
+#comparison { width:min(460px,94%); margin:auto }
+#comparison h2 { font-size:20px; padding-top:4px }
+#comparison table { border-collapse:collapse; width:100%; margin:20px 0; text-align:right }
+#comparison th,#comparison td { padding:9px 4px }
+#comparison thead { color:var(--muted); font-size:14px }
+#comparison th { font-weight:500 }
+#comparison tr { border-bottom:1px solid var(--line) }
+#comparison tr :first-child { text-align:left }
+#comparison strong { color:var(--accent); font-weight:600 }
+#comparison tfoot { background:var(--wash); font-weight:600 }
+.review-actions { display:flex; justify-content:flex-end; gap:12px }
+.review-actions button { width:auto; height:auto; min-height:44px; padding:10px 14px; font-size:14px; font-weight:500 }
+#confirm { background:var(--accent); color:var(--on-action) }
+#confirm:hover { filter:brightness(.9) }
+@media (max-width:960px) {
+    .card-study #variants a { padding-inline:7px }
+    .refined .summary-line { flex-direction:column; align-items:start; gap:0 }
+    .refined .summary-line span { font-size:13px }
+}
+@media (max-width:767px) {
+    .card-study #variants a { padding-inline:3px; min-height:38px }
+    .card-study #variants a:last-child { margin-left:2px }
+    .refined #save { padding-inline:11px; min-height:44px }
+}
+@media (max-width:400px) {
+    .card-study #variants a { padding-inline:1px; font-size:12px }
+    #comparison { padding:14px }
+    #comparison table,#comparison thead { font-size:13px }
+    #comparison th,#comparison td { padding-inline:2px }
+    .review-actions { gap:4px }
+    .review-actions button { padding-inline:9px }
+    .refined .summary-line span { font-size:12px }
+    .refined #save { font-size:13px }
+}

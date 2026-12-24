@@ -6,7 +6,8 @@ import cards from './cards.js';
 import { icon } from './icons.js';
 import { bookings, roster } from './roster.js';
 
-const variants = [
+const cardStudy = new URLSearchParams(location.search).get('study') === 'cards';
+const variants = cardStudy ? (await import('./variants/index.js')).default : [
     ['ledger', 'Ledger', 'list', ledger],
     ['matrix', 'Matrix', 'grid', matrix],
     ['focus', 'By instructor', 'focus', focus],
@@ -67,24 +68,26 @@ function render() {
         else link.removeAttribute('aria-current');
     }
     const guest = role.value === 'Guest';
+    const refined = cardStudy && slug !== 'original';
+    document.body.classList.toggle('refined', refined);
     const data = roster(saved);
     const { rows, total, savedTotal } = data;
     const changes = rows.filter(r => r.total !== r.saved).length;
     const reviewText = guest ? 'Booked swimmers · Saturday' :
         saved ? 'Saved for this session' : `${savedTotal} saved · ${changes} instructors changed`;
-    get('#review').innerHTML = `
+    get('#review').innerHTML = refined ? `
+        <div class="summary-line">
+            <h2>${guest ? 'Report cards' : 'Payroll total'} <strong>${total}</strong></h2>
+            ${guest || saved ? '' : `<span>${changes} instructors changed</span>`}
+        </div>
+        ${guest ? '' : saved ? `<span class="saved">${icon('check')} Counts saved</span>` :
+            '<button id="save">Review and save</button>'}` : `
         <div class="sum"><strong>${total}</strong><div>
         <h2>${guest ? 'Report cards' : 'Calculated payroll total'}</h2>
         <p>${reviewText}</p></div></div>
         ${guest ? '' : saved ? `<span class="saved">${icon('check')} Counts saved</span>` :
             '<button id="save">Save calculated counts</button>'}`;
-    if (get('#save')) get('#save').onclick = () => {
-        saved = true;
-        render();
-        get('#review').tabIndex = -1;
-        get('#review').focus({ preventScroll: true });
-        announce('Sample counts saved in this preview only.');
-    };
+    if (get('#save')) get('#save').onclick = refined ? () => review(data) : save;
     mount(get('#counts'), { ...data, guest, saved, icon });
     const prior = [26, 31, 28, 36, 18, 14];
     const termTotal = savedTotal + prior.reduce((a, b) => a + b, 0);
@@ -92,6 +95,26 @@ function render() {
         <details><summary>Centre and term totals · ${termTotal} saved</summary>
         <p>Cedar Pool · Winter 2040</p>
         ${rows.map((r, i) => `<div>${r.name}<b>${r.saved + prior[i]}</b></div>`).join('')}</details>` : '';
+}
+
+function review({ rows, total, savedTotal }) {
+    get('#comparison-data').innerHTML = `<table aria-label="Saved and calculated payroll totals">
+        <thead><tr><th>Instructor</th><th>Saved</th><th>Calculated</th></tr></thead>
+        <tbody>${rows.map(r => `<tr>
+            <th scope="row">${r.name}</th><td>${r.saved}</td>
+            <td>${r.saved === r.total ? r.total : `<strong>${r.total}</strong>`}</td>
+        </tr>`).join('')}</tbody>
+        <tfoot><tr><th scope="row">Total</th><td>${savedTotal}</td><td>${total}</td></tr></tfoot>
+    </table>`;
+    get('#comparison').showModal();
+}
+
+function save() {
+    saved = true;
+    render();
+    get('#review').tabIndex = -1;
+    get('#review').focus({ preventScroll: true });
+    announce('Sample counts saved in this preview only.');
 }
 
 function menu(open) {
@@ -102,8 +125,18 @@ function menu(open) {
     get('#menu').innerHTML = icon(open ? 'close' : 'menu', 24);
 }
 
+if (cardStudy) {
+    get('.lab strong span').textContent = 'Card designs';
+    get('.lab').classList.add('card-study');
+} else {
+    get('.lab strong').innerHTML = '<span>DEC-85</span><a href="?study=cards">Refine cards</a>';
+}
 get('#variants').innerHTML = variants.map(([id, label, glyph]) =>
-    `<a href="#${id}">${icon(glyph)}${label}</a>`).join('');
+    `<a href="#${id}">${glyph ? icon(glyph) : ''}${label}</a>`).join('');
+get('#comparison form button').innerHTML = icon('close');
+get('#cancel').onclick = () => get('#comparison').close();
+get('#confirm').onclick = () => { get('#comparison').close(); save(); };
+get('#comparison').onclose = () => get('#comparison-data').replaceChildren();
 get('#reset').innerHTML = icon('restart', 20);
 get('#reset').onclick = () => {
     saved = false;
