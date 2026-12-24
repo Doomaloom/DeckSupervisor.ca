@@ -5,7 +5,7 @@ import { gate } from "../../../test/fakeBackend";
 import { SupervisorExport } from "./SupervisorExport";
 
 const mocks = vi.hoisted(() => ({
-    setup: vi.fn(), registry: vi.fn(), roster: vi.fn(), plans: vi.fn(), publish: vi.fn(), close: vi.fn(),
+    setup: vi.fn(), registry: vi.fn(), roster: vi.fn(), plans: vi.fn(), publish: vi.fn(), renew: vi.fn(), close: vi.fn(),
     clear: () => {},
     workspace: { isLocked: false, accountId: "account", workspace: {}, onClear: (callback: () => void) => {
         mocks.clear = callback;
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     } },
 }));
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
-vi.mock("../../../lib/api/devices/exports", () => ({ publishExports: mocks.publish, closeExports: mocks.close }));
+vi.mock("../../../lib/api/devices/exports", () => ({ publishExports: mocks.publish, renewExports: mocks.renew, closeExports: mocks.close }));
 vi.mock("../../../lib/api/sessions/setup", () => ({ getSessionSetup: mocks.setup }));
 vi.mock("../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: mocks.plans }));
 vi.mock("../../../lib/api/results/results", () => ({ fetchResultRegistry: mocks.registry }));
@@ -51,6 +51,7 @@ beforeEach(() => {
     mockSession(names);
     mocks.plans.mockResolvedValue({ plans: [] });
     mocks.publish.mockResolvedValue({ ...host, codes });
+    mocks.renew.mockResolvedValue(undefined);
     mocks.close.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -131,12 +132,48 @@ it("suspends on pagehide and resumes the same window on reload, then clears on l
     expect(mocks.close).toHaveBeenCalledWith(host, true);
     page.unmount();
     vi.stubGlobal("performance", { now: () => 1, getEntriesByType: () => [{ type: "reload" }] });
+    const rotated = { ...host, hostToken: "replacement" };
+    const confirming = gate<void>();
+    mocks.publish.mockResolvedValueOnce({ ...rotated, codes });
+    mocks.renew.mockReturnValueOnce(confirming.promise);
     render(show());
+    await waitFor(() => expect(mocks.renew).toHaveBeenCalledWith("session", rotated, expect.any(AbortSignal)));
+    expect(screen.queryByText("012345")).toBeNull();
+    confirming.release();
     await screen.findByText("012345");
     expect(mocks.publish).toHaveBeenLastCalledWith("session", expect.any(Array), host);
     act(() => mocks.clear());
     expect(screen.queryByText("012345")).toBeNull();
-    expect(mocks.close).toHaveBeenLastCalledWith(host);
+    expect(mocks.close).toHaveBeenLastCalledWith(rotated);
+});
+
+it("closes the previous host if a reload response is lost after leaving", async () => {
+    const delayed = gate<Response>();
+    mocks.publish.mockReturnValueOnce(delayed.promise);
+    sessionStorage.setItem("device-export:account:session", JSON.stringify(host));
+    vi.stubGlobal("performance", { now: () => 1, getEntriesByType: () => [{ type: "reload" }] });
+    const page = render(show());
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith("session", expect.any(Array), host));
+    page.unmount();
+    await act(async () => delayed.fail(new Error("Connection lost")));
+    expect(mocks.close).toHaveBeenCalledWith(host);
+    expect(mocks.renew).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("device-export:account:session")).toBeNull();
+});
+
+it("clears codes after a stalled heartbeat and stops renewing even if close fails", async () => {
+    vi.useFakeTimers();
+    mocks.renew.mockReturnValueOnce(gate<void>().promise);
+    mocks.close.mockRejectedValueOnce(new Error("Connection lost"));
+    await act(async () => { render(show()); });
+    expect(screen.getByText("012345")).toBeVisible();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(mocks.renew).toHaveBeenCalledTimes(1);
+    expect(mocks.renew.mock.calls[0][2].aborted).toBe(true);
+    expect(mocks.close).toHaveBeenCalledWith(host);
+    expect(screen.queryByText("012345")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(/interrupted/);
+    expect(sessionStorage.getItem("device-export:account:session")).toBeNull();
 });
 
 it("closes a late publication even if the page has already unmounted", async () => {
@@ -153,7 +190,8 @@ it("waits for an explicit refresh at five minutes", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse(host.expiresAt) - 300_000);
     await act(async () => { render(show()); });
-    act(() => vi.advanceTimersByTime(299_999));
+    await act(async () => vi.advanceTimersByTimeAsync(299_999));
+    expect(mocks.renew).toHaveBeenCalledTimes(14);
     expect(screen.getByText("012345")).toBeVisible();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByText("012345")).toBeNull();

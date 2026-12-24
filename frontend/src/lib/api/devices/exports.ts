@@ -12,6 +12,14 @@ export function publishExports(sessionId: string, packages: { instructorId: stri
     });
 }
 
+export function renewExports(sessionId: string, host: Host, signal: AbortSignal) {
+    return request<void>(`${base}/${encodeURIComponent(host.id)}/heartbeat`, {
+        method: "POST",
+        body: { sessionId, hostToken: host.hostToken },
+        signal,
+    });
+}
+
 export function closeExports(host: Host, suspend = false) {
     return request<void>(`${base}/${encodeURIComponent(host.id)}/close`, {
         method: "POST",

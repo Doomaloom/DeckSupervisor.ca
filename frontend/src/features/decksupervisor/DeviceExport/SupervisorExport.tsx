@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
-import { closeExports, publishExports, type Host, type Sharing } from "../../../lib/api/devices/exports";
+import { closeExports, publishExports, renewExports, type Host, type Sharing } from "../../../lib/api/devices/exports";
 import { getSessionSetup } from "../../../lib/api/sessions/setup";
 import { checklist } from "../Setup/checklist";
 import { maxExportInstructors, prepareSupervisorPackages } from "./services/prepareSupervisorPackages";
 
-type Status = "loading" | "unfinished" | "failed" | "expired" | "capacity" | "busy" | { duplicate: string } | Sharing;
+type Status = "loading" | "unfinished" | "failed" | "expired" | "interrupted" | "capacity" | "busy" | { duplicate: string } | Sharing;
+
+// The server closes an unattended share after one minute. Allow time for a
+// slow response, and never show codes indefinitely during a network outage.
+const heartbeatMs = 20_000;
 
 export function SupervisorExport({ sessionId }: { sessionId: string }) {
     const workspace = usePrivateWorkspace();
@@ -17,19 +21,22 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
         if (workspace.isLocked) return;
         const key = `device-export:${workspace.accountId}:${sessionId}`;
         const controller = new AbortController();
+        const { signal } = controller;
         let timer: number | undefined;
+        let heartbeat: number | undefined;
         let host: Host | undefined;
         let hidden = false;
         setStatus("loading");
 
-        function stop() {
+        function stop(suspend = false) {
             controller.abort();
             window.clearTimeout(timer);
-            if (host && !hidden) {
-                void closeExports(host).catch(() => {});
-                sessionStorage.removeItem(key);
-                host = undefined;
-            }
+            window.clearTimeout(heartbeat);
+            if (!host) return;
+            if (suspend) void closeExports(host, true).catch(() => {});
+            else void closeExports(host).catch(() => {});
+            if (!suspend) sessionStorage.removeItem(key);
+            host = undefined;
         }
         function expire() {
             stop();
@@ -37,25 +44,34 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
         }
         function hide() {
             hidden = true;
-            controller.abort();
-            window.clearTimeout(timer);
-            if (host) void closeExports(host, true).catch(() => {});
+            stop(true);
         }
         function restore(event: PageTransitionEvent) {
             if (event.persisted) retry(n => n + 1);
         }
 
-        async function start() {
-            const { signal } = controller;
-            const { detail, record, progress } = await getSessionSetup(sessionId, signal);
+        function interrupted() {
             if (signal.aborted) return;
-            if (detail.session.id !== sessionId || detail.session.archived_at || !progress ||
-                (record && record.session_id !== sessionId)) throw new Error();
-            if (!checklist({ detail, record, progress }).complete) {
-                setStatus("unfinished");
-                return;
+            stop();
+            setStatus("interrupted");
+        }
+        async function renew() {
+            if (!host || signal.aborted) return;
+            heartbeat = window.setTimeout(interrupted, heartbeatMs);
+            try {
+                await renewExports(sessionId, host, signal);
+                if (signal.aborted) return;
+                window.clearTimeout(heartbeat);
+                heartbeat = window.setTimeout(renew, heartbeatMs);
+            } catch {
+                interrupted();
             }
+        }
 
+        async function start() {
+            // Skip a discarded StrictMode mount before taking the saved handle.
+            await Promise.resolve();
+            if (signal.aborted) return;
             // Keep only the host handle in this tab. Reload rechecks the current
             // setup, roster and plans before the server resumes the same codes.
             const saved = sessionStorage.getItem(key);
@@ -69,6 +85,15 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                     void closeExports(JSON.parse(saved) as Host).catch(() => {});
                 }
             }
+            const { detail, record, progress } = await getSessionSetup(sessionId, signal);
+            if (signal.aborted) return;
+            if (detail.session.id !== sessionId || detail.session.archived_at || !progress ||
+                (record && record.session_id !== sessionId)) throw new Error();
+            if (!checklist({ detail, record, progress }).complete) {
+                stop();
+                setStatus("unfinished");
+                return;
+            }
             const prepared = await prepareSupervisorPackages(detail, workspace, signal);
             if (signal.aborted) return;
             if (prepared.issue) {
@@ -77,9 +102,10 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
                 return;
             }
             // Let publication finish even on navigation so late shares can be closed.
+            const resuming = !!host;
             const result = await publishExports(sessionId, prepared.packages, host);
             if (signal.aborted) {
-                void closeExports(result).catch(() => {});
+                if (!hidden || !resuming) void closeExports(result).catch(() => {});
                 return;
             }
             const { id, hostToken, expiresAt } = result;
@@ -88,7 +114,11 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
             const remaining = Date.parse(expiresAt) - Date.now();
             if (!(remaining > 0)) return expire();
             timer = window.setTimeout(expire, remaining);
-            setStatus(result);
+            // A replacement page must confirm the rotated handle before the
+            // server will release the existing codes to tablets again.
+            if (resuming) await renew();
+            else heartbeat = window.setTimeout(renew, heartbeatMs);
+            if (!signal.aborted) setStatus(result);
         }
         void start().catch(error => {
             if (controller.signal.aborted) return;
@@ -121,7 +151,8 @@ export function SupervisorExport({ sessionId }: { sessionId: string }) {
             {status === "capacity" && <p role="alert">Device Exports supports up to {maxExportInstructors} assigned instructors per session.</p>}
             {status === "busy" && <p role="alert">The sharing limit has been reached. Wait a minute and try again.</p>}
             {status === "expired" && <p role="status">Sharing has ended. These codes have expired.</p>}
-            {(status === "expired" || status === "failed" || status === "busy") && (
+            {status === "interrupted" && <p role="alert">Sharing was interrupted. Check your connection and try again.</p>}
+            {(status === "expired" || status === "failed" || status === "busy" || status === "interrupted") && (
                 <button className="min-h-11 rounded bg-primary px-4 font-semibold text-accent" onClick={() => retry(n => n + 1)}>
                     {status === "expired" ? "Refresh codes" : "Try again"}
                 </button>

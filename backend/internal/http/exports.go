@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -77,6 +75,15 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 	}
 	var input exportInput
 	if !decodeLimit(w, r, &input, false, exportMaxRequestBytes) {
+		return
+	}
+	roomID := routeparams.Param(r, "id")
+	if roomID != "" && input.Packages == nil {
+		if _, failure := s.shares.heartbeat(s.api.Now(), roomID, c.User.ID, input.Session, input.HostToken, nil); failure != nil {
+			fail(w, failure)
+			return
+		}
+		noContent(w)
 		return
 	}
 	if len(input.Packages) == 0 || len(input.Packages) > exportMaxInstructors {
@@ -155,32 +162,13 @@ func (s *server) startExports(w http.ResponseWriter, r *http.Request) {
 		}
 		packages = append(packages, exportPackage{instructor: names[id], data: data})
 	}
-	if id := routeparams.Param(r, "id"); id != "" {
-		store := &s.shares
-		store.Lock()
-		store.purge(s.api.Now())
-		room := store.rooms[id]
-		if room == nil || room.owner != c.User.ID || room.session != input.Session || room.HostToken != input.HostToken || len(room.Codes) != len(packages) {
-			store.Unlock()
-			fail(w, authz.ErrNotFound)
-			return
-		}
-		for i, code := range room.Codes {
-			if !bytes.Equal(room.packages[code.Code], packages[i].data) {
-				store.Unlock()
-				fail(w, authz.ErrInvalid)
-				return
-			}
-		}
-		// Ignore a late pagehide from the old document after a successful reload.
-		room.HostToken = rand.Text()
-		room.suspended = false
-		result := room.exportWindow
-		store.Unlock()
-		ok(w, 200, result)
-		return
+	var result exportWindow
+	var failure *authz.Error
+	if roomID == "" {
+		result, failure = s.shares.publish(s.api.Now(), c.User.ID, input.Session, packages)
+	} else {
+		result, failure = s.shares.heartbeat(s.api.Now(), roomID, c.User.ID, input.Session, input.HostToken, packages)
 	}
-	result, failure := s.shares.publish(s.api.Now(), c.User.ID, input.Session, packages)
 	if failure != nil {
 		fail(w, failure)
 		return

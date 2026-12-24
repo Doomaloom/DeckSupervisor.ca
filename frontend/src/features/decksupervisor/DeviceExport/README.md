@@ -7,7 +7,9 @@ showing class data. Changing accounts or sessions discards the previous view.
 ## Supervisor sharing
 
 Complete session setup and save the schematic. Opening Device Exports starts
-a five-minute window for the active instructors with assigned classes. Give
+a five-minute window for up to 100 active instructors with assigned classes.
+Give instructors distinct names in **Manage Session**. The tablet uses the
+session dataset and instructor name to select a saved profile. Give
 each instructor only their own code. **Import from Session Code** accepts
 the same code again during that window. A code grants access to the
 instructor's class snapshot only, without Results sync privileges.
@@ -15,13 +17,15 @@ instructor's class snapshot only, without Results sync privileges.
 Leaving the page closes the window. A browser reload suspends redemption
 while the same signed-in host rechecks the setup and private packages.
 Only a host handle and deadline are kept in tab storage. Reloading unchanged
-packages preserves the codes and original deadline. After expiry, choose
+packages preserves the codes and original deadline. The replacement page
+confirms its new host handle before redemption resumes. After expiry, choose
 **Refresh codes** to publish again.
 
 The backend stores snapshots in bounded process memory. Route all sharing
 requests to one instance. Restarting it invalidates outstanding codes.
-If a close request cannot reach the server, its original five-minute cutoff
-still applies.
+The host checks in every 20 seconds without resending packages or extending
+the five-minute window. If a close or suspend request cannot reach the server,
+redemption stops within one minute of the last successful check-in.
 
 ## Instructor tablet delivery
 

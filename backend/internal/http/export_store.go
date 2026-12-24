@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 const (
 	exportLifetime         = 5 * time.Minute
+	exportHostLease        = time.Minute
 	exportMaxRooms         = 64
 	exportMaxInstructors   = 100 // same as the setup roster
 	exportMaxRequestBytes  = 16 << 20
@@ -45,7 +47,8 @@ type exportRoom struct {
 	exportWindow
 	owner, session string
 	packages       map[string]json.RawMessage
-	suspended      bool
+	leaseUntil     time.Time // zero while suspended for a possible reload
+	pendingHost    string
 	timer          *time.Timer
 }
 type exportStore struct {
@@ -60,7 +63,7 @@ type exportStore struct {
 // without another request. The clock check also covers delayed callbacks.
 func (s *exportStore) purge(now time.Time) {
 	for id, room := range s.rooms {
-		if !now.Before(room.ExpiresAt) {
+		if !now.Before(room.ExpiresAt) || (!room.leaseUntil.IsZero() && !now.Before(room.leaseUntil)) {
 			room.timer.Stop()
 			delete(s.rooms, id)
 		}
@@ -117,9 +120,55 @@ func (s *exportStore) publish(now time.Time, owner, session string, packages []e
 			break
 		}
 	}
+	room.renew(now)
 	s.rooms[id] = room
 	room.timer = time.AfterFunc(exportLifetime, func() { s.Lock(); defer s.Unlock(); delete(s.rooms, id) })
 	return room.exportWindow, nil
+}
+
+func (r *exportRoom) renew(now time.Time) {
+	r.leaseUntil = now.Add(exportHostLease)
+	if r.leaseUntil.After(r.ExpiresAt) {
+		r.leaseUntil = r.ExpiresAt
+	}
+}
+
+func (r *exportRoom) accepts(token string) bool {
+	return token != "" && (token == r.HostToken || token == r.pendingHost)
+}
+
+// On reload, keep redemption suspended until the new page confirms it
+// received the rotated token. A lost response leaves the old handle usable
+// for closing the room. A late heartbeat from a hidden page cannot resume it.
+func (s *exportStore) heartbeat(now time.Time, id, owner, session, token string, packages []exportPackage) (exportWindow, *authz.Error) {
+	s.Lock()
+	defer s.Unlock()
+	s.purge(now)
+	room := s.rooms[id]
+	if room == nil || room.owner != owner || room.session != session || !room.accepts(token) {
+		return exportWindow{}, authz.ErrNotFound
+	}
+	if packages == nil {
+		if room.leaseUntil.IsZero() && token != room.pendingHost {
+			return exportWindow{}, authz.ErrNotFound
+		}
+		room.HostToken, room.pendingHost = token, ""
+		room.renew(now)
+		return exportWindow{}, nil
+	}
+	if len(room.Codes) != len(packages) {
+		return exportWindow{}, authz.ErrNotFound
+	}
+	for i, code := range room.Codes {
+		if !bytes.Equal(room.packages[code.Code], packages[i].data) {
+			return exportWindow{}, authz.ErrInvalid
+		}
+	}
+	room.leaseUntil = time.Time{}
+	room.pendingHost = rand.Text()
+	result := room.exportWindow
+	result.HostToken = room.pendingHost
+	return result, nil
 }
 
 func (s *server) redeemExport(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +195,7 @@ func (s *server) redeemExport(w http.ResponseWriter, r *http.Request) {
 	store.attempts[ip]++
 	var data json.RawMessage
 	for _, room := range store.rooms {
-		if !room.suspended && room.packages[input.Code] != nil {
+		if !room.leaseUntil.IsZero() && room.packages[input.Code] != nil {
 			data = room.packages[input.Code]
 			break
 		}
@@ -174,9 +223,13 @@ func (s *server) closeExports(w http.ResponseWriter, r *http.Request) {
 	store.Lock()
 	defer store.Unlock()
 	id := routeparams.Param(r, "id")
-	if room := store.rooms[id]; room != nil && room.HostToken == input.HostToken {
+	if room := store.rooms[id]; room != nil && room.accepts(input.HostToken) {
 		if input.Suspend {
-			room.suspended = true
+			room.leaseUntil = time.Time{}
+			// The new document left before its confirmation arrived.
+			if input.HostToken == room.pendingHost {
+				room.HostToken, room.pendingHost = input.HostToken, ""
+			}
 		} else {
 			room.timer.Stop()
 			delete(store.rooms, id)

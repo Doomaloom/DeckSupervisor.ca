@@ -101,17 +101,54 @@ func TestSupervisorExportCodes(t *testing.T) {
 	}
 	path := "/" + room.ID
 	token := `{"hostToken":"` + room.HostToken + `",`
+	pulse := func(room exportWindow, status int) {
+		call("/"+room.ID+"/heartbeat", `{"hostToken":"`+room.HostToken+`","sessionId":"`+session+`"}`, status)
+	}
 	call(path+"/close", token+`"suspend":true}`, 204)
+	pulse(room, 404)
 	redeem(0, 404)
 	now = now.Add(4 * time.Minute)
 	var resumed exportWindow
-	if err := json.Unmarshal([]byte(call(path+"/heartbeat", token+body[1:], 200)), &resumed); err != nil || resumed.Codes[0] != room.Codes[0] || !resumed.ExpiresAt.Equal(room.ExpiresAt) {
+	if err := json.Unmarshal([]byte(call(path+"/heartbeat", token+body[1:], 200)), &resumed); err != nil || resumed.Codes[0] != room.Codes[0] || resumed.HostToken == room.HostToken || !resumed.ExpiresAt.Equal(room.ExpiresAt) {
 		t.Fatal("reload changed room")
 	}
+	redeem(0, 404)
+	pulse(room, 404)
+	pulse(resumed, 204)
+	call(path+"/close", token+`"suspend":true}`, 204)
 	redeem(0, 200)
-	now = now.Add(time.Minute)
+	now = now.Add(time.Minute - time.Second)
+	pulse(resumed, 204)
+	redeem(1, 200)
+	now = now.Add(time.Second)
+	pulse(resumed, 404)
 	redeem(0, 404)
 	redeem(1, 404)
+
+	// A lost close cannot leave codes usable for the rest of the window.
+	start()
+	now = now.Add(exportHostLease - time.Second)
+	pulse(room, 204)
+	now = now.Add(exportHostLease - time.Second)
+	redeem(0, 200)
+	now = now.Add(time.Second)
+	redeem(0, 404)
+	pulse(room, 404)
+
+	// The replacement page left before the resume response arrived. Its
+	// previous handle can close the room, and the delayed token is useless.
+	start()
+	path = "/" + room.ID
+	token = `{"hostToken":"` + room.HostToken + `",`
+	delay := call(path+"/heartbeat", token+body[1:], 200)
+	redeem(0, 404)
+	call(path+"/close", token+`"suspend":false}`, 204)
+	if err := json.Unmarshal([]byte(delay), &resumed); err != nil {
+		t.Fatal(err)
+	}
+	pulse(resumed, 404)
+	redeem(0, 404)
+
 	start()
 	call("/"+room.ID+"/close", `{"hostToken":"`+room.HostToken+`"}`, 204)
 	redeem(0, 404)
