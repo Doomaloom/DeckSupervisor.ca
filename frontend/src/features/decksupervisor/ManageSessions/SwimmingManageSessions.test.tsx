@@ -100,15 +100,13 @@ describe("SwimmingManageSessions", () => {
         mocks.readCurrentTeams.mockResolvedValue({ teams: [] });
     });
 
-    it("keeps manual creation separate from the previously selected session", async () => {
-        mocks.useAuth.mockReturnValue({ ...supervisorAuth(), isGuest: false });
-        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
-        setCurrentSessionId(baseSession.id);
+    it("points supervisors with an empty library to CSV upload even on the old creation URL", async () => {
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ sessions: [] });
         renderPage("/manage-sessions?new=1");
-        expect(await screen.findByRole("heading", { name: "Create New Session" })).toBeVisible();
-        expect(screen.queryByRole("button", { name: "Hide New Session" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
-        expect(mocks.current).not.toHaveBeenCalled();
+        expect(await screen.findByText(/Upload a CSV on Home/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: /New Session|Create session/ })).toBeNull();
+        expect(mocks.create).not.toHaveBeenCalled();
     });
 
     afterEach(() => {
@@ -152,55 +150,6 @@ describe("SwimmingManageSessions", () => {
             ),
         ).toBeInTheDocument();
         expect(mocks.mine).not.toHaveBeenCalled();
-    });
-
-    it("creates a session without requiring a Team (team_id null)", async () => {
-        const user = userEvent.setup();
-        mocks.useAuth.mockReturnValue(supervisorAuth());
-        mocks.mine
-            .mockResolvedValueOnce({
-                centres: [{ id: "c-1", name: "Cedar Centre" }],
-                sessions: [],
-            })
-            .mockResolvedValueOnce({
-                centres: [{ id: "c-1", name: "Cedar Centre" }],
-                sessions: [{ ...baseSession, id: "sess-new", revision: 1 }],
-            });
-        mocks.create.mockResolvedValueOnce({
-            session: { ...baseSession, id: "sess-new", revision: 1 },
-        });
-        mocks.current.mockResolvedValueOnce({
-            session: { ...baseSession, id: "sess-new", revision: 1 },
-            access: { mode: "oversight" },
-            instructors: [],
-            classes: [],
-            pools: [],
-        });
-
-        renderPage();
-
-        await screen.findByRole("heading", { name: "Create New Session" });
-        await user.selectOptions(screen.getByLabelText("Season"), "Winter");
-        await user.type(screen.getByLabelText("Year"), "2026");
-        await user.selectOptions(screen.getByLabelText("Weekday"), "2");
-        await user.type(screen.getByLabelText("Start date"), "2026-01-06");
-        await user.type(screen.getByLabelText("End date"), "2026-03-03");
-        await user.click(screen.getByRole("button", { name: "Create session" }));
-
-        await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
-        expect(mocks.create).toHaveBeenCalledWith({
-            program_id: SWIMMING,
-            centre_id: "c-1",
-            team_id: null,
-            season: "Winter",
-            year: 2026,
-            weekday: 2,
-            start_date: "2026-01-06",
-            end_date: "2026-03-03",
-            start_time: "09:00",
-            end_time: "11:00",
-        });
-        expect(await screen.findByText("Revision 1")).toBeInTheDocument();
     });
 
     it("keeps the current session and follows selection changes from outside the page", async () => {
@@ -600,7 +549,7 @@ describe("SwimmingManageSessions", () => {
         );
 
         await waitFor(() => expect(screen.queryByText(/Read-only view/)).toBeNull());
-        expect(await screen.findByRole("heading", { name: "Create New Session" })).toBeInTheDocument();
+        expect(await screen.findByText(/Upload a CSV on Home/)).toBeVisible();
     });
 
     it("renders a fallback team option when a session has a foreign team_id not in the user's teams", async () => {

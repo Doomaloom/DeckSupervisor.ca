@@ -1,33 +1,24 @@
-import { type FormEvent, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
-import { useDay } from "../../../app/providers/DayContext";
 import {
     getCurrentSessionId,
     onCurrentSessionChanged,
-    setCurrentSessionId,
 } from "../../../lib/storage/sessionStorage";
 import { ActionButton, Card, Notice, PageShell } from "../../../general-components";
 import {
-    type AccountCapabilities,
     sessionsApi,
     type SwimmingCentre,
     type SwimmingSession,
 } from "../../../lib/serverApi";
 import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
-import {
-    SWIMMING,
-    managesSwimming,
-    type WorkflowCapabilities,
-} from "../../../state/api/accounts/accountCapabilities";
+import type { WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
 import { readCurrentTeams } from "../../../state/api/staffing/teams";
-import { type TeamOption, type SessionDraft, emptyDraft, sessionFields } from "./sessionDrafts";
-import { SessionScheduleFields } from "./SessionScheduleFields";
+import type { TeamOption } from "./sessionDrafts";
 import { SessionWorkspace } from "./SessionWorkspace";
 
 type Props = {
     userId: string;
-    capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
 };
 
@@ -37,13 +28,10 @@ type Props = {
  */
 export default function SwimmingManageSessions({
     userId,
-    capabilities,
     workflowCapabilities,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
     const { library } = useContext(NavigationSessionContext);
-    const { setSelectedDay } = useDay();
-    const urlNew = searchParams.get("new") === "1";
 
     const [sessions, setSessions] = useState<SwimmingSession[]>();
     const sessionAccessTime = useSessionAccessTime(sessions);
@@ -55,15 +43,6 @@ export default function SwimmingManageSessions({
     // Home owns selection. A stale URL or a changed session list cannot select another session.
     const [selectedId, setSelectedId] = useState(getCurrentSessionId);
     useEffect(() => onCurrentSessionChanged(setSelectedId), []);
-    // Owning an imported session permits editing it, not manual creation at other centres.
-    const canCreateManually = managesSwimming(capabilities) ||
-        capabilities.designations.some(row => row.programId === SWIMMING);
-    const createOnly = canCreateManually && urlNew;
-    const [inlineCreate, setInlineCreate] = useState(false);
-    const showCreate = canCreateManually && (createOnly || inlineCreate);
-    const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
-    const [createBusy, setCreateBusy] = useState(false);
-    const [createError, setCreateError] = useState("");
 
     const isSupervisor = workflowCapabilities.supervisor;
 
@@ -96,8 +75,6 @@ export default function SwimmingManageSessions({
             const nextCentres = mineData.centres ?? [];
             setSessions(activeSessions);
             setCentres(nextCentres);
-            setCreateDraft(prev => prev.centre_id ? prev : emptyDraft(nextCentres));
-            if (!activeSessions.length) setInlineCreate(true);
         }).catch(() => {
             if (!controller.signal.aborted) setLoadError("Could not load sessions.");
         });
@@ -126,36 +103,6 @@ export default function SwimmingManageSessions({
         );
     }
 
-
-    async function handleCreate(event: FormEvent) {
-        event.preventDefault();
-        if (!canCreateManually || createBusy) return;
-        setCreateBusy(true);
-        setCreateError("");
-        try {
-            const response = await sessionsApi.create({
-                program_id: SWIMMING,
-                ...sessionFields(createDraft),
-            });
-            const createdId = response?.session?.id ?? "";
-            setCreateDraft(emptyDraft(centres));
-            setInlineCreate(false);
-            if (createdId) {
-                setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][response.session.weekday] ?? "");
-                setCurrentSessionId(createdId);
-                if (urlNew) setSearchParams({}, { replace: true });
-            } else {
-                setSearchParams({});
-            }
-            // The selected-session route verifies its new selection itself.
-            if (!library) setListRevision((n) => n + 1);
-        } catch {
-            setCreateError("Could not create the session. Check your centre access and fields.");
-        } finally {
-            setCreateBusy(false);
-        }
-    }
-
     return (
         <PageShell maxWidth="6xl" id="manage-sessions-page" data-component="manage-sessions-page">
             <header className="flex flex-wrap items-center justify-between gap-4">
@@ -172,16 +119,8 @@ export default function SwimmingManageSessions({
                         to="/"
                         className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
                     >
-                        {!createOnly ? "Switch session on Home" : "Back to Home"}
+                        Switch session on Home
                     </Link>
-                    {canCreateManually && !createOnly && (
-                        <ActionButton
-                            variant={showCreate ? "outline" : "primary"}
-                            onClick={() => setInlineCreate((open) => !open)}
-                        >
-                            {showCreate ? "Hide New Session" : "New Session"}
-                        </ActionButton>
-                    )}
                 </div>
             </header>
 
@@ -200,38 +139,15 @@ export default function SwimmingManageSessions({
 
             {!sessions && !loadError && <p role="status">Loading sessions…</p>}
 
-            {sessions && showCreate && (
-                <Card>
-                    <form className="space-y-4" onSubmit={(e) => void handleCreate(e)}>
-                        <h3 className="text-lg font-semibold">Create New Session</h3>
-                        {createError && (
-                            <Notice tone="danger" role="alert">
-                                {createError}
-                            </Notice>
-                        )}
-                        <SessionScheduleFields
-                            draft={createDraft}
-                            centres={centres}
-                            teams={teams}
-                            onChange={setCreateDraft}
-                        />
-                        <ActionButton type="submit" variant="primary" disabled={createBusy}>
-                            Create session
-                        </ActionButton>
-                    </form>
-                </Card>
-            )}
-
-            {sessions && activeSessions.length === 0 && !showCreate && (
+            {sessions && activeSessions.length === 0 && (
                 <Card>
                     <p className="text-sm text-secondary">
-                        {canCreateManually ? "No active sessions yet. Use New Session to create one."
-                            : "No active sessions yet. Upload a CSV on Home to create one."}
+                        No active sessions yet. Upload a CSV on Home to create one.
                     </p>
                 </Card>
             )}
 
-            {sessions && !createOnly && activeSessions.length > 0 && (
+            {sessions && activeSessions.length > 0 && (
                 <>
                     {!effectiveSessionId && <p>Choose a session on Home to edit its details and manage instructors.</p>}
                     {effectiveSessionId && (

@@ -2,7 +2,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DayProvider } from "../../../app/providers/DayContext";
-import { getCurrentSessionId, loadSessions, saveSessions } from "../../../lib/storage/sessionStorage";
+import { getCurrentSessionId, saveSessions } from "../../../lib/storage/sessionStorage";
 import { getSelectedDay } from "../../../lib/storage/storage";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { customRender, screen } from "../../../test/render";
@@ -41,6 +41,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("opens the guest CSV chooser without loading any account resources", async () => {
     const user = userEvent.setup();
     renderHome();
+    expect(screen.queryByRole("button", { name: /New Session/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Upload CSV and Choose Session" }));
     expect(mocks.requestCsvFile).toHaveBeenCalledTimes(1);
     expect(mocks.fetch).not.toHaveBeenCalled();
@@ -57,31 +58,6 @@ it("selects an existing guest session and its day before navigating", async () =
     await user.click(screen.getByRole("button", { name: /Tuesday.*Winter 2026/ }));
     expect(screen.getByText("Guest editor")).toBeVisible();
     expect(getCurrentSessionId()).toBe("guest-1");
-    expect(getSelectedDay()).toBe("Tu");
-    expect(mocks.fetch).not.toHaveBeenCalled();
-});
-
-it("validates the guest schedule and creates it locally with no team or account lookup", async () => {
-    const user = userEvent.setup();
-    renderHome();
-    await user.click(screen.getByRole("button", { name: "Start New Session" }));
-    expect(screen.queryByLabelText("Team")).toBeNull();
-    await user.selectOptions(screen.getByLabelText("Session Day"), "Tu");
-    await user.selectOptions(screen.getByLabelText("Session Season"), "Winter");
-    await user.type(screen.getByLabelText("Start Date"), "2026-01-06");
-    await user.type(screen.getByLabelText("End Date"), "2026-03-03");
-    await user.type(screen.getByLabelText("Session Start Time"), "09:00");
-    await user.type(screen.getByLabelText("Instructor 1 name"), "Alex");
-    await user.click(screen.getByRole("button", { name: "Save Session" }));
-    expect(screen.getByText(/Enter both session start and end time/)).toBeVisible();
-    expect(loadSessions()).toEqual([]);
-    await user.type(screen.getByLabelText("Session End Time"), "11:00");
-    await user.click(screen.getByRole("button", { name: "Save Session" }));
-    expect(screen.getByText("Guest editor")).toBeVisible();
-    expect(loadSessions()).toEqual([expect.objectContaining({
-        id: getCurrentSessionId(), sessionDay: "Tu", sessionYear: 2026, sessionSeason: "Winter",
-        sessionStartTime24: "09:00", sessionEndTime24: "11:00", instructors: [{ name: "Alex" }],
-    })]);
     expect(getSelectedDay()).toBe("Tu");
     expect(mocks.fetch).not.toHaveBeenCalled();
 });

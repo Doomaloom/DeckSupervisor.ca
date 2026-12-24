@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-    AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowRightEndOnRectangleIcon, PlusCircleIcon, ArrowsRightLeftIcon, BookOpenIcon,
+    AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowRightEndOnRectangleIcon, ArrowsRightLeftIcon, BookOpenIcon,
     CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, HomeIcon,
     PlayCircleIcon, PrinterIcon, UserCircleIcon, UserGroupIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
@@ -74,7 +74,6 @@ export function GroupedNavigation({ session, onNavigate, children }: {
     const params = new URLSearchParams(search);
     let current = path;
     if (!isGuest && path === "/") current = params.has("tutorials") ? "/?tutorials=1" : params.has("past") ? "/?past=1" : "/";
-    if (!isGuest && path === "/manage-sessions" && params.get("new") === "1") current = "/manage-sessions?new=1";
     function accountGroups(): Group[] {
         const staff: Item[] = [];
         if (workflows.supervisor || workflows.instructor) staff.push(["/coverage", "Coverage", ArrowsRightLeftIcon]);
@@ -87,16 +86,11 @@ export function GroupedNavigation({ session, onNavigate, children }: {
             if (session?.role === "Supervisor") tools.push(fullTimer);
             else staff.push(fullTimer);
         }
-        const sessionLibrary: Item[] = [];
-        if (workflows.supervisor) {
-            sessionLibrary.push(["/manage-sessions?new=1", "New Session", PlusCircleIcon]);
-        }
-        sessionLibrary.push(["/?past=1", "Past sessions", ClockIcon]);
         return session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
             ? [...supervisor, ["Staff", staff], ["Other Tools", tools]]
             : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
             : [
-                ["Session library", sessionLibrary],
+                ["Session library", [["/?past=1", "Past sessions", ClockIcon]]],
                 ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],
                 ...(workflows.instructor ? [["Teaching", [library]] as Group] : []),
                 ["Staff", staff],

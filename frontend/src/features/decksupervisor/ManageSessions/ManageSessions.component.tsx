@@ -19,7 +19,6 @@ export default function ManageSessionsPage() {
         <SwimmingManageSessions
             key={user.id}
             userId={user.id}
-            capabilities={capabilities}
             workflowCapabilities={workflowCapabilities}
         />
     );
@@ -38,7 +37,7 @@ function GuestManageSessions() {
                 <GuestSessionEditor key={currentSession.id} session={currentSession} scope={scope} />
             ) : (
                 <p className="mt-2 font-semibold text-secondary">
-                    No session selected. Choose one from Home → Select Existing Session.
+                    No session selected. Go to Home to upload a CSV or select an existing session.
                 </p>
             )}
         </div>

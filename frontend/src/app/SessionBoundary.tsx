@@ -1,6 +1,6 @@
 import { SetupLoading } from "../features/decksupervisor/Setup/StartingSetup";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useMatch } from "react-router-dom";
+import { Link, Navigate, useLocation, useMatch } from "react-router-dom";
 import { useOptionalInstructorSession } from "../features/instructor/session/InstructorSessionContext";
 import { getCurrentSessionId, setCurrentSessionId } from "../lib/storage/sessionStorage";
 import { ClassCountsContext, countEnrolled } from "../shared/rosters/classCounts";
@@ -29,7 +29,6 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     const teaching = teachingPages.has(path);
     const shared = path === "/device-exports";
     const query = new URLSearchParams(search);
-    const create = path === "/manage-sessions" && query.get("new") === "1";
     const requestedSession = query.get("session");
     const session = navigation.session;
     const allowed = teaching
@@ -43,15 +42,17 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     if (loading || !user || capabilities?.accountId !== user.id) {
         return <p role="status">Loading account…</p>;
     }
-    if (create && workflowCapabilities.supervisor) return <>{children}</>;
     if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <SetupLoading>Loading sessions…</SetupLoading>;
     if (navigation.retry) return <section role="alert">
         Couldn’t verify your session access.
         <button className="mx-3 min-h-11 underline" onClick={navigation.retry}>Retry</button>
         <Link to="/" className="underline">Back to Home</Link>
     </section>;
-    if (session?.role === "Oversight" && isOversightPage(path) && !create) return <>{children}</>;
-    if (create || !session || session.role === "Oversight" || !allowed) return <Link className="font-semibold text-primary underline" to="/">Choose a session on Home</Link>;
+    if (session?.role === "Oversight" && isOversightPage(path)) return <>{children}</>;
+    if (!session || session.role === "Oversight" || !allowed) {
+        if (state?.afterSignIn) return <Navigate to="/" replace />;
+        return <Link className="font-semibold text-primary underline" to="/">Choose a session on Home</Link>;
+    }
     // A replacement CSV or handoff may have arrived on Rosters. Take a new
     // snapshot when entering either board, without reacting to edits within it.
     // Only the automatic setup redirect keeps the same visit. Manual

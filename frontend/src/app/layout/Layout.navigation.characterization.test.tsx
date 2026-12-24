@@ -86,7 +86,7 @@ describe("navigation by role", () => {
     it("shows session creation and programme tools to a swimming programmer", () => {
         renderShell("/", auth.fullTime());
         expect(inventory()).toEqual([
-            ["Home", "/"], ["New Session", "/manage-sessions?new=1"], ["Past sessions", "/?past=1"],
+            ["Home", "/"], ["Past sessions", "/?past=1"],
             ["Watch tutorials", "/?tutorials=1"], ["Coverage", "/coverage"], ["Teams", "/team"],
             ["Requests", "/requests"], ["Staff", "/staff"], ["Full Timer Tools", "/full-timer-tools"],
             ["Account", "/account"],

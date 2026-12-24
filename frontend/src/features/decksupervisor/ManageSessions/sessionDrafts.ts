@@ -55,7 +55,6 @@ export function draftFromSession(session: SwimmingSession): SessionDraft {
     };
 }
 
-// Both manual creation and editing translate blank fields the same way.
 export function sessionFields(draft: SessionDraft) {
     return {
         centre_id: draft.centre_id,

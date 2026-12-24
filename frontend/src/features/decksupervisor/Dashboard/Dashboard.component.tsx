@@ -1,6 +1,5 @@
 import { useAuth } from "../../../app/providers/AuthContext";
 import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
-import NewSessionPanel from "../session-management/NewSessionPanel/NewSessionPanel.component";
 import SessionSelectionPanel from "../session-management/SessionSelectionPanel/SessionSelectionPanel.component";
 import { hasSessionCapabilities } from "../session-management/utils/swimmingSessions";
 import SwimmingDashboard from "./SwimmingDashboard";
@@ -31,7 +30,6 @@ function GuestDashboard() {
         activePanel,
         setActivePanel,
         requestCsvFile,
-        newSessionForm,
         currentSessionId,
         sessions,
         selectSession,
@@ -66,20 +64,12 @@ function GuestDashboard() {
                         <button
                             type="button"
                             className="w-80 max-lg:max-w-full rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
-                            onClick={() => setActivePanel("new-session")}
-                        >
-                            Start New Session
-                        </button>
-                        <button
-                            type="button"
-                            className="w-80 max-lg:max-w-full rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
                             onClick={() => setActivePanel("select-session")}
                         >
                             Select Existing Session
                         </button>
                     </>
                 )}
-                {activePanel === "new-session" && <NewSessionPanel form={newSessionForm} />}
                 {activePanel === "select-session" && (
                     <SessionSelectionPanel
                         sessions={sessions}

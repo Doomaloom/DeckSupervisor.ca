@@ -24,7 +24,7 @@ function Layout({ children }: { children: ReactNode }) {
     const location = useLocation();
     const navigate = useNavigate();
     const {
-        isGuest, capabilities, workflowCapabilities,
+        isGuest, capabilities,
         profileLoadFailed, refreshProfile, signOut, user,
     } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
@@ -61,11 +61,7 @@ function Layout({ children }: { children: ReactNode }) {
         privateWorkspace.accountId !== user?.id);
     const opening = board && (path !== "/session" || new URLSearchParams(location.search).get("open") === "1");
     const boardVisit = path === "/schematic" ? location.key : location.state?.setupFrom ?? location.key;
-    const creatingSession = signedIn && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
-    // New Session has no selected-session gate. The form reads its own
-    // centres in parallel with teams, without a second navigation read.
-    const createOnly = creatingSession && workflowCapabilities.supervisor;
-    const navigation = useNavigationSessionState(signedIn && isSessionPage(path) && !blocked && !createOnly, undefined, {
+    const navigation = useNavigationSessionState(signedIn && isSessionPage(path) && !blocked, undefined, {
         setup: opening ? boardVisit : undefined,
         takeImportedSetup,
         library: path === "/manage-sessions" || path === "/staff-notes" ? location.key : undefined,
@@ -73,7 +69,7 @@ function Layout({ children }: { children: ReactNode }) {
     if (blocked && privateWorkspace.state !== "preparing") {
         page = <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     }
-    const session = creatingSession || preparing ? undefined : navigation.session;
+    const session = preparing ? undefined : navigation.session;
     // Keep the subtree mounted during the automatic redirect to guided setup.
     if (setup || (signedIn && path === "/session")) page = (
         <SetupHandoff starting={preparing} accountId={user?.id} sessionId={setup ? selectedSessionId : undefined}>

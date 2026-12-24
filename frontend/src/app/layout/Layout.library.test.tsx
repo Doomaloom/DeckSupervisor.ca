@@ -65,31 +65,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it("opens New Session without loading the previous selection and verifies the new session once", async () => {
-    const requests = open("/manage-sessions?new=1", {
-        [mine]: vi.fn().mockResolvedValueOnce({ ...library, sessions: [own] }).mockResolvedValue(library),
-        "/api/sessions": { session: next },
-    });
-    fireEvent.change(await screen.findByLabelText("Start date"), { target: { value: next.start_date } });
-    fireEvent.change(screen.getByLabelText("End date"), { target: { value: next.end_date } });
-    expect(requests().sort()).toEqual([mine, teams]);
-    fireEvent.click(screen.getByRole("button", { name: "Create session" }));
-    await screen.findByText("Revision 1");
-    expect(requests().filter(path => path !== teams)).toEqual([mine, "/api/sessions", mine, detail + next.id]);
-});
-
-it("verifies the new selection once after creating inside the session editor", async () => {
-    const requests = open("/manage-sessions", {
-        [mine]: vi.fn().mockResolvedValueOnce({ ...library, sessions: [own] }).mockResolvedValue(library),
-        "/api/sessions": { session: next },
-    });
+it("treats the old creation URL as the selected session editor", async () => {
+    const requests = open("/manage-sessions?new=1", {});
     await screen.findByText("Revision 3");
-    fireEvent.click(screen.getByRole("button", { name: "New Session" }));
-    fireEvent.change(screen.getAllByLabelText("Start date")[0], { target: { value: next.start_date } });
-    fireEvent.change(screen.getAllByLabelText("End date")[0], { target: { value: next.end_date } });
-    fireEvent.click(screen.getByRole("button", { name: "Create session" }));
-    await screen.findByText("Revision 1");
-    expect(requests().filter(path => path !== teams)).toEqual([mine, detail + own.id, "/api/sessions", mine, detail + next.id]);
+    expect(screen.queryByRole("button", { name: /New Session|Create session/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Create New Session" })).toBeNull();
+    expect(requests().filter(path => path !== teams)).toEqual([mine, detail + own.id]);
 });
 
 it("shares the access read, opens the editor while teams load and keeps edits through refreshes", async () => {
