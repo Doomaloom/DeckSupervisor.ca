@@ -19,12 +19,9 @@ async function register(width, entry) {
         await page.getByRole('heading', { name: title, exact: true }).waitFor();
         assert.equal(await page.locator('#layout-sidebar, [data-component="layout-mobile-header"]').count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.ok(await page.getByRole('link', { name: 'Continue as guest' }).isVisible());
+        assert.ok(await page.getByRole('button', { name: 'Continue as guest' }).isVisible());
     };
     await page.goto(origin + entry);
-    if (entry !== '/sign-in') {
-        await page.getByRole('link', { name: 'Sign in', exact: true }).click();
-    }
     await checkForm('Sign in');
     const recovery = page.getByRole('link', { name: 'Forgot password?' });
     assert.equal(await recovery.getAttribute('href'), '/forgot-password');
