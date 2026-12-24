@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleRemoteSignOut, bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
+import { handleRemoteSignOut, bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut, signUpWithPassword } from "./authClient";
 
 const user = { id: "u1", email: "a@b.c" };
 
@@ -28,6 +28,25 @@ describe("authClient background refresh", () => {
         await signOut();
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it("requests session timing only when starting or checking a session", async () => {
+        const fetchMock = vi.fn(async (_path: string, _init: RequestInit) => sessionResponse(1));
+        vi.stubGlobal("fetch", fetchMock);
+        await bootstrapAuthSession("home");
+        await refreshSession();
+        await signInWithPassword(user.email, "pw");
+        await signUpWithPassword(user.email, "pw");
+        await signOut();
+        expect(fetchMock.mock.calls.map(([path, init]) =>
+            [path, new Headers(init.headers).get("X-Session-Timing")],
+        )).toEqual([
+            ["/api/account/bootstrap?include=home", "1"],
+            ["/api/auth/session", "1"],
+            ["/api/auth/sign-in", "1"],
+            ["/api/auth/sign-up", "1"],
+            ["/api/auth/sign-out", null],
+        ]);
     });
 
     it.each([401, 403, 404, 405, 429, 501, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {

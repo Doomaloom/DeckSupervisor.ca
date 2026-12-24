@@ -61,6 +61,35 @@ func TestIdleExpiryAtExactLimit(t *testing.T) {
 	}
 }
 
+func TestBrowserSessionTiming(t *testing.T) {
+	for _, st := range stacks {
+		t.Run(st, func(t *testing.T) {
+			clk := newClock()
+			srv := startApp(t, st, serverOpts{clock: clk})
+			b := newBrowser(t, srv.URL)
+			headers := map[string]string{"Origin": b.origin, "X-Session-Timing": "1"}
+			const session, bootstrap = "/api/auth/session", "/api/account/bootstrap"
+			check := func(r reply, status int, remaining string) {
+				t.Helper()
+				if got := r.Header.Get("X-Session-Remaining-Ms"); r.Status != status || got != remaining {
+					t.Fatalf("expected status %d, remaining %q, got %d, %q", status, remaining, r.Status, got)
+				}
+			}
+			check(b.raw("GET", bootstrap, nil, headers), 401, "")
+			credentials := map[string]string{"email": email("plain"), "password": password}
+			check(b.raw("POST", "/api/auth/sign-in", credentials, headers), 200, "900000")
+			check(b.do("GET", session, nil), 200, "")
+			check(b.raw("GET", "/api/staff/link", nil, headers), 200, "")
+			clk.Advance(10 * time.Minute)
+			check(b.raw("GET", session, nil, headers), 200, "300000")
+			check(b.raw("GET", bootstrap+"?include=home", nil, headers), 200, "900000")
+			clk.Advance(idle)
+			check(b.raw("GET", bootstrap, nil, headers), 401, "0")
+			check(b.raw("GET", session, nil, headers), 401, "")
+		})
+	}
+}
+
 func TestForegroundActivityExtendsIdle(t *testing.T) {
 	clk := newClock()
 	srv := startApp(t, "legacy", serverOpts{clock: clk})
@@ -138,8 +167,9 @@ func TestAbsoluteLimitEndsSessionDespiteActivity(t *testing.T) {
 				t.Fatalf("one millisecond before the absolute limit: %d", r.Status)
 			}
 			// A background refresh near the end must not move the start either.
-			if r := b.do("GET", "/api/auth/session", nil); r.Status != 200 {
-				t.Fatalf("refresh before the limit: %d", r.Status)
+			headers := map[string]string{"Origin": b.origin, "X-Session-Timing": "1"}
+			if r := b.raw("GET", "/api/auth/session", nil, headers); r.Status != 200 || r.Header.Get("X-Session-Remaining-Ms") != "1" {
+				t.Fatalf("refresh before the limit: %d, remaining %q", r.Status, r.Header.Get("X-Session-Remaining-Ms"))
 			}
 			clk.Advance(time.Millisecond) // exactly 12 h, with activity a moment ago
 			expectExpired(t, b, "absolute", b.do("GET", "/api/staff/link", nil))

@@ -83,7 +83,9 @@ func (w *writer) expire() {
 		cancel()
 	}
 	w.ResponseWriter.Header().Set("Cache-Control", "no-store")
-	w.ResponseWriter.Header().Set("X-Session-Remaining-Ms", "0")
+	if w.wantsTiming() {
+		w.ResponseWriter.Header().Set("X-Session-Remaining-Ms", "0")
+	}
 	w.clearAll()
 	w.sent = true
 	http.Error(w.ResponseWriter, "Unauthorized", http.StatusUnauthorized)
@@ -163,9 +165,19 @@ func (w *writer) prepare(code int) {
 	}
 }
 
+// Only browser session reads and writes opt in to scheduling a passive check.
+func (w *writer) wantsTiming() bool {
+	session := w.cl == classSignIn || w.cl == classBackground ||
+		(w.r.Method == http.MethodGet && w.r.URL.Path == "/api/account/bootstrap")
+	return session && w.r.Header.Get("X-Session-Timing") == "1"
+}
+
 // A passive check may observe a later activity time from another tab.
 // Report the server's remaining window without renewing either deadline.
 func (w *writer) remaining(e envelope, now time.Time) {
+	if !w.wantsTiming() {
+		return
+	}
 	deadline := min(e.IAT+w.g.absolute.Milliseconds(), e.ACT+w.g.idle.Milliseconds())
 	w.ResponseWriter.Header().Set("X-Session-Remaining-Ms", strconv.FormatInt(max(0, deadline-ms(now)), 10))
 }

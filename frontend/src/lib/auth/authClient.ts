@@ -106,11 +106,11 @@ async function requestAuth(
 ): Promise<AuthResponse> {
     const response = await fetch(path, {
         credentials: "include",
+        ...init,
         headers: {
             "Content-Type": "application/json",
             ...(init?.headers ?? {}),
         },
-        ...init,
     });
 
     const remaining = response.headers.get("X-Session-Remaining-Ms");
@@ -155,9 +155,9 @@ export function handleRemoteSignOut() {
     setSession(null);
 }
 
-async function writeSession(path: string, init: RequestInit) {
+async function writeSession(path: string, init: Pick<RequestInit, "method" | "body">) {
     if (logout) throw new Error("Sign-out in progress");
-    const pending = requestAuth(path, init);
+    const pending = requestAuth(path, { ...init, headers: { "X-Session-Timing": "1" } });
     pendingWrites.add(pending);
     try {
         return await pending;
