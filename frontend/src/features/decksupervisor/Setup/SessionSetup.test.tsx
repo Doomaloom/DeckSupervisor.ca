@@ -154,6 +154,32 @@ describe("session setup", () => {
         ], 11, "schematic");
     });
 
+    it("blocks a duplicate saved link until the original row is removed, then allows moving it", async () => {
+        api.search = true;
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });
+        api.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "linked", display_name: "Avery" }] });
+        api.replaceInstructors
+            .mockRejectedValueOnce(Object.assign(new Error('{"error":"conflict"}'), { status: 409 }))
+            .mockResolvedValueOnce({ instructors: [{ ...teachers[1], display_name: "Avery", account_id: "linked" }], revision: 12 });
+        start("/setup");
+        const secondName = await screen.findByLabelText("Instructor 2");
+        fireEvent.change(secondName, { target: { value: "Av" } });
+        fireEvent.click(await screen.findByText("Link Avery"));
+        expect(screen.getByRole("alert")).toHaveTextContent("Instructors 1 and 2 share an account");
+        expect(screen.getByText("Save for later")).toBeDisabled();
+        expect(screen.getByText("Save and continue")).toBeDisabled();
+        expect(api.replaceInstructors).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Remove instructor 1" }));
+        fireEvent.click(screen.getByText("Save for later"));
+        await screen.findByText(/already linked in this session/);
+        expect(screen.queryByText("Reload")).toBeNull();
+        fireEvent.click(screen.getByText("Save for later"));
+        await screen.findByText(/Progress saved/);
+        expect(api.replaceInstructors).toHaveBeenLastCalledWith("selected", [
+            { id: second, display_name: "Avery", position: 0, link_account_id: "linked" },
+        ], 11, "instructors");
+    });
+
     it("retains blank slot IDs, ignores inactive rows and opens print only after saving the schematic", async () => {
         const blank = { ...session, instructors: [
             { ...teachers[0], active: false }, { ...teachers[0], display_name: "", account_id: null },

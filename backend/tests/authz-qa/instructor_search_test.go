@@ -51,6 +51,26 @@ func TestInstructorNameSearchAndEmailFallback(t *testing.T) {
 			if r := b.do("GET", name, nil); r.Status != 200 {
 				t.Fatalf("retry after advertised delay: %d %s", r.Status, r.Body)
 			}
+
+			save := func(revision int, roster ...map[string]string) reply {
+				return b.do("PUT", "/api/sessions/"+id+"/instructors", map[string]any{
+					"expected_revision": revision, "roster": roster,
+				})
+			}
+			selected := map[string]string{"display_name": "Leslie", "link_account_id": accountID}
+			if r := save(1, selected, selected); r.Status != 409 || decodeJSON(t, r.Body)["error"] != "conflict" {
+				t.Fatalf("duplicate links: %d %s", r.Status, r.Body)
+			}
+			if r := save(1, selected); r.Status != 200 {
+				t.Fatalf("corrected roster: %d %s", r.Status, r.Body)
+			}
+			if r := save(1, selected); r.Status != 409 || decodeJSON(t, r.Body)["error"] != "stale" {
+				t.Fatalf("stale roster: %d %s", r.Status, r.Body)
+			}
+			// Omitting the old row retires it, so the new row can take over the link.
+			if r := save(2, selected); r.Status != 200 || decodeJSON(t, r.Body)["instructors"].([]any)[0].(map[string]any)["account_id"] != accountID {
+				t.Fatalf("moving a link: %d %s", r.Status, r.Body)
+			}
 		})
 	}
 }

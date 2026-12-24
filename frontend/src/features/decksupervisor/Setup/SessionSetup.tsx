@@ -7,6 +7,7 @@ import { NavigationSessionContext } from "../../../app/layout/useNavigationSessi
 import { getSessionSetup, getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
 import { sessionsApi } from "../../../lib/serverApi";
 import EditGuard, { canLeave } from "../Schematic/EditGuard";
+import { instructorLinkConflict } from "../session-management/utils/instructorLinks";
 import { isConflictError } from "../session-management/utils/swimmingSessions";
 import PrintPage from "../Print/Print.component";
 import SwimmingSchematic from "../Schematic/SwimmingSchematic";
@@ -113,7 +114,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     const [step, setStep] = useState<Step>(() =>
         status.staffed && initial.progress.step ? initial.progress.step : status.next);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState<{ message: string; reload?: boolean }>();
     const [savedDraft, setSavedDraft] = useState(false);
     const [dirty, setDirty] = useState(false);
     const alive = useRef(true);
@@ -125,7 +126,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     async function selectStep(next: Step) {
         if (next === step || !canLeave({ dirty, saving: busy })) return;
         setBusy(true);
-        setError("");
+        setError(undefined);
         setSavedDraft(false);
         try {
             const progress = await updateSetupProgress(id, { step: next });
@@ -133,7 +134,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             setStep(next);
             setDirty(false);
         } catch {
-            setError("Could not save your place. Try again.");
+            setError({ message: "Could not save your place. Try again." });
         } finally {
             setBusy(false);
         }
@@ -149,11 +150,11 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                 ...(row.link_account_id && { link_account_id: row.link_account_id }),
             }));
         if (!draft && roster.some(row => !row.display_name)) {
-            setError("Enter a name for every instructor.");
+            setError({ message: "Enter a name for every instructor." });
             return;
         }
         setBusy(true);
-        setError("");
+        setError(undefined);
         setSavedDraft(false);
         let instructorsSaved = false;
         try {
@@ -187,9 +188,11 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             else if (checklist(saved).complete) setGoToPrint(true);
             else setStep("schematic");
         } catch (err) {
-            if (instructorsSaved) setError("Instructors saved. Could not save your place. Reload to continue.");
-            else if (isConflictError(err)) setError("The session changed elsewhere. Reload before editing.");
-            else setError("Could not save instructors. Check the names and try again.");
+            const linkConflict = instructorLinkConflict(err);
+            if (instructorsSaved) setError({ message: "Instructors saved. Could not save your place. Reload to continue.", reload: true });
+            else if (linkConflict) setError({ message: linkConflict });
+            else if (isConflictError(err)) setError({ message: "The session changed elsewhere. Reload before editing.", reload: true });
+            else setError({ message: "Could not save instructors. Check the names and try again." });
         } finally {
             setBusy(false);
         }
@@ -198,7 +201,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     async function acceptAssignmentGaps() {
         if (busy || !record || dirty) return;
         setBusy(true);
-        setError("");
+        setError(undefined);
         try {
             // The PATCH checks both revisions under the session lock.
             const progress = await updateSetupProgress(id, {
@@ -209,7 +212,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             if (progress.acceptedRevision !== record.revision) throw new Error("Layout changed");
             if (alive.current) setGoToPrint(true);
         } catch {
-            setError("Could not confirm these gaps. Reload and review the latest assignments.");
+            setError({ message: "Could not confirm these gaps. Reload and review the latest assignments.", reload: true });
         } finally {
             setBusy(false);
         }
@@ -226,7 +229,9 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                 <p className="text-sm font-semibold">Task {step === "instructors" ? 1 : 2} of 2</p>
                 <h1 className="mt-1 text-3xl font-semibold">{titles[step]}</h1>
             </div>
-            {error && <p role="alert">{error} <button onClick={() => { if (canLeave({ dirty, saving: busy })) reload(); }} className={link}>Reload</button></p>}
+            {error && <p role="alert">{error.message} {error.reload && (
+                <button onClick={() => { if (canLeave({ dirty, saving: busy })) reload(); }} className={link}>Reload</button>
+            )}</p>}
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
                 <InstructorForm key={revision} sessionId={id} accountId={user.id} instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }} busy={busy} onSave={saveInstructors} /> : (
@@ -247,7 +252,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                             onSaved={(detail, record) => {
                                 const next = { detail, record, progress: state.progress };
                                 setState(next);
-                                setError("");
+                                setError(undefined);
                                 if (checklist(next).complete) setGoToPrint(true);
                             }}
                         />

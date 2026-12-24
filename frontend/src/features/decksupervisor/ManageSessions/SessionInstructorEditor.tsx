@@ -5,6 +5,7 @@ import type { RequestError } from "../../../lib/http/request";
 import { type SessionLinkAccount, sessionsApi, type SwimmingSessionInstructor } from "../../../lib/serverApi";
 import InstructorName from "../InstructorName";
 import { lookupPause } from "../instructorLookup";
+import { duplicateInstructorLink } from "../session-management/utils/instructorLinks";
 import { isConflictError } from "../session-management/utils/swimmingSessions";
 import { type EditableInstructorRow } from "./sessionDrafts";
 
@@ -168,6 +169,7 @@ export function SessionInstructorEditor({
     onSave,
 }: Props) {
     const nextKey = useRef(1);
+    const duplicate = duplicateInstructorLink(instructorRows);
 
     function addInstructor() {
         const clientKey = `new-${nextKey.current++}`;
@@ -176,7 +178,7 @@ export function SessionInstructorEditor({
 
     return (
         <Card className="space-y-4">
-            <form className="space-y-4" onSubmit={onSave}>
+            <form className="space-y-4" onSubmit={event => duplicate ? event.preventDefault() : onSave(event)}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-lg font-semibold">Schedule Instructors</h4>
                     <ActionButton
@@ -219,7 +221,8 @@ export function SessionInstructorEditor({
                         ))}
                     </div>
                 )}
-                <ActionButton type="submit" variant="primary" disabled={busy}>
+                {duplicate && <Notice tone="danger" role="alert">{duplicate}</Notice>}
+                <ActionButton type="submit" variant="primary" disabled={busy || !!duplicate}>
                     Save instructors
                 </ActionButton>
             </form>

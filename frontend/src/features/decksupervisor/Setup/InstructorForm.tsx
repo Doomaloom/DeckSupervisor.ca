@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import InstructorName from "../InstructorName";
+import { duplicateInstructorLink } from "../session-management/utils/instructorLinks";
 import { StartingDraftContext, type StartingDraft, type InstructorRow as Row } from "./StartingDraft";
 import type { SwimmingSessionInstructor } from "../../../lib/serverApi";
 
@@ -77,13 +78,14 @@ export default function InstructorForm(props: Props) {
     }
     const removed = instructors.filter(original =>
         (original.display_name.trim() || original.account_id) && !rows.some(row => row.id === original.id));
+    const duplicate = duplicateInstructorLink(rows);
     const canSaveDraft = rows.some(row => row.display_name.trim()) &&
         rows.every(row => row.display_name.trim() || !row.id ||
             !instructors.find(original => original.id === row.id)?.display_name.trim());
     return (
         <form ref={form} className="grid max-w-2xl gap-5" onSubmit={event => {
             event.preventDefault();
-            if (!starting) props.onSave(rows);
+            if (!starting && !duplicate) props.onSave(rows);
         }}>
             {stale && <p role="alert">The instructor list changed during import. Review it and re-enter your names.</p>}
             <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
@@ -112,12 +114,13 @@ export default function InstructorForm(props: Props) {
                 {removed.length > 0 && (
                     <p role="status">Saving will remove {removed.map(row => row.display_name.trim() || "a linked instructor").join(", ")} from this session and end their duty coverage.</p>
                 )}
+                {duplicate && <p role="alert">{duplicate}</p>}
                 {starting ? <p role="status">Importing the roster… You can enter names now.</p> : (
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                        <button className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent max-sm:w-full">
+                        <button disabled={!!duplicate} className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full">
                             {busy ? "Saving…" : "Save and continue"}
                         </button>
-                        <button type="button" disabled={!canSaveDraft}
+                        <button type="button" disabled={!canSaveDraft || !!duplicate}
                             className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
                             onClick={() => props.onSave(rows, true)}>
                             Save for later

@@ -319,6 +319,37 @@ describe("SwimmingManageSessions", () => {
         ], 3);
     });
 
+    it("identifies duplicate selections and only offers a reload for stale revisions", async () => {
+        const user = userEvent.setup();
+        const auth = supervisorAuth();
+        mocks.useAuth.mockReturnValue({ ...auth, profile: { ...auth.profile, instructor_search: true } });
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
+        mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "same", display_name: "Alex Lee" }] });
+        mocks.replaceInstructors
+            .mockRejectedValueOnce(Object.assign(new Error('{"error":"conflict"}'), { status: 409 }))
+            .mockRejectedValueOnce(Object.assign(new Error('{"error":"stale"}'), { status: 409 }));
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        const add = await screen.findByRole("button", { name: "Add instructor" });
+        for (const number of [1, 2]) {
+            await user.click(add);
+            await user.type(screen.getByLabelText(`Instructor ${number} name`), "Al");
+            await user.click(await screen.findByText("Link Alex Lee"));
+        }
+        const save = screen.getByRole("button", { name: "Save instructors" });
+        expect(screen.getByRole("alert")).toHaveTextContent("Instructors 1 and 2 share an account");
+        expect(save).toBeDisabled();
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+        await user.click(screen.getAllByText(/Remove link before saving/)[0]);
+        await user.click(save);
+        await screen.findByText(/already linked in this session/);
+        expect(screen.queryByRole("button", { name: "Reload session" })).toBeNull();
+        expect(screen.getByLabelText("Instructor 2 name")).toHaveValue("Alex Lee");
+        await user.click(save);
+        expect(await screen.findByRole("button", { name: "Reload session" })).toBeVisible();
+    });
+
     it("waits out separate search limits and only reports a missing account for a completed lookup", async () => {
         const user = userEvent.setup();
         const auth = supervisorAuth("limited-account");

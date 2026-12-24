@@ -9,6 +9,7 @@ import {
 } from "../../../lib/serverApi";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/session/sessionLabels";
+import { instructorLinkConflict } from "../session-management/utils/instructorLinks";
 import {
     formatAccessBadge,
     getWeekdayLabel,
@@ -241,7 +242,10 @@ export function SessionWorkspace({
             onSessionUpdated(updatedSession);
             setStatusMessage("Instructors saved.");
         } catch (err) {
-            if (isConflictError(err)) {
+            const linkConflict = instructorLinkConflict(err);
+            if (linkConflict) {
+                setErrorMessage(linkConflict);
+            } else if (isConflictError(err)) {
                 setConflictDetected(true);
                 setErrorMessage(
                     "Session was updated elsewhere. Reload to get the latest revision.",
