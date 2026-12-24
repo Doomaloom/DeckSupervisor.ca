@@ -329,6 +329,25 @@
       "re_student_no_cookie",
       "res_identities_get_device_bearer_does_not_authenticate_browser_route",
       "res_identities_get_no_cookies",
+      "res_share_create_invalid_body_without_cookies",
+      "res_share_create_no_cookies",
+      "res_share_heartbeat_body_array_root",
+      "res_share_heartbeat_body_at_64KiB",
+      "res_share_heartbeat_body_below_64KiB",
+      "res_share_heartbeat_body_empty_body",
+      "res_share_heartbeat_body_not_json",
+      "res_share_heartbeat_body_null_body",
+      "res_share_heartbeat_body_over_64KiB",
+      "res_share_heartbeat_body_trailing_garbage",
+      "res_share_heartbeat_body_trailing_value",
+      "res_share_heartbeat_body_truncated",
+      "res_share_heartbeat_body_wrong_type",
+      "res_share_heartbeat_id_very_long",
+      "res_share_heartbeat_id_with_spaces",
+      "res_share_heartbeat_unknown_id",
+      "res_share_heartbeat_unknown_id_empty_token",
+      "res_share_heartbeat_unknown_id_missing_token",
+      "res_share_heartbeat_unknown_id_unknown_field",
       "rh_bearer_header_is_not_a_credential",
       "rh_invalid_json_without_credentials",
       "rh_no_cookie",
@@ -4172,42 +4191,6 @@
       "upstream": []
     },
     "scenarios": [
-      "res_share_close_body_array_root",
-      "res_share_close_body_at_64KiB",
-      "res_share_close_body_below_64KiB",
-      "res_share_close_body_empty_body",
-      "res_share_close_body_not_json",
-      "res_share_close_body_null_body",
-      "res_share_close_body_over_64KiB",
-      "res_share_close_body_trailing_garbage",
-      "res_share_close_body_trailing_value",
-      "res_share_close_body_truncated",
-      "res_share_close_body_wrong_type",
-      "res_share_close_id_very_long",
-      "res_share_close_id_with_spaces",
-      "res_share_close_unknown_id",
-      "res_share_close_unknown_id_empty_token",
-      "res_share_close_unknown_id_missing_token",
-      "res_share_close_unknown_id_unknown_field",
-      "res_share_create_invalid_body_without_cookies",
-      "res_share_create_no_cookies",
-      "res_share_heartbeat_body_array_root",
-      "res_share_heartbeat_body_at_64KiB",
-      "res_share_heartbeat_body_below_64KiB",
-      "res_share_heartbeat_body_empty_body",
-      "res_share_heartbeat_body_not_json",
-      "res_share_heartbeat_body_null_body",
-      "res_share_heartbeat_body_over_64KiB",
-      "res_share_heartbeat_body_trailing_garbage",
-      "res_share_heartbeat_body_trailing_value",
-      "res_share_heartbeat_body_truncated",
-      "res_share_heartbeat_body_wrong_type",
-      "res_share_heartbeat_id_very_long",
-      "res_share_heartbeat_id_with_spaces",
-      "res_share_heartbeat_unknown_id",
-      "res_share_heartbeat_unknown_id_empty_token",
-      "res_share_heartbeat_unknown_id_missing_token",
-      "res_share_heartbeat_unknown_id_unknown_field",
       "sessions_assignments_link_invalid_json_without_credentials_is_401",
       "sessions_assignments_link_no_cookies",
       "staff_cards_sync_invalid_body_without_cookies_unauthorized_wins",
@@ -4225,15 +4208,40 @@
     ]
   },
   {
-    "name": "share-not-found",
+    "name": "share-closed",
     "response": {
-      "status": 404,
+      "status": 204,
+      "headers": {
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Vary": [
+          "Origin"
+        ]
+      },
+      "setCookies": [],
+      "body": "",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "res_share_close_id_very_long",
+      "res_share_close_id_with_spaces",
+      "res_share_close_unknown_id",
+      "res_share_close_unknown_id_empty_token",
+      "res_share_close_unknown_id_missing_token"
+    ]
+  },
+  {
+    "name": "share-invalid",
+    "response": {
+      "status": 400,
       "headers": {
         "Cache-Control": [
           "no-store"
         ],
         "Content-Type": [
-          "text/plain; charset=utf-8"
+          "application/json"
         ],
         "Vary": [
           "Origin"
@@ -4243,34 +4251,98 @@
         ]
       },
       "setCookies": [],
-      "body": "Not found\n",
+      "body": "{\"error\":\"invalid_request\"}\n",
       "bodyEncoding": "text",
       "upstream": []
     },
     "scenarios": [
+      "res_share_close_body_array_root",
+      "res_share_close_body_at_64KiB",
+      "res_share_close_body_below_64KiB",
+      "res_share_close_body_empty_body",
+      "res_share_close_body_not_json",
+      "res_share_close_body_null_body",
+      "res_share_close_body_over_64KiB",
+      "res_share_close_body_trailing_garbage",
+      "res_share_close_body_trailing_value",
+      "res_share_close_body_truncated",
+      "res_share_close_body_wrong_type",
+      "res_share_close_unknown_id_unknown_field",
       "res_share_redeem_array_root",
       "res_share_redeem_body_at_64KiB",
       "res_share_redeem_body_below_64KiB",
       "res_share_redeem_body_over_64KiB",
       "res_share_redeem_empty_body",
+      "res_share_redeem_not_json",
+      "res_share_redeem_null_body",
+      "res_share_redeem_trailing_garbage",
+      "res_share_redeem_trailing_value",
+      "res_share_redeem_truncated",
+      "res_share_redeem_unknown_field",
+      "res_share_redeem_wrong_type"
+    ]
+  },
+  {
+    "name": "share-not-found",
+    "response": {
+      "status": 404,
+      "headers": {
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"not_found\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
       "res_share_redeem_empty_code",
       "res_share_redeem_inner_space",
       "res_share_redeem_letters",
       "res_share_redeem_long_code",
       "res_share_redeem_missing_code",
-      "res_share_redeem_not_json",
-      "res_share_redeem_null_body",
       "res_share_redeem_null_code",
-      "res_share_redeem_rate_limited_after_20_attempts",
       "res_share_redeem_short_code",
       "res_share_redeem_six_multibyte",
       "res_share_redeem_spaces_trimmed",
-      "res_share_redeem_trailing_garbage",
-      "res_share_redeem_trailing_value",
-      "res_share_redeem_truncated",
-      "res_share_redeem_unknown_code",
-      "res_share_redeem_unknown_field",
-      "res_share_redeem_wrong_type"
+      "res_share_redeem_unknown_code"
+    ]
+  },
+  {
+    "name": "share-rate-limited",
+    "response": {
+      "status": 429,
+      "headers": {
+        "Cache-Control": [
+          "no-store"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ]
+      },
+      "setCookies": [],
+      "body": "{\"error\":\"rate_limited\"}\n",
+      "bodyEncoding": "text",
+      "upstream": []
+    },
+    "scenarios": [
+      "res_share_redeem_rate_limited_after_20_attempts"
     ]
   },
   {

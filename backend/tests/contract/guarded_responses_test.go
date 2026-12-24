@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"testing"
 )
@@ -68,7 +69,9 @@ func currentContract(t *testing.T, s Scenario) (Scenario, Golden) {
 		}
 		return s, original
 	}
-	if len(s.Before) > 0 {
+	// Rate limits require the preceding attempts, even when each attempt
+	// returns a denial. Compare the request that crosses the threshold.
+	if len(s.Before) > 0 && want.Status != http.StatusTooManyRequests {
 		if want.Status < 400 {
 			t.Fatalf("unexpected setup success for %s", s.Name)
 		}
