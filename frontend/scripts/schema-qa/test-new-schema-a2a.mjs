@@ -115,7 +115,7 @@ try {
     }
     summary.plainInstructorDashboard = { emptyState: true, noSupervisorControls: true, postSessions403: true };
 
-    // 3. Supervisor creates session WITHOUT a Team, adds instructors + classes, links Jordan directly via exact email.
+    // 3. Supervisor creates a session without a Team, imports a class, adds instructors and links Jordan by email.
     {
         const { context, page, assertClean } = await signInViaUi(browser, supervisor.email);
         await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
@@ -304,9 +304,20 @@ try {
             () => loadRoster(page, "Upload session CSV"));
         assert.equal(registration.classes.length, 2);
         await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
+        await page.getByText("Synthetic First", { exact: true }).waitFor();
         await page.getByRole("link", { name: "Manage Session", exact: true }).click();
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
         await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+
+        async function readAssignments() {
+            const current = await supervisor.client.request(`/api/sessions/current/${sessionId}`);
+            assert.equal(current.status, 200, current.raw);
+            return new Map(current.json.classes.map(cls => [cls.code, [cls.id, cls.session_instructor_id]]));
+        }
+        const beforeSave = await readAssignments();
+        assert.equal(beforeSave.size, 2);
+        assert.equal(beforeSave.get("SW101")[0], firstClassId);
+        for (const [classId, instructorId] of beforeSave.values()) assert.ok(classId && instructorId);
 
         const editForm = page.locator("form").filter({ hasText: "Edit Session Details" });
         await editForm.getByLabel("Season").selectOption("Spring");
@@ -314,6 +325,12 @@ try {
         await page.getByText("Session saved.", { exact: true }).waitFor();
         revision++;
         await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        assert.deepEqual(await readAssignments(), beforeSave, "saving a season must preserve class IDs and instructor assignments");
+        await page.getByRole("link", { name: "Rosters", exact: true }).click();
+        await page.getByText("Synthetic First", { exact: true }).waitFor();
+        await page.getByRole("link", { name: "Manage Session", exact: true }).click();
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        assert.equal(await editForm.getByLabel("Season").inputValue(), "Spring");
 
         // Bump revision behind the scenes via programmer API so the editor is stale.
         const bumpRes = await swimProg.client.request(`/api/sessions/${sessionId}`, {
@@ -380,7 +397,7 @@ try {
 
         assertClean();
         await context.close();
-        summary.editStaleUnlinkArchive = { stale409Handled: true, unlinkImmediateDbApi: true, archived: true };
+        summary.editStaleUnlinkArchive = { assignmentsAndRosterPreserved: true, stale409Handled: true, unlinkImmediateDbApi: true, archived: true };
     }
 
     // Instructor reloading deep link after unlink sees Choose a session and zero SW101 rows.

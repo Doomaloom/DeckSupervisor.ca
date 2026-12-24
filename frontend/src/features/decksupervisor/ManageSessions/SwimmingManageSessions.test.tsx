@@ -522,32 +522,39 @@ describe("SwimmingManageSessions", () => {
         expect(mocks.replaceClasses).not.toHaveBeenCalled();
     });
 
-    it("saves a centre change without rewriting imported classes or assignments", async () => {
+    it("saves a season change without rewriting imported classes or assignments", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth());
         mocks.mine.mockResolvedValue({
-            centres: [{ id: "c-1", name: "Cedar Centre" }, { id: "c-2", name: "Lake Centre" }],
+            centres: [{ id: "c-1", name: "Cedar Centre" }],
             sessions: [baseSession],
         });
-        const moved = { ...baseSession, centre_id: "c-2", centre_name: "Lake Centre", revision: 4 };
+        const updated = { ...baseSession, season: "Spring", revision: 4 };
         mocks.current.mockResolvedValueOnce({
             session: baseSession,
             access: { mode: "oversight" },
             instructors: [{ id: "inst-1", display_name: "Alex", position: 0, active: true }],
             classes: [{ id: "cls-1", code: "SW101", session_instructor_id: "inst-1", pool_id: "pool-1" }],
-            pools: [{ id: "pool-1", name: "Old pool" }],
+            pools: [{ id: "pool-1", name: "Cedar Pool" }],
         });
-        mocks.update.mockResolvedValueOnce({ session: moved });
+        mocks.update.mockResolvedValueOnce({ session: updated });
         setCurrentSessionId(baseSession.id);
         renderPage();
         await screen.findByLabelText("Instructor 1 name");
         expect(screen.queryByRole("heading", { name: "Classes" })).toBeNull();
         expect(screen.queryByRole("button", { name: /add class|save classes/i })).toBeNull();
-        await user.selectOptions(screen.getByLabelText("Centre"), "c-2");
+        await user.selectOptions(screen.getByLabelText("Season"), "Spring");
         await user.click(screen.getByRole("button", { name: "Save session" }));
         await screen.findByText("Session saved.");
+        expect(mocks.update).toHaveBeenCalledWith(baseSession.id, expect.objectContaining({
+            season: "Spring", centre_id: baseSession.centre_id, expected_revision: baseSession.revision,
+        }));
+        expect(screen.getByText("Revision 4")).toBeVisible();
+        expect(screen.getByLabelText("Season")).toHaveValue("Spring");
+        expect(screen.getByLabelText("Instructor 1 name")).toHaveValue("Alex");
         expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("classes");
         expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
     });
 
     it("renders read-only view for linked/covering access and clears state when userId swaps", async () => {
