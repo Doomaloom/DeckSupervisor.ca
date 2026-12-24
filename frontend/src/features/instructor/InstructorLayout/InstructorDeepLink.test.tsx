@@ -67,7 +67,7 @@ function openLink(takeOpening: (() => InstructorOpening | undefined) | null = nu
 }
 
 function expectMasked() {
-    expect(screen.queryByLabelText("Current session")).toBeNull();
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/Cedar|Birch/);
     expect(screen.queryByLabelText("Private page")).toBeNull();
     expect(screen.queryByText(/Private coach/)).toBeNull();
 }

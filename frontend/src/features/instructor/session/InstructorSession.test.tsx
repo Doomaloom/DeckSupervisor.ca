@@ -200,7 +200,7 @@ it("requires a choice for invalid saved and linked sessions", async () => {
     sessionStorage.setItem("instructor-session:staff", "a");
     setup("/instructor/lesson-plans?session=missing&class=missing");
     await screen.findByRole("link", { name: "Choose a session" });
-    expect(screen.queryByLabelText("Current session")).toBeNull();
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/Pool [ab]/);
     expect(sessionStorage.getItem("instructor-session:staff")).toBeNull();
     expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
 });
@@ -268,9 +268,10 @@ it("requires an initial choice and remembers the dashboard selection on My Class
     const router = setup();
     await screen.findByRole("link", {name:"Choose a session"});
     expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Current session")).toBeNull();
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/Pool [ab]/);
     await act(async () => { await router.navigate("/instructor/my-classes?session=b"); });
     await screen.findByRole("link", { name: /Plan Splash 1/ });
+    expect(screen.getByText(/Instructor • My Classes/)).toHaveTextContent("Pool b");
     expect(router.state.location.pathname).toBe("/instructor/my-classes");
     expect(sessionStorage.getItem("instructor-session:staff")).toBe("b");
 });
