@@ -900,8 +900,8 @@
                                 <span>
                                     <b>Folder structure and shared forms</b>
                                     <small>
-                                        Separate editors share the same session draft rules. Notes, report
-                                        fields and class edits survived the view changes. Shared controls live
+                                        The create and edit forms share the same schedule fields.
+                                        Notes and report fields survived the view changes. Shared controls live
                                         in shared/components.
                                     </small>
                                 </span>
@@ -932,15 +932,21 @@
                                         </code>
                                     </li>
                                     <li>
-                                        Classes and instructor changes
+                                        Centre, team, season, dates and times
                                         <code>
-                                            frontend/src/features/decksupervisor/ManageSessions/SessionClassEditor.tsx:21
+                                            frontend/src/features/decksupervisor/ManageSessions/SessionScheduleFields.tsx:8
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Instructor names and account links
+                                        <code>
+                                            frontend/src/features/decksupervisor/ManageSessions/SessionInstructorEditor.tsx:160
                                         </code>
                                     </li>
                                     <li>
                                         Share the draft across create and edit
                                         <code>
-                                            frontend/src/features/decksupervisor/ManageSessions/sessionDrafts.ts:70
+                                            frontend/src/features/decksupervisor/ManageSessions/sessionDrafts.ts:59
                                         </code>
                                     </li>
                                     <li>

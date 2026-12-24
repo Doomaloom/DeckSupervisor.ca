@@ -23,9 +23,9 @@ cards need more space than a swimmer's action buttons.
 | Lesson plan preview | [Document display](../frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PreviewDocument.tsx#L10) | A narrow browser without an inline PDF viewer gets a link. Switching widths reuses the same document. |
 
 For forms that use the same fields at both widths, the files follow the task.
-The [session workspace](../frontend/src/features/decksupervisor/ManageSessions/SessionWorkspace.tsx#L43)
-coordinates the [instructor editor](../frontend/src/features/decksupervisor/ManageSessions/SessionInstructorEditor.tsx#L149)
-and [class editor](../frontend/src/features/decksupervisor/ManageSessions/SessionClassEditor.tsx#L21).
+The [session workspace](../frontend/src/features/decksupervisor/ManageSessions/SessionWorkspace.tsx#L37)
+saves [session details](../frontend/src/features/decksupervisor/ManageSessions/SessionScheduleFields.tsx#L8)
+separately from [instructor names and account links](../frontend/src/features/decksupervisor/ManageSessions/SessionInstructorEditor.tsx#L160).
 The [notes tab](../frontend/src/features/decksupervisor/StaffNotes/SessionNotes.tsx#L46) keeps
 the draft while the [reports tab](../frontend/src/features/decksupervisor/StaffNotes/SessionReports.tsx#L34)
 is open. [Field validation](../frontend/src/shared/report-builder/reportFieldDraft.ts#L36)
