@@ -2,12 +2,12 @@ import { useContext, useEffect, useReducer, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRightIcon, ArrowUpTrayIcon, ClockIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
 import { useDay } from "../../../app/providers/DayContext";
-import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
+import { registerWorkspaceClass, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
 import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { onSessionDataWritten } from "../../../lib/sessionDataEvents";
-import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../../../shared/rosters/privateRoster";
+import { type HandoffClassSnapshot, handoffClassesToStudents, hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../../../shared/rosters/privateRoster";
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi, type SwimmingSessionLibrary } from "../../../lib/serverApi";
@@ -208,13 +208,41 @@ export default function SwimmingDashboard(props: Props) {
     </div>;
 }
 
+// Only the disposable phone build serves synthetic names. Keep the usual
+// session key for supervisors and the narrower class keys for instructors.
+async function loadPreviewRoster(
+    card: HomeSession, userId: string,
+    putRoster: ReturnType<typeof usePrivateWorkspace>["putRoster"],
+    current: () => boolean,
+) {
+    const response = await fetch("/__phone/roster");
+    if (!response.ok) return false;
+    const fixture: { sessionId: string; accountIds: string[]; classes: HandoffClassSnapshot[] } | null = await response.json();
+    if (!fixture || fixture.sessionId !== card.id || !fixture.accountIds.includes(userId)) return false;
+    const save = (id: string, classes: HandoffClassSnapshot[]) => putRoster(id, {
+        sessionId: card.id, updatedAt: Date.now(), classes,
+        students: handoffClassesToStudents(classes, card.day),
+        loadedClassIds: classes.map(cls => cls.class_id),
+    });
+    if (card.role === "Instructor") {
+        for (const cls of fixture.classes) {
+            if (!current()) return false;
+            registerWorkspaceClass(card.id, cls.class_id);
+            await save(cls.class_id, [cls]);
+        }
+    } else if (card.role === "Supervisor" && current()) {
+        await save(card.id, fixture.classes);
+    } else return false;
+    return current();
+}
+
 function SessionGallery({ userId, cards, currentCards }: {
     userId: string; cards: HomeSession[]; currentCards: () => HomeSession[];
 }) {
     const navigate = useNavigate();
     const { setSelectedDay } = useDay();
     const { requestCsvFile } = useCsvImportFlow();
-    const { isLocked, accountId, state, loadRoster, listRosterHandles } = usePrivateWorkspace();
+    const { isLocked, accountId, state, putRoster, loadRoster, listRosterHandles } = usePrivateWorkspace();
     const rosterUnavailable = isLocked || accountId !== userId;
     const [selection, setSelection] = useState<HomeSession>();
     const [status, setStatus] = useState<"checking" | "missing" | "incomplete" | "error">("checking");
@@ -253,13 +281,18 @@ function SessionGallery({ userId, cards, currentCards }: {
         setStatus("checking");
         void loadRostersFromWorkspace({
             sessionId: selectedId, workspace: { isLocked: false, loadRoster, listRosterHandles },
-        }).then(roster => {
+        }).then(async roster => {
+            const current = () => version === selectionVersion.current && !hasIncompleteRosterImport(selectedId);
             if (version !== selectionVersion.current) return;
-            if (roster?.sessionId === selectedId) open(selection);
+            const ready = roster?.sessionId === selectedId ||
+                (import.meta.env.VITE_SYNTHETIC_AUTH === "true" && import.meta.env.VITE_PHONE_FIXTURE &&
+                    current() && await loadPreviewRoster(selection, userId, putRoster, current));
+            if (version !== selectionVersion.current) return;
+            if (ready) open(selection);
             else setStatus(hasIncompleteRosterImport(selectedId) ? "incomplete" : "missing");
         }).catch(() => { if (version === selectionVersion.current) setStatus("error"); });
         return () => { selectionVersion.current++; };
-    }, [selection, selectedId, rosterUnavailable, loadRoster, listRosterHandles]);
+    }, [selection, selectedId, rosterUnavailable, loadRoster, listRosterHandles, putRoster, userId]);
 
     return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,305px),1fr))] gap-4">
         {cards.map(card => {

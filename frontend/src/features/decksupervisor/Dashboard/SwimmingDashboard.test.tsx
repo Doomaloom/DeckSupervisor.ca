@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: mocks.day }) }));
-vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace, registerWorkspaceClass: vi.fn() }));
 vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.csv }) }));
 vi.mock("../../../shared/rosters/privateRoster", async original => ({
     ...await original<typeof import("../../../shared/rosters/privateRoster")>(), loadRostersFromWorkspace: mocks.roster,
@@ -500,6 +500,58 @@ describe("Home session entry", () => {
         expect(screen.getByLabelText("Destination")).toHaveTextContent("/manage-sessions?session=c");
         expect(mocks.roster).not.toHaveBeenCalled();
         expect(mocks.csv).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["Supervised Pool", "a", ["a"]],
+        ["Teaching Pool", "b", ["one", "two"]],
+    ] as const)("loads phone preview swimmers into the private workspace for %s", async (pool, sessionId, keys) => {
+        vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
+        vi.stubEnv("VITE_PHONE_FIXTURE", "demo");
+        const putRoster = vi.fn();
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false, putRoster });
+        mocks.roster.mockResolvedValue(null);
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+            accountIds: ["user-1"], sessionId,
+            classes: ["one", "two"].map(class_id => ({
+                class_id, code: class_id, level: "Splash 1", students: [{ name: "Sam", enrolment_id: class_id }],
+            })),
+        })));
+        try {
+            renderDashboard();
+            fireEvent.click(await screen.findByRole("button", { name: new RegExp(pool) }));
+            await waitFor(() => expect(mocks.session).toHaveBeenCalledWith(sessionId));
+            expect(putRoster.mock.calls.map(([key]) => key)).toEqual(keys);
+            expect(putRoster.mock.calls.flatMap(([, value]) => value.students.map((s: { id: string }) => s.id)))
+                .toEqual(["one", "two"]);
+        } finally {
+            vi.unstubAllEnvs();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it.each([
+        ["false", "demo", "a", "user-1", 0],
+        ["true", "", "a", "user-1", 0],
+        ["true", "demo", "other", "user-1", 1],
+        ["true", "demo", "a", "other", 1],
+    ] as const)("rejects a mismatched preview context (%s, %s, %s, %s)", async (synthetic, password, sessionId, id, calls) => {
+        vi.stubEnv("VITE_SYNTHETIC_AUTH", synthetic);
+        vi.stubEnv("VITE_PHONE_FIXTURE", password);
+        const putRoster = vi.fn();
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false, putRoster });
+        mocks.roster.mockResolvedValue(null);
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ accountIds: [id], sessionId, classes: [] })));
+        try {
+            renderDashboard();
+            fireEvent.click(await screen.findByRole("button", { name: /Supervised Pool/ }));
+            expect(await screen.findByRole("button", { name: "Claim a shared roster" })).toBeVisible();
+            expect(fetch).toHaveBeenCalledTimes(calls);
+            expect(putRoster).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllEnvs();
+            vi.unstubAllGlobals();
+        }
     });
 
     it.each(["Supervised Pool", "Teaching Pool"])("opens the exact missing session for a claim at %s", async pool => {
