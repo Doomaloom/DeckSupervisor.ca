@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'">
+  <title>Sign-in study · DeckSupervisor.ca</title>
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./demo.js"></script>
+</head>
+<body>
+  <header class="study">
+    <div class="title"><b>Sign-in study</b><small>Demo only · Use sample data</small></div>
+    <nav id="designs" aria-label="Design options"></nav>
+    <div class="tools">
+      <button id="size" aria-label="Preview phone layout" title="Preview phone layout" aria-pressed="false"></button>
+      <button id="reset" aria-label="Restart this design" title="Restart this design"></button>
+    </div>
+  </header>
+  <div class="viewport">
+    <div class="app">
+      <div class="mobile"><b>DeckSupervisor.ca</b><button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"></button></div>
+      <aside id="sidebar"></aside>
+      <main class="stage" id="stage" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="info"><h2></h2><p>This demo focuses on account access. Return to the sign-in screen to try another path.</p><button class="primary" data-go="start">Back to sign in</button><button class="outline" id="dismiss">Close</button></dialog>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // Companion to the disposable scripts/schema-qa.sh stack on its default port.
-import { readFileSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -32,6 +32,8 @@ if (process.argv.includes('--build')) {
             transformIndexHtml: () => [{ tag: 'script', attrs: { defer: true, src: '/__phone/connection.js' } }],
         }],
     });
+    cpSync(new URL('../../../docs/ux-lab/sign-in/', import.meta.url),
+        new URL('../../dist-phone/design/sign-in/', import.meta.url), { recursive: true });
 } else {
     if (process.argv.includes('--seed')) {
         // The shared fixture helper verifies the disposable database before writing.
