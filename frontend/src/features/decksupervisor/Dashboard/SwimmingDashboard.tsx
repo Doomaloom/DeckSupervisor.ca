@@ -216,7 +216,7 @@ async function loadPreviewRoster(
     current: () => boolean,
 ) {
     const response = await fetch("/__phone/roster");
-    if (!response.ok) return false;
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return false;
     const fixture: { instructor: string; sessionId: string; accountIds: string[]; classes: HandoffClassSnapshot[] } | null = await response.json();
     if (!fixture || fixture.sessionId !== card.id || !fixture.accountIds.includes(userId)) return false;
     const save = (id: string, classes: HandoffClassSnapshot[]) => putRoster(id, {

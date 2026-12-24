@@ -535,6 +535,7 @@ describe("Home session entry", () => {
         ["false", "demo", "a", "user-1", 0],
         ["true", "", "a", "user-1", 0],
         ["true", "demo", "other", "user-1", 1],
+        ["true", "demo", "html", "user-1", 1],
         ["true", "demo", "a", "other", 1],
     ] as const)("rejects a mismatched preview context (%s, %s, %s, %s)", async (synthetic, password, sessionId, id, calls) => {
         vi.stubEnv("VITE_SYNTHETIC_AUTH", synthetic);
@@ -542,7 +543,7 @@ describe("Home session entry", () => {
         const putRoster = vi.fn();
         mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false, putRoster });
         mocks.roster.mockResolvedValue(null);
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ accountIds: [id], sessionId, classes: [] })));
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sessionId === "html" ? new Response("<html></html>", { headers: { "Content-Type": "text/html" } }) : Response.json({ accountIds: [id], sessionId, classes: [] })));
         try {
             renderDashboard();
             fireEvent.click(await screen.findByRole("button", { name: /Supervised Pool/ }));
