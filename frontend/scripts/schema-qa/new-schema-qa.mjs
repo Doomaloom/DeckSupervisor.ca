@@ -293,7 +293,7 @@ export async function createSwimmingSession(supervisor, options = {}) {
     const { session } = await api(supervisor, "/api/sessions", {
         method: "POST",
         body: {
-            program_id: SWIMMING_PROGRAM_ID, centre_id: CEDAR_CENTRE_ID,
+            csv: true, program_id: SWIMMING_PROGRAM_ID, centre_id: CEDAR_CENTRE_ID,
             season: "Winter", year: 2040, weekday: 6,
             start_date: "2040-01-01", end_date: "2040-03-31", start_time: "09:00", end_time: "12:00",
             ...options,

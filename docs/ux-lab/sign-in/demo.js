@@ -56,7 +56,6 @@ function home() {
     return `<div class="home">
         <button class="outline tutorial" data-info="Tutorial videos">${icon('play',17)} Tutorial videos</button>
         <button class="card upload" data-info="Upload CSV">Upload CSV and Choose Session</button>
-        <button class="card" data-info="Start New Session">Start New Session</button>
         <button class="card" data-info="Select Existing Session">Select Existing Session</button>
         <button class="link" data-go="signin">Sign in</button>
     </div>`;

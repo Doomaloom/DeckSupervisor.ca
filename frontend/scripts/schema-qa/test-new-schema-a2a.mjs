@@ -120,50 +120,31 @@ try {
         const { context, page, assertClean } = await signInViaUi(browser, supervisor.email);
         await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
         await page.getByText(/No active sessions yet\./).waitFor();
-        const lists = countSessionLists(page);
-        await page.getByRole("link", { name: "New Session", exact: true }).click();
-        await page.waitForURL(/\/manage-sessions\?new=1/);
-        await page.getByRole("heading", { name: "Create New Session", exact: true }).waitFor();
-        assert.equal(lists(), 1, "the create form needs one session list for centre choices");
-
-        const createForm = page.locator("form").filter({ hasText: "Create New Session" });
-        await createForm.getByLabel("Centre").selectOption(CEDAR_CENTRE_ID);
-        assert.equal(await createForm.getByLabel("Team (optional)").inputValue(), "");
-        await createForm.getByLabel("Season").selectOption("Winter");
-        await createForm.getByLabel("Year").fill("2040");
-        await createForm.getByLabel("Weekday").selectOption("6");
-        await createForm.getByLabel("Start date").fill("2040-01-01");
-        await createForm.getByLabel("End date").fill("2040-03-31");
-        await createForm.getByLabel("Start time").fill("09:00");
-        await createForm.getByLabel("End time").fill("12:00");
-
-        const [createResp] = await Promise.all([
-            page.waitForResponse((r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST"),
-            createForm.getByRole("button", { name: "Create session", exact: true }).click(),
-        ]);
-        assert.equal(createResp.status(), 200);
-        const createdBody = await createResp.json();
-        sessionId = createdBody.session.id;
-        assert.equal(createdBody.session.team_id, null);
-
-        // A manual session starts with no private roster. Load SW101 on this
-        // device, then use the editor to configure instructors.
-        await page.getByRole("heading", { name: "Load this session’s roster" }).waitFor();
-        const schedule = await browserWrite(page, "PUT", `/api/sessions/${sessionId}/csv-schedule`,
-            () => loadRoster(page, "Upload CSV", true));
-        assert.deepEqual(schedule.classes.map(cls => cls.code), ["SW101"]);
-        firstClassId = schedule.classes[0].id;
-        revision = schedule.revision;
-        assert.ok(revision > createdBody.session.revision);
+        assert.equal(await page.getByRole("link", { name: "New Session", exact: true }).count(), 0);
+        await page.goto(VITE_URL + "/manage-sessions?new=1");
+        await page.getByRole("link", { name: /Home/ }).first().waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Create New Session" }).count(), 0);
+        await page.goto(VITE_URL + "/");
+        await loadRoster(page, "Upload CSV", true);
+        const created = await browserWrite(page, "POST", "/api/sessions",
+            () => page.getByRole("button", { name: /Create new session .*Cedar Pool/i }).click());
+        sessionId = created.session.id;
+        assert.equal(created.session.team_id, null);
+        assert.deepEqual(created.classes.map(cls => cls.code), ["SW101"]);
+        firstClassId = created.classes[0].id;
+        await page.getByRole("textbox", { name: "Instructor 1" }).fill("Jordan");
+        await page.getByRole("button", { name: "Save and continue" }).click();
+        await page.getByText("Save Schedule", { exact: true }).first().waitFor();
+        await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
+        await page.getByRole("link", { name: "Manage Session", exact: true }).click();
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Team (optional)").inputValue(), "");
+        const saved = await supervisor.client.request(`/api/sessions/current/${sessionId}`);
+        revision = saved.json.session.revision;
         await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
-        // Replace the unnamed slot with two instructors, Jordan and Other.
         const instForm = page.locator("form").filter({ hasText: "Schedule Instructors" });
-        await instForm.getByRole("button", { name: "Remove instructor" }).click();
         await instForm.getByRole("button", { name: "Add instructor" }).click();
-        await instForm.getByRole("button", { name: "Add instructor" }).click();
-        await instForm.getByLabel("Instructor 1 name").fill("Jordan");
         await instForm.getByLabel("Instructor 2 name").fill("Other");
         await instForm.getByRole("button", { name: "Save instructors" }).click();
         await page.getByText("Instructors saved.", { exact: true }).waitFor();
