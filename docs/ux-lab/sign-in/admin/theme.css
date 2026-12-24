@@ -1,0 +1,92 @@
+.admin-study {
+    --ink: #102f46;
+    --line: #adcfdf;
+    --muted: #39586c;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    background: #edf5fa;
+    color: var(--ink);
+}
+.admin-study .card { border-radius: 8px; box-shadow: 0 4px 12px #13395a0a, 0 1px 3px #13395a0a }
+.admin-study h1[tabindex="-1"] { outline: none }
+.admin-study .auth input { background: white; border-color: #7895aa }
+.admin-study .auth input:focus { outline-color: var(--accent) }
+.admin-study .auth .primary:hover { background: #004873 }
+.admin-study .password-hint { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
+.admin-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -.45px;
+}
+.admin-brand svg { color: var(--accent) }
+.admin-blue {
+    background: linear-gradient(145deg, #00679b, #004873);
+    color: white;
+}
+.admin-blue .admin-brand svg { color: white; --logo-ink: #00558c }
+.admin-blue .outline { background: transparent; color: white; border-color: #cdefff }
+.admin-blue .outline:hover { background: #ffffff1c }
+.admin-lanes {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: .22;
+    pointer-events: none;
+}
+
+/* The comparison shows two isolated copies of the actual demo at desktop width. */
+#compare { width: auto; padding: 0 10px; color: var(--accent); border: 1px solid var(--line) }
+.comparing :is(#size, #focus, #reset) { display: none }
+.comparing .stage { background: #f6f9fc }
+.comparison {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(16px, 2cqi, 36px);
+    align-content: center;
+    max-width: 1900px;
+    margin: auto;
+    min-height: 100%;
+    padding: 20px clamp(14px, 2.5cqi, 50px);
+}
+.pair { position: relative }
+.pair button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 17px;
+    width: 100%;
+    min-height: 44px;
+}
+.pair button::after { content: ''; position: absolute; inset: 0; z-index: 1 }
+.pair button:hover, .pair button:focus-visible { color: var(--accent) }
+.thumbnail {
+    aspect-ratio: 900 / 686;
+    overflow: hidden;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #c6d9e6;
+    background: #edf5fa;
+}
+.pair button:is(:hover, :focus-visible) + .thumbnail { box-shadow: 0 0 0 2px var(--accent) }
+.thumbnail iframe { border: none; width: 900px; height: 686px; transform-origin: top left; pointer-events: none }
+@container (max-width: 960px) {
+    .comparison { grid-template-columns: minmax(0, 1fr); max-width: 740px; padding-block: 10px 22px }
+    .pair button { font-size: 15px }
+}
+@media (max-width: 1100px) {
+    .admin .study { flex-wrap: wrap; gap: 4px; padding: 6px 10px }
+    .admin #designs { order: 3; width: 100%; justify-content: center }
+}
+@media (max-width: 450px) {
+    .admin .title b { font-size: 14px }
+    .admin .title small { font-size: 10px }
+    .admin #compare { font-size: 12px; padding-inline: 6px }
+    .admin .tools { gap: 2px }
+    .admin #reset { width: 34px }
+    .admin #designs button { padding-inline: 2px }
+}

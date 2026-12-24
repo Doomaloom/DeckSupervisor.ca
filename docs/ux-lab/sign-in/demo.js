@@ -8,12 +8,23 @@ import pass from './signup/pass.js';
 import deck from './signup/deck.js';
 import simple, { mount as mountSimple } from './signup/simple.js';
 import steps, { mount as mountSteps } from './signup/steps.js';
+import guide from './admin/guide.js';
+import compact from './admin/compact.js';
+import sheet from './admin/sheet.js';
+import band from './admin/band.js';
+import desk from './admin/desk.js';
+import { brand, lanes } from './admin/theme.js';
 import { icon } from './icons.js';
 
 const params = new URLSearchParams(location.search);
-const original = params.get('study') === 'login';
-const studyTitle = original ? 'Sign-in study' : 'Sign-up study';
-const variants = original ? { tabs, pages, split, choice, drawer } : { sunrise, pass, deck, simple, steps };
+const studies = {
+    login: { title: 'Sign-in study', variants: { tabs, pages, split, choice, drawer } },
+    signup: { title: 'Sign-up study', variants: { sunrise, pass, deck, simple, steps } },
+    admin: { title: 'Account access', variants: { guide, compact, sheet, band, desk } }
+};
+const study = Object.hasOwn(studies, params.get('study')) ? params.get('study') : 'signup';
+const { title: studyTitle, variants } = studies[study];
+const admin = study === 'admin';
 const mounts = { simple: mountSimple, steps: mountSteps };
 const label = slug => slug[0].toUpperCase() + slug.slice(1);
 const $ = selector => document.querySelector(selector);
@@ -27,13 +38,15 @@ let email = 'alex@example.test';
 function form(state) {
     const signup = state === 'signup';
     const recover = state === 'recover';
+    const hint = admin && signup;
     return `<form class="auth" autocomplete="off">
         <label>Email address<input id="email" type="email" placeholder="alex@example.test" required autocomplete="off"></label>
         ${recover ? '' : `<div>
             <div class="row"><label for="pw">${signup ? 'Create a password' : 'Password'}</label>
             ${signup ? '' : '<button type="button" data-go="recover" class="link">Forgot password?</button>'}</div>
-            <div class="pw"><input type="password" id="pw" placeholder="${signup ? 'At least 6 characters' : 'Enter password'}" minlength="6" autocomplete="new-password" required>
+            <div class="pw"><input type="password" id="pw" placeholder="${signup && !hint ? 'At least 6 characters' : 'Enter password'}" minlength="6" autocomplete="new-password" required ${hint ? 'aria-describedby="password-hint"' : ''}>
             <button type="button" id="show" aria-label="Show password">Show</button></div>
+            ${hint ? '<p id="password-hint" class="password-hint">At least 6 characters</p>' : ''}
         </div>`}
         <button class="primary" type="submit">${recover ? 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
     </form>`;
@@ -87,15 +100,34 @@ function toggleMenu(open) {
     stage.inert = open;
 }
 
+function comparison() {
+    const preview = (flow, title) => `<div class="pair">
+        <button data-go="${flow}">${title} ${icon('arrow', 16)}</button>
+        <div class="thumbnail">
+            <iframe tabindex="-1" inert aria-hidden="true" title="${title} preview"
+                src="?study=admin&focus=1#${variant}/${flow}"></iframe>
+        </div>
+    </div>`;
+    return `<div class="comparison">${preview('signin', 'Sign in')}${preview('signup', 'Create account')}</div>`;
+}
+
 function screen() {
+    if (mode === 'compare') return comparison();
     if (mode === 'guest') return home();
     if (!['signin', 'signup', 'choose'].includes(mode)) return followUp();
-    if (!original && mode === 'signin') {
+    if (study === 'signup' && mode === 'signin') {
         return `<div class="login"><div class="login-brand">DeckSupervisor.ca</div>
             ${split({ mode, form, icon })}</div>`;
     }
-    return variants[variant]({ mode, form, icon, home });
+    const page = variants[variant]({ mode, form, icon, home, brand, lanes });
+    return admin ? `<div class="admin-study">${page}</div>` : page;
 }
+
+const thumbnails = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+        target.querySelector('iframe').style.transform = 'scale(' + contentRect.width / 900 + ')';
+    }
+});
 
 function render() {
     const [slug, flow] = location.hash.slice(1).split('/');
@@ -105,8 +137,15 @@ function render() {
         firstLogin = false;
     }
     variant = next;
-    const start = original ? (variant === 'choice' ? 'choose' : 'signin') : 'signup';
+    const start = study === 'signup' ? 'signup' : variant === 'choice' ? 'choose' : 'signin';
     mode = ['signin','signup','recover','sent','created','name','signed','guest'].includes(flow) ? flow : start;
+    if (admin && flow === 'compare' && !params.has('focus')) mode = 'compare';
+    document.body.classList.toggle('comparing', mode === 'compare');
+    $('#compare').textContent = mode === 'compare' ? 'Try design' : 'Compare';
+    if (mode === 'compare') {
+        document.body.classList.remove('phone');
+        $('#size').setAttribute('aria-pressed', 'false');
+    }
     for (const button of $('#designs').children) {
         button.setAttribute('aria-pressed', String(button.dataset.design === variant));
     }
@@ -114,14 +153,16 @@ function render() {
     $('.app').classList.toggle('account', mode !== 'guest');
     if (mode === 'guest') navigation();
     else sidebar.replaceChildren();
+    thumbnails.disconnect();
     stage.innerHTML = screen();
+    for (const frame of stage.querySelectorAll('.thumbnail')) thumbnails.observe(frame);
     if ($('#email')) $('#email').value = email;
     if ($('#pw')) $('#pw').value = 'DemoSwim!';
     if (mode === 'signup') mounts[variant]?.(stage);
     stage.scrollTop = 0;
     const heading = stage.querySelector('h1') || stage;
     heading.tabIndex = -1;
-    heading.focus({ preventScroll:true });
+    if (!window.frameElement?.inert) heading.focus({ preventScroll:true });
     document.title = label(variant) + ' · ' + studyTitle + ' · DeckSupervisor.ca';
     const fullPage = new URL(location.href);
     fullPage.searchParams.set('focus', '1');
@@ -140,6 +181,8 @@ function go(flow, slug = variant) {
 }
 
 $('.study').hidden = params.has('focus');
+$('#compare').hidden = !admin;
+document.body.classList.toggle('admin', admin);
 $('.title b').textContent = studyTitle;
 $('#designs').innerHTML = Object.keys(variants).map((slug, i) =>
     `<button data-design="${slug}"><span>0${i+1}</span>${label(slug)}</button>`).join('');
@@ -152,6 +195,10 @@ document.addEventListener('click', event => {
     if (title) {
         $('#info h2').textContent = title;
         info.showModal();
+    } else if (button.id === 'compare') {
+        go(mode === 'compare' ? 'signin' : 'compare');
+    } else if (admin && design && ['compare', 'signin', 'signup'].includes(mode)) {
+        go(mode, design);
     } else if (flow || design || button.id === 'reset') {
         info.close();
         go(flow || 'start', design || variant);
