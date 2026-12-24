@@ -3,10 +3,19 @@ import pages from './pages.js';
 import split from './split.js';
 import choice from './choice.js';
 import drawer from './drawer.js';
+import sunrise from './signup/sunrise.js';
+import pass from './signup/pass.js';
+import deck from './signup/deck.js';
+import simple, { mount as mountSimple } from './signup/simple.js';
+import steps, { mount as mountSteps } from './signup/steps.js';
 import { icon } from './icons.js';
 
-const variants = { tabs, pages, split, choice, drawer };
-const labels = { tabs: 'Tabs', pages: 'Pages', split: 'Split', choice: 'Choice', drawer: 'Drawer' };
+const params = new URLSearchParams(location.search);
+const original = params.get('study') === 'login';
+const studyTitle = original ? 'Sign-in study' : 'Sign-up study';
+const variants = original ? { tabs, pages, split, choice, drawer } : { sunrise, pass, deck, simple, steps };
+const mounts = { simple: mountSimple, steps: mountSteps };
+const label = slug => slug[0].toUpperCase() + slug.slice(1);
 const $ = selector => document.querySelector(selector);
 const stage = $('#stage');
 const menu = $('#menu');
@@ -57,19 +66,18 @@ function followUp() {
 function navigation() {
     const item = (name, symbol, target, classes = '') =>
         `<button class="item ${classes}" ${target ? 'data-go="'+target+'"' : 'data-info="'+name+'"'}>${icon(symbol,18)}${name}</button>`;
-    const guest = mode === 'guest';
     sidebar.innerHTML = `<div class="brand"><b>DeckSupervisor.ca</b>
         <button id="theme" aria-label="Toggle colour mode">${icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')}</button></div>
         <h3>Current session</h3><p>No session selected</p>
         ${item('Upload Roster','upload')}
-        ${item('Home','home','guest',guest ? 'space active' : 'space')}
+        ${item('Home','home','guest','space active')}
         <h3>Session</h3>
         ${item('Manage Session','settings')}${item('Schematic','calendar')}
         ${item('Session Planning','swap')}${item('Rosters','people')}
         <h3>On deck</h3>
         ${item('Report Cards','report')}${item('Notes','note')}${item('Print','print')}${item('Device Exports','download')}
-        ${item('Sign In','login','start',guest ? 'space' : 'space active')}
-        <div class="identity">${mode === 'signed' ? 'Alex Reed' : 'Guest'}</div>`;
+        ${item('Sign In','login','signin','space')}
+        <div class="identity">Guest</div>`;
 }
 
 function toggleMenu(open) {
@@ -79,30 +87,45 @@ function toggleMenu(open) {
     stage.inert = open;
 }
 
+function screen() {
+    if (mode === 'guest') return home();
+    if (!['signin', 'signup', 'choose'].includes(mode)) return followUp();
+    if (!original && mode === 'signin') {
+        return `<div class="login"><div class="login-brand">DeckSupervisor.ca</div>
+            ${split({ mode, form, icon })}</div>`;
+    }
+    return variants[variant]({ mode, form, icon, home });
+}
+
 function render() {
     const [slug, flow] = location.hash.slice(1).split('/');
-    const next = Object.hasOwn(variants, slug) ? slug : 'tabs';
+    const next = Object.hasOwn(variants, slug) ? slug : Object.keys(variants)[0];
     if (variant !== next || !flow) {
         email = 'alex@example.test';
         firstLogin = false;
     }
     variant = next;
-    mode = ['signin','signup','recover','sent','created','name','signed','guest'].includes(flow)
-        ? flow : variant === 'choice' ? 'choose' : 'signin';
+    const start = original ? (variant === 'choice' ? 'choose' : 'signin') : 'signup';
+    mode = ['signin','signup','recover','sent','created','name','signed','guest'].includes(flow) ? flow : start;
     for (const button of $('#designs').children) {
         button.setAttribute('aria-pressed', String(button.dataset.design === variant));
     }
     toggleMenu(false);
-    navigation();
-    stage.innerHTML = mode === 'guest' ? home()
-        : ['signin','signup','choose'].includes(mode) ? variants[variant]({ mode, form, icon, home }) : followUp();
+    $('.app').classList.toggle('account', mode !== 'guest');
+    if (mode === 'guest') navigation();
+    else sidebar.replaceChildren();
+    stage.innerHTML = screen();
     if ($('#email')) $('#email').value = email;
     if ($('#pw')) $('#pw').value = 'DemoSwim!';
+    if (mode === 'signup') mounts[variant]?.(stage);
     stage.scrollTop = 0;
     const heading = stage.querySelector('h1') || stage;
     heading.tabIndex = -1;
     heading.focus({ preventScroll:true });
-    document.title = labels[variant] + ' · Sign-in study · DeckSupervisor.ca';
+    document.title = label(variant) + ' · ' + studyTitle + ' · DeckSupervisor.ca';
+    const fullPage = new URL(location.href);
+    fullPage.searchParams.set('focus', '1');
+    $('#focus').href = fullPage.href;
 }
 
 function go(flow, slug = variant) {
@@ -116,8 +139,10 @@ function go(flow, slug = variant) {
     else update();
 }
 
+$('.study').hidden = params.has('focus');
+$('.title b').textContent = studyTitle;
 $('#designs').innerHTML = Object.keys(variants).map((slug, i) =>
-    `<button data-design="${slug}"><span>0${i+1}</span>${labels[slug]}</button>`).join('');
+    `<button data-design="${slug}"><span>0${i+1}</span>${label(slug)}</button>`).join('');
 $('#size').innerHTML = icon('phone');
 $('#reset').innerHTML = icon('restart');
 document.addEventListener('click', event => {

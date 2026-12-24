@@ -1,6 +1,6 @@
 @font-face{font-family:Rubik;src:url(/fonts/rubik-latin.woff2);font-weight:300 900;font-display:swap}
 :root{font:15px/1.45 Rubik,system-ui,sans-serif;--bg:#e6f7ff;--wash:#d8f2ff;--rail:#00558c;--surface:white;--ink:#00365a;--accent:#00649f;--line:#b9d2df;--muted:#426782;--button:white;--danger:#a22430}
-:root.dark{color-scheme:dark;--bg:#0a2133;--wash:#193f57;--surface:#102e43;--ink:#f2faff;--accent:#74d3ff;--line:#466982;--muted:#b7d2e2;--rail:#06436e;--button:#00365a;--danger:#ffb5bc}
+:root.dark:has(.app:not(.account)){color-scheme:dark;--bg:#0a2133;--wash:#193f57;--surface:#102e43;--ink:#f2faff;--accent:#74d3ff;--line:#466982;--muted:#b7d2e2;--rail:#06436e;--button:#00365a;--danger:#ffb5bc}
 *{box-sizing:border-box}
 body,h1,h2,h3,p{margin:0}
 body{height:100vh;height:100dvh;display:flex;flex-direction:column;color:var(--ink);background:var(--bg)}
@@ -93,3 +93,34 @@ dialog .outline{margin-left:8px}
  .title{padding-left:5px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Only the simulated guest home has application navigation. */
+.app.account :is(#sidebar,.mobile) { display: none }
+.app.account .stage { margin: 0 }
+#focus {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 8px;
+    min-height: 40px;
+    font-size: 14px;
+    color: var(--accent);
+    font-weight: 500;
+    text-decoration: none;
+}
+#focus:hover { text-decoration: underline }
+.study[hidden] { display: none }
+.login {
+    min-height: 100%;
+    display: grid;
+    align-content: center;
+    padding: 32px 0;
+}
+.login .split-wrap { width: 100%; padding-block: 24px 0 }
+.login-brand { text-align: center; font-size: 19px; font-weight: 650; letter-spacing: -.45px }
+@container (max-width: 660px) {
+    .login { padding: 20px 0 }
+    .login .split-wrap { padding-top: 16px }
+}
+@media (max-width: 420px) {
+    #focus { padding: 0 4px; font-size: 12px }
+}
