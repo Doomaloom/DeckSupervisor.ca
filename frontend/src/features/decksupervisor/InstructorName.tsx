@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../../app/providers/AuthContext";
 import { TextInput } from "../../general-components";
 import { sessionsApi, type InstructorMatch } from "../../lib/serverApi";
+import { lookupPause } from "./instructorLookup";
 
 type Draft = { display_name: string; account_id?: string | null; link_account_id?: string };
 type Props = {
@@ -44,26 +45,32 @@ export default function InstructorName({ row, label, sessionId, busy, onChange }
                 </button>
             )}
             {search && sessionId && editing && !busy && !row.link_account_id && Array.from(query).length >= 2 && (
-                <Matches key={JSON.stringify([user.id, sessionId, query])} sessionId={sessionId} query={query} onChange={onChange} />
+                <Matches key={JSON.stringify([user.id, sessionId, query])} userId={user.id} sessionId={sessionId} query={query} onChange={onChange} />
             )}
         </div>
     );
 }
 
 // A new query unmounts the old list immediately, even while the next request is debounced.
-function Matches({ sessionId, query, onChange }: Required<Pick<Props, "sessionId" | "onChange">> & { query: string }) {
-    const [matches, setMatches] = useState<InstructorMatch[] | null>();
+function Matches({ userId, sessionId, query, onChange }: Required<Pick<Props, "sessionId" | "onChange">> & { userId: string; query: string }) {
+    const [matches, setMatches] = useState<InstructorMatch[] | string>();
     useEffect(() => {
         const controller = new AbortController();
         const timer = setTimeout(() => {
+            const pause = lookupPause("name", userId);
+            if (pause) return setMatches(pause);
             void sessionsApi.searchInstructorAccounts(sessionId, query, controller.signal)
                 .then(({ accounts }) => setMatches(accounts))
-                .catch(() => { if (!controller.signal.aborted) setMatches(null); });
+                .catch(error => {
+                    if (!controller.signal.aborted) setMatches(lookupPause("name", userId, error) ?? "Search unavailable.");
+                });
         }, 300);
         return () => { clearTimeout(timer); controller.abort(); };
-    }, [sessionId, query]);
+    }, [userId, sessionId, query]);
     if (matches === undefined) return null;
-    if (!matches?.length) return <p role="status">{matches ? "No matches." : "Search unavailable."} You can save the name without linking.</p>;
+    if (typeof matches === "string" || !matches.length) {
+        return <p role="status">{typeof matches === "string" ? matches : "No matches."} You can save the name without linking.</p>;
+    }
     return (
         <div className="grid gap-1 rounded border border-secondary/20 bg-bg p-2">
             {matches.some(match => !match.id) && (

@@ -1,7 +1,10 @@
-import InstructorName from "../InstructorName";
 import { type Dispatch, type FormEvent, type SetStateAction, useRef, useState } from "react";
+import { useAuth } from "../../../app/providers/AuthContext";
 import { ActionButton, Card, Notice, TextInput } from "../../../general-components";
+import type { RequestError } from "../../../lib/http/request";
 import { type SessionLinkAccount, sessionsApi, type SwimmingSessionInstructor } from "../../../lib/serverApi";
+import InstructorName from "../InstructorName";
+import { lookupPause } from "../instructorLookup";
 import { isConflictError } from "../session-management/utils/swimmingSessions";
 import { type EditableInstructorRow } from "./sessionDrafts";
 
@@ -18,6 +21,7 @@ function InstructorLinkRow({
     onLinked: (instructorId: string, accountId: string | null) => void;
     onError: (message: string) => void;
 }) {
+    const { user } = useAuth();
     const [email, setEmail] = useState("");
     // Editing the email invalidates an earlier lookup, even if its response arrives last.
     const lookupVersion = useRef(0);
@@ -27,7 +31,9 @@ function InstructorLinkRow({
     async function handleLookup(event: FormEvent) {
         event.preventDefault();
         const trimmed = email.trim();
-        if (!trimmed || working || busy) return;
+        if (!user || !trimmed || working || busy) return;
+        const pause = lookupPause("email", user.id);
+        if (pause) return onError(pause);
         const version = ++lookupVersion.current;
         setWorking(true);
         setMatch(undefined);
@@ -35,9 +41,12 @@ function InstructorLinkRow({
         try {
             const { account } = await sessionsApi.lookupLinkAccount(sessionId, trimmed);
             if (lookupVersion.current === version) setMatch({ account, email: trimmed });
-        } catch {
+        } catch (error) {
+            const pause = lookupPause("email", user.id, error);
             if (lookupVersion.current === version) {
-                onError("No confirmed account matched that exact email.");
+                onError(pause ?? ((error as RequestError | undefined)?.status === 404
+                    ? "No confirmed account matched that exact email."
+                    : "Account lookup unavailable. Try again later."));
             }
         } finally {
             setWorking(false);

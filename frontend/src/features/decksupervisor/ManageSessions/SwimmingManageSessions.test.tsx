@@ -319,6 +319,46 @@ describe("SwimmingManageSessions", () => {
         ], 3);
     });
 
+    it("waits out separate search limits and only reports a missing account for a completed lookup", async () => {
+        const user = userEvent.setup();
+        const auth = supervisorAuth("limited-account");
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+        mocks.useAuth.mockReturnValue({ ...auth, profile: { ...auth.profile, instructor_search: true } });
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({
+            session: baseSession, access: { mode: "responsible" },
+            instructors: [{ id: "inst-1", display_name: "Alex", position: 0, account_id: null }],
+        });
+        mocks.searchInstructorAccounts.mockRejectedValueOnce({ status: 429, retryAfterSeconds: 17 })
+            .mockResolvedValue({ accounts: [] });
+        mocks.lookupLinkAccount.mockRejectedValueOnce({ status: 429, retryAfterSeconds: 5 })
+            .mockRejectedValueOnce({ status: 404 });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        const field = await screen.findByLabelText("Instructor 1 name");
+        await user.click(field);
+        await screen.findByText(/Try again in 17 seconds/);
+        clock.mockReturnValue(now + 1000);
+        await user.type(field, "a");
+        await screen.findByText(/Try again in 16 seconds/);
+        expect(mocks.searchInstructorAccounts).toHaveBeenCalledOnce();
+
+        await user.type(screen.getByLabelText("Account email for Alex"), "alex@example.test");
+        const find = screen.getByRole("button", { name: "Find account" });
+        await user.click(find);
+        await screen.findByText(/Try again in 5 seconds/);
+        await user.click(find);
+        expect(mocks.lookupLinkAccount).toHaveBeenCalledOnce();
+        clock.mockReturnValue(now + 6000);
+        await user.click(find);
+        await screen.findByText(/No confirmed account matched/);
+        clock.mockReturnValue(now + 17000);
+        await user.click(field);
+        await screen.findByText(/No matches/);
+        expect(mocks.searchInstructorAccounts).toHaveBeenCalledTimes(2);
+    });
+
     it.each([false, true])("a direct link supersedes a pending selection, including after unlink (%s)", async unlink => {
         const user = userEvent.setup();
         const auth = supervisorAuth();

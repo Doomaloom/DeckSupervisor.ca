@@ -25,6 +25,19 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 const init = (extra: Record<string, unknown> = {}) => ({ credentials: "include", headers: JSON_HEADERS, body: undefined, ...extra });
 
 describe("reads", () => {
+    it("sends a cancellable instructor name query and preserves the server's retry delay", async () => {
+        const { signal } = new AbortController();
+        fetchMock.mockResolvedValueOnce(new Response('{"error":"rate_limited"}', {
+            status: 429, headers: { "Retry-After": "17" },
+        }));
+        await expect(sessionsApi.searchInstructorAccounts(S, "Al & Jo", signal))
+            .rejects.toMatchObject({ status: 429, retryAfterSeconds: 17 });
+        expect(fetchMock.mock.calls).toEqual([[
+            `/api/accounts/lookup?purpose=session_link&context=${S}&name=Al+%26+Jo`, init({ signal }),
+        ]]);
+        expect(writes).toEqual([]);
+    });
+
     it.each([
         ["sessionsApi.current", () => sessionsApi.current(S), `/api/sessions/current/${S}`],
         ["sessionsApi.current with page", () => sessionsApi.current(S, undefined, "rosters"), `/api/sessions/current/${S}?include=rosters`],

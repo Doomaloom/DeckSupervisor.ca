@@ -2,7 +2,7 @@ export type RequestOptions = Omit<RequestInit, "body"> & {
     body?: unknown;
 };
 
-export type RequestError = Error & { status?: number };
+export type RequestError = Error & { status?: number; retryAfterSeconds?: number };
 
 // Keep the original rejection for callers that rely on its type or identity.
 const transportFailures = new WeakSet<object>();
@@ -46,6 +46,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         });
         const error = new Error(message || "Request failed") as RequestError;
         error.status = response.status;
+        if (response.status === 429) {
+            const seconds = Number(response.headers.get("Retry-After"));
+            if (Number.isSafeInteger(seconds) && seconds > 0) error.retryAfterSeconds = seconds;
+        }
         throw error;
     }
 
