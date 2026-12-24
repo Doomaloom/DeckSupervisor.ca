@@ -83,7 +83,7 @@ describe("navigation by role", () => {
         expect(screen.getByRole("link", { name: "Account" })).toHaveTextContent("Pat Parttime");
     });
 
-    it("shows session creation and programme tools to a swimming programmer", () => {
+    it("shows programme tools without a session creation link to a swimming programmer", () => {
         renderShell("/", auth.fullTime());
         expect(inventory()).toEqual([
             ["Home", "/"], ["Past sessions", "/?past=1"],

@@ -59,7 +59,7 @@ describe("reads", () => {
 
 describe("writes", () => {
     const draft = {
-        centre_id: "centre", program_id: "swimming", weekday: 1,
+        csv: true as const, centre_id: "centre", program_id: "swimming", weekday: 1,
         start_date: "2026-09-07", end_date: "2026-10-26", start_time: "09:00", end_time: "10:00",
     };
     const update = { start_time: "08:30", expected_revision: 3 };

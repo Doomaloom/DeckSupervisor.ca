@@ -72,9 +72,10 @@ export type SwimmingClass = {
 };
 
 export type SwimmingSessionCreateInput = (
-    | { csv?: boolean; centre_id: string; csv_facility?: never }
-    | { csv: true; csv_facility: string; centre_id?: never }
+    | { centre_id: string; csv_facility?: never }
+    | { csv_facility: string; centre_id?: never }
 ) & {
+    csv: true;
     initial_schedule?: { classes: SwimmingClassInput[]; new_slots: number; centre_name: string };
     program_id: string;
     team_id?: string | null;

@@ -122,7 +122,7 @@ try {
         await page.getByText(/No active sessions yet\./).waitFor();
         assert.equal(await page.getByRole("link", { name: "New Session", exact: true }).count(), 0);
         await page.goto(VITE_URL + "/manage-sessions?new=1");
-        await page.getByRole("link", { name: /Home/ }).first().waitFor();
+        await page.getByRole("main").getByRole("link", { name: "Choose a session on Home", exact: true }).waitFor();
         assert.equal(await page.getByRole("heading", { name: "Create New Session" }).count(), 0);
         await page.goto(VITE_URL + "/");
         await loadRoster(page, "Upload CSV", true);
