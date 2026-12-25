@@ -52,7 +52,7 @@ main { overflow:auto; flex:1; padding:24px 32px; min-width:0 }
 h1 { font-size:26px }
 .task { justify-content:space-between; padding:10px 16px; border-left:4px solid var(--accent); background:#ffffffa8; border-radius:4px; overflow-wrap:anywhere }
 .task strong { color:var(--accent); margin-right:8px }
-#copy { padding:4px; min-height:28px }
+#copy { flex:none; max-width:95px; padding:4px 6px; min-height:32px }
 .panel { padding:20px 24px; background:white; border:1px solid var(--line); border-radius:8px; box-shadow:0 2px 4px #102f4610 }
 .panel h2 { font-size:19px }
 .existing { padding:12px 0; border-bottom:1px solid var(--line); margin-bottom:16px }
@@ -65,7 +65,7 @@ h1 { font-size:26px }
 .field { width:100%; min-width:0; min-height:44px; padding:9px 12px; border:1px solid #688fa6; border-radius:6px; background:white; font-size:16px }
 #query { padding-left:40px }
 #status { font-size:13px }
-.results { background:white; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere }
+.results { overflow:hidden; background:white; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere }
 .exact .exact-person:focus-visible { outline-offset:-3px }
 #selection { justify-content:space-between; overflow-wrap:anywhere; padding:12px; background:var(--wash); border-radius:6px }
 #detail { color:var(--muted) }
