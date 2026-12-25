@@ -1,0 +1,37 @@
+.masked ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.masked li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.masked li + li {
+  border-top: 1px solid var(--line);
+}
+
+.masked li:focus-within {
+  background: var(--wash);
+}
+
+.masked strong {
+  font-weight: 600;
+}
+
+.masked li p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.masked li .outline {
+  min-height: 44px;
+  padding-inline: 10px;
+}
