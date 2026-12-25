@@ -1,0 +1,19 @@
+#counts[data-track="first"] .rc-plain dl div {
+    justify-content: flex-start;
+    gap: 6px;
+}
+
+#counts[data-track="first"] .rc-plain dl dd {
+    order: -1;
+    flex: 0 0 calc(2ch + 1em + 6px);
+    text-align: right;
+    font-weight: 700;
+}
+
+#counts[data-track="first"] .rc-plain dl dd::after {
+    content: "×" / "";
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 0.85em;
+    font-weight: 400;
+}
