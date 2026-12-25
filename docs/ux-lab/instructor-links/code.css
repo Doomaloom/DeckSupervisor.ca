@@ -1,0 +1,55 @@
+.code .code-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px;
+  background: var(--wash);
+}
+
+.code .code-filter label {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.code .code-filter input {
+  width: 100%;
+  max-width: 150px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.code .code-filter p {
+  flex: 1 1 160px;
+  line-height: 1.45;
+}
+
+.code .code-count {
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.code .code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.code .code-row span {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--wash);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  font-weight: 500;
+}
+
+.code .code-row button {
+  min-height: 44px;
+}
