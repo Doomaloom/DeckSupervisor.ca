@@ -1,3 +1,4 @@
+import { escape } from './html.js'
 export function render({ root, rows, state, refresh, editor, icon, query, match, small }) {
   const entries = rows.flatMap(row => row.students.map(student => ({ row, student })))
   const names = entries.filter(({ student }) => match(student.name))
@@ -9,20 +10,21 @@ export function render({ root, rows, state, refresh, editor, icon, query, match,
   if (filter !== state.filter) {
     state.filter = filter
     state.detail = false
-    state.index = 0
+    state.person = undefined
     state.scroll = 0
   } else {
     state.scroll = root.querySelector('.people')?.scrollTop ?? state.scroll
   }
-  const active = people[state.index] ?? people[0]
+  const active = people.find(entry => entry.student.id === state.person) ?? people[0]
+  state.person = active.student.id
 
   function person({ student, row }, index) {
     const initials = student.name.split(' ').map(part => part[0]).join('')
     return `<button class="person" data-open="${row.code}" aria-current="${!small && active === people[index]}">
-      <span class="initials" aria-hidden="true">${initials}</span>
+      <span class="initials" aria-hidden="true">${escape(initials)}</span>
       <span class="identity">
-        <strong>${student.name}</strong>
-        <span>${row.level} · ${row.time}</span>
+        <strong>${escape(student.name)}</strong>
+        <span>${row.title} · ${row.time}</span>
         <span>${row.instructor} · #${row.code}</span>
         ${student.waitlist ? '<span class="waiting">Waitlisted</span>' : ''}
       </span>
@@ -48,7 +50,7 @@ export function render({ root, rows, state, refresh, editor, icon, query, match,
     list.scrollTop = state.scroll
     list.querySelectorAll('.person').forEach((button, index) => {
       button.onclick = () => {
-        state.index = index
+        state.person = people[index].student.id
         state.detail = true
         refresh()
         if (small) {
@@ -65,7 +67,7 @@ export function render({ root, rows, state, refresh, editor, icon, query, match,
     back.onclick = () => {
       state.detail = false
       refresh()
-      root.querySelectorAll('.person')[state.index].focus()
+      root.querySelectorAll('.person')[people.indexOf(active)].focus()
     }
   }
 }

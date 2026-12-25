@@ -13,16 +13,20 @@ export function createSession() {
   let next = 0
   return schedule.flatMap((slot, t) => slot.map((levelIndex, i) => {
     const n = t * instructors.length + i
-    const booked = 4 + (n * 7 + 2) % 5
+    const privateLesson = n === 0 || n === 9
+    const booked = privateLesson ? 1 : 4 + (n * 7 + 2) % 5
     const level = levels[levelIndex]
-    const wait = n % 5 === 0 ? 1 : n % 7 === 0 ? 2 : 0
+    const wait = privateLesson ? 0 : n % 5 === 0 ? 1 : n % 7 === 0 ? 2 : 0
     const students = Array.from({ length: booked + wait }, (_, j) => {
       const id = next++
       const name = given[id % given.length] + ' ' + family[(id * 11) % family.length]
       const individual = n % 3 === 0 && j === 2
-      return { name, level: individual ? levels[levelIndex + 1] ?? levels[levelIndex - 1] : level, waitlist: j >= booked }
+      return { id: `booked-${id}`, name, level: individual ? levels[levelIndex + 1] ?? levels[levelIndex - 1] : level, waitlist: j >= booked }
     })
     return { code: String(3041 + n), instructor: instructors[i], time: times[t], end: times[t + 1],
-      level, registered: level, students }
+      level, students,
+      registered: privateLesson ? 'Private Lesson' : level,
+      get title() { return privateLesson ? this.registered : this.level },
+    }
   }))
 }

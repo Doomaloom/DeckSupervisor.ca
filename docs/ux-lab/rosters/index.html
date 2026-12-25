@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./timetable.css">
   <link rel="stylesheet" href="./lookup.css">
   <link rel="stylesheet" href="./compare.css">
+  <link rel="stylesheet" href="./custom.css">
   <script type="module" src="./study.js"></script>
 </head>
 <body>
@@ -29,6 +30,10 @@
           <div><h1>Rosters</h1><p class="muted">Cedar Pool · Winter 2027 · Saturday</p></div>
           <span id="count" aria-live="polite"></span>
         </header>
+        <div class="tabs" role="group" aria-label="Roster type">
+          <button id="scheduled" aria-pressed="true">Rosters</button>
+          <button id="custom-tab" aria-pressed="false">Custom Rosters</button>
+        </div>
         <section class="filters panel" aria-label="Find a class">
           <label class="find">Search
             <input id="search" type="search" placeholder="Swimmer, time or code" autocomplete="off">
@@ -38,10 +43,23 @@
           <button id="clear" class="link">Clear</button>
         </section>
         <div id="view"></div>
+        <div id="custom" hidden></div>
         <footer>Fictional session · Changes stay in this tab.</footer>
       </div>
     </main>
   </div>
+  <dialog id="member" aria-labelledby="member-heading">
+    <form id="member-form">
+      <div><h2 id="member-heading">Add student</h2><p id="member-class" class="muted"></p></div>
+      <p>Add a family member to this private lesson. The original booking stays the same.</p>
+      <label>Student name<input name="student" required maxlength="80" autocomplete="off" autofocus placeholder="Full name"></label>
+      <label>Teaching level<select name="teaching"></select></label>
+      <div class="member-actions">
+        <button type="button" id="cancel-member" class="outline">Cancel</button>
+        <button type="submit" id="save-member" class="action">Add student</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="preview" aria-label="Roster print preview"></dialog>
   <div id="feedback" role="status"></div>
 </body>

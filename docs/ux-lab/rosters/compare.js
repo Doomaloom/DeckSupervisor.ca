@@ -13,7 +13,7 @@ export function render({ root, rows, all, state, refresh, editor, icon, small, q
 
   function picker(id, label, list, selected) {
     return `<select id="${id}" aria-label="${label}">${list.map(row =>
-      `<option data-open="${row.code}" value="${row.code}" ${row === selected ? 'selected' : ''}>${row.time} · ${row.instructor} · ${row.level} · #${row.code}</option>`
+      `<option data-open="${row.code}" value="${row.code}" ${row === selected ? 'selected' : ''}>${row.time} · ${row.instructor} · ${row.title} · #${row.code}</option>`
     ).join('')}</select>`
   }
   function step(direction, offset, label) {

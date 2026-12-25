@@ -9,11 +9,11 @@ export function render({ root, rows, all, state, refresh, editor, icon, small })
   function cell(row) {
     const active = selected === row
     const count = row.students.filter(student => !student.waitlist).length
-    const label = `${row.time}, ${row.instructor}, ${row.level}, course ${row.code}, ${count} enrolled`
+    const label = `${row.time}, ${row.instructor}, ${row.title}, course ${row.code}, ${count} enrolled`
     return `<button class="tt-class" data-open="${row.code}" aria-label="${label}"
       aria-expanded="${active}" ${matches.has(row.code) ? '' : 'disabled'}>
       ${small ? `<span class="tt-name">${row.instructor}</span>` : ''}
-      <strong>${row.level}</strong>
+      <strong>${row.title}</strong>
       <span class="tt-details">#${row.code}<span>${icon('users', 14)} ${count}</span></span>
     </button>`
   }

@@ -1,3 +1,4 @@
+import { escape } from './html.js'
 export function render({ root, rows, state, refresh, editor, icon, query, match }) {
   const open = state.open ??= new Set()
   const groups = new Map()
@@ -7,7 +8,7 @@ export function render({ root, rows, state, refresh, editor, icon, query, match 
   }
 
   function entry(row) {
-    const { code, instructor, level, students } = row
+    const { code, instructor, title, students } = row
     const expanded = open.has(code)
     const waiting = students.filter(student => student.waitlist).length
     const matches = query ? students.filter(student => match(student.name)) : []
@@ -16,13 +17,13 @@ export function render({ root, rows, state, refresh, editor, icon, query, match 
         <button class="summary columns" data-open="${code}" aria-expanded="${expanded}"
                 aria-controls="register-${code}">
           <span class="teacher">${instructor}</span>
-          <span class="course">${level}</span>
+          <span class="course">${title}</span>
           <span class="number">#${code}</span>
           <span class="enrolled">${students.length - waiting} <span>enrolled</span></span>
           <span class="waiting">${waiting} <span>waitlisted</span></span>
           <span class="toggle" aria-hidden="true">${icon(expanded ? 'up' : 'down', 16)}</span>
           ${matches.length ? `<span class="matches">${matches.map(student =>
-            student.name + (student.waitlist ? ' (waitlist)' : '')).join(' · ')}</span>` : ''}
+            escape(student.name) + (student.waitlist ? ' (waitlist)' : '')).join(' · ')}</span>` : ''}
         </button>
         <div id="register-${code}" class="detail" ${expanded ? '' : 'hidden'}>
           ${expanded ? editor(row) : ''}

@@ -1,3 +1,4 @@
+import { escape } from './html.js'
 export function render({ root, rows, state, refresh, editor, icon, query, match, small }) {
   const results = JSON.stringify([query, ...rows.map(row => row.code)])
   const changed = results !== state.results
@@ -25,9 +26,9 @@ export function render({ root, rows, state, refresh, editor, icon, query, match,
     return `${heading}
       <button class="nav-entry" data-open="${row.code}" aria-current="${i === index}">
         <span class="nav-info">
-          <strong>${row.level}</strong>
+          <strong>${row.title}</strong>
           <span>${row.instructor} · #${row.code}</span>
-          ${student ? `<span class="nav-match">${student.name}</span>` : ''}
+          ${student ? `<span class="nav-match">${escape(student.name)}</span>` : ''}
         </span>
         <span class="nav-count" aria-label="${count} enrolled">${icon('users', 15)} ${count}</span>
         ${small ? icon('right', 16) : ''}

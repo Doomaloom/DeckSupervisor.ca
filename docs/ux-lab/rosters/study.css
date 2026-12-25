@@ -112,3 +112,18 @@ footer{font-size:12px;text-align:center}
   .find{padding-right:46px}
   #clear{position:absolute;top:34px;right:10px}
 }
+
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--accent);border-radius:4px;font-weight:500;padding:8px 14px;background:white;color:var(--accent)}
+.tabs button[aria-pressed=true]{background:var(--accent);color:white}
+.member-add{padding:12px 16px;border-top:1px solid var(--line)}
+.student-name,.lookup .identity,.navigator .nav-match,.register .matches{overflow-wrap:anywhere;min-width:0}
+.manual-tools{display:flex;align-items:center;gap:0 10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.manual-tools button{color:#a91e29;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+#member{color:var(--ink);width:min(92vw,420px);border:none;border-radius:8px;padding:22px}
+#member::backdrop{background:#09243c80}
+#member-form,#member-form label{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#member-form label{font-weight:500;gap:5px}
+#member-form input,#member-form select{font-size:16px;min-height:44px}
+.member-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+#feedback{overflow-wrap:anywhere}
