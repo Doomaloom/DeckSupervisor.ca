@@ -1,0 +1,6 @@
+#counts[data-track="bands"] .rc-plain dl > div:nth-child(odd) {
+    margin: -3px -8px;
+    padding: 3px 8px;
+    background: color-mix(in srgb, var(--wash) 65%, var(--surface));
+    border-radius: 4px;
+}
