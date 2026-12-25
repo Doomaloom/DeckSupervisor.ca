@@ -1,0 +1,54 @@
+.lookup .lookup-layout {
+  display: grid;
+  grid-template-columns: minmax(245px, 32%) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.lookup .directory { overflow: hidden }
+.lookup .directory h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.lookup .directory h3 span { color: var(--muted); font-weight: 400 }
+.lookup .people { max-height: max(360px, 57vh); overflow: auto }
+.lookup .person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px;
+  text-align: left;
+  color: var(--muted);
+}
+.lookup .person + .person { border-top: 1px solid var(--line) }
+.lookup .person:hover { background: var(--bg) }
+.lookup .person:focus-visible { outline-offset: -3px }
+.lookup .person[aria-current=true], .lookup .sheet-row.chosen {
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.lookup .initials {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+.lookup .person[aria-current=true] .initials { color: white; background: var(--accent) }
+.lookup .identity { display: grid; flex: 1; gap: 3px; font-size: 13px }
+.lookup .identity strong { font-size: 15px; color: var(--ink) }
+.lookup .waiting { color: #895008; font-weight: 500 }
+.lookup .return { margin-bottom: 6px }
+@media (max-width: 720px) {
+  .lookup .lookup-layout { grid-template-columns: minmax(0, 1fr) }
+  .lookup .people { max-height: none }
+}
