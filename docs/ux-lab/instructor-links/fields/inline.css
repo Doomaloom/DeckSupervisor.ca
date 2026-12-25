@@ -1,0 +1,42 @@
+.inline .entry {
+  flex-wrap: wrap;
+}
+
+.inline .entry input {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.inline #matches:not(:empty) {
+  display: flex;
+  flex: 2 1 275px;
+  min-width: 0;
+}
+
+.inline #matches .pick-option {
+  min-width: 0;
+  padding: 4px 6px;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.inline #matches strong {
+  font-weight: 500;
+}
+
+.inline #matches span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inline #matches .cycle {
+  flex: none;
+  width: auto;
+  gap: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
