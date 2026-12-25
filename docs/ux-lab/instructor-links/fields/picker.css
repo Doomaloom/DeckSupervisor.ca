@@ -35,8 +35,8 @@
 #toggle { width:44px; min-height:44px; color:var(--accent) }
 #toggle:hover { background:var(--wash) }
 [aria-expanded=true] + #toggle svg { transform:rotate(180deg) }
-#message { color:var(--muted); padding:10px 12px }
-#message, .list #matches:not(:empty), .group #matches:not(:empty) { border-top:1px solid var(--line) }
+#message:not(:empty) { color:var(--muted); padding:10px 12px }
+#message:not(:empty), .list #matches:not(:empty), .group #matches:not(:empty) { border-top:1px solid var(--line) }
 .pick-option {
   display:flex;
   width:100%;
@@ -59,7 +59,7 @@
 .inline .typing { flex:1 1 125px }
 .inline #toggle { display:none }
 .inline #choices { display:contents }
-.inline #fallback, .inline #message { flex:1 0 100% }
+.inline #fallback, .inline #message:not(:empty) { flex:1 0 100% }
 .inline #matches .pick-option:first-child { width:auto; flex:auto; flex-wrap:wrap; white-space:normal }
 .inline #matches span { overflow:visible }
 #edit {

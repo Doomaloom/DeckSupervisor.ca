@@ -25,11 +25,11 @@ document.querySelector('.editor').innerHTML = `
     <div class="entry">
       <div class="typing">
         ${icon('search', 19)}
-        <input id="query" role="combobox" aria-autocomplete="list" aria-controls="choices"
+        <input id="query" role="combobox" aria-autocomplete="list" aria-controls="choices" aria-describedby="message"
           aria-expanded="false" placeholder="Find an instructor" autocomplete="off" spellcheck="false">
         <button id="toggle" aria-label="Toggle suggestions" tabindex="-1">${icon('down')}</button>
       </div>
-      <div id="message" hidden></div>
+      <div id="message" role="status"></div>
       <div id="choices" role="listbox" aria-label="Instructor accounts">
         <div id="matches"></div>
         <div id="fallback"></div>
@@ -86,7 +86,9 @@ function option(label, action) {
 function expand(open) {
   input.setAttribute('aria-expanded', String(open))
   get('choices').hidden = !open
-  get('message').hidden = !open || !!matches.length
+  const guidance = !open || matches.length ? '' : input.value.trim().length < 2
+    ? 'Type at least two characters to search.' : 'No matching accounts.'
+  if (get('message').textContent !== guidance) get('message').textContent = guidance
   highlight(-1)
 }
 
@@ -97,7 +99,6 @@ function refresh() {
   const query = input.value.trim()
   matches = query.length < 2 ? [] : accounts.filter(person =>
     person.name.toLowerCase().includes(query.toLowerCase()))
-  get('message').textContent = query.length < 2 ? 'Type at least two characters to search.' : 'No matching accounts.'
   expand(true)
   if (matches.length) {
     concept.render({ list: matchesList, matches, query, option, choose, icon, state, refresh })
@@ -166,6 +167,11 @@ document.addEventListener('pointerdown', event => {
   if (!picker.contains(event.target)) expand(false)
 })
 
+function nextIndex(index, step, count) {
+  if (index === -1) return step === 1 ? 0 : count - 1
+  return (index + step + count) % count
+}
+
 input.onkeydown = event => {
   if (event.isComposing) return
   if (event.key === 'Escape') {
@@ -187,12 +193,15 @@ input.onkeydown = event => {
   if (get('choices').hidden) refresh()
   const step = event.key === 'ArrowDown' ? 1 : -1
   if (concept.id === 'inline' && matches.length) {
-    state.index = active === -1 ? (step === 1 ? 0 : matches.length - 1)
-      : (state.index + step + matches.length) % matches.length
+    // Inline shows one account at a time. The name-only choice follows the last account.
+    const fallback = options.length - 1
+    const current = active === fallback ? matches.length : state.index ?? -1
+    const next = nextIndex(current, step, matches.length + 1)
+    if (next === matches.length) return highlight(fallback)
+    state.index = next
     refresh()
   } else if (options.length) {
-    highlight(active === -1 ? (step === 1 ? 0 : options.length - 1)
-      : (active + step + options.length) % options.length)
+    highlight(nextIndex(active, step, options.length))
   }
 }
 
