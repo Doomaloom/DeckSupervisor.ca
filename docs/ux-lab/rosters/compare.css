@@ -1,0 +1,32 @@
+.compare .cmp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 16px;
+}
+.compare .cmp-grid > section { min-width: 0; }
+.compare .cmp-control, .compare .cmp-empty {
+  padding: 8px 12px 12px;
+  margin-bottom: 10px;
+}
+.compare .cmp-control > div, .compare .cmp-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.compare .cmp-control > div:first-child { min-height: 38px; }
+.compare .cmp-control .link { padding-inline: 0; }
+.compare .cmp-control .outline { padding-inline: 8px; }
+.compare .cmp-control select { width: 100%; min-height: 38px; }
+.compare .cmp-tabs {
+  background: white;
+  border-radius: 6px;
+  padding: 4px;
+  margin-bottom: 10px;
+}
+.compare .cmp-tabs button { flex: 1; border-radius: 4px; font-weight: 500; }
+.compare .cmp-tabs [aria-pressed=true] { color: white; background: var(--accent); }
+@media (max-width: 720px) {
+  .compare .cmp-control select { min-height: 44px; }
+  .compare .cmp-control > div:first-child { font-size: 13px; }
+}
