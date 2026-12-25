@@ -271,6 +271,14 @@ it('blocks unassigned bookings without sending a write', async () => {
     expect(requests()).toEqual([opening]);
 });
 
+it('cannot verify coverage for an active class without an ID', async () => {
+    backend.route(opening, () => jsonResponse({ ...page, classes: [...detail.classes, { active: true }] }));
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The roster does not account for every active class');
+    expect(screen.queryByText('Review and save')).toBeNull();
+    expect(requests()).toEqual([opening]);
+});
+
 it('keeps previously requested term totals out of another account', async () => {
     const pending = gate<Response>();
     mocks.auth.capabilities.roles = [{ role: 'programmer' }];

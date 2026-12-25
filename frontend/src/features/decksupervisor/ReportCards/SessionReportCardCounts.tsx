@@ -92,7 +92,7 @@ export function SessionReportCardCounts() {
                     }
                 }
                 const represented = rosterClassIds(roster);
-                if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
+                if (detail.classes.some(c => c.active !== false && (!c.id || !represented.has(c.id)))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
                 }
                 setPreview(calculated);
