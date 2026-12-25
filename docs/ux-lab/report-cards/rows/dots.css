@@ -1,0 +1,22 @@
+#counts[data-track="dots"] .rc-plain dl div {
+    align-items: flex-end;
+    gap: 8px;
+}
+
+#counts[data-track="dots"] .rc-plain dl dt {
+    overflow-wrap: anywhere;
+}
+
+#counts[data-track="dots"] .rc-plain dl div::after {
+    content: "";
+    flex: 1 0 12px;
+    height: 2px;
+    margin-bottom: .45em;
+    background: radial-gradient(circle, var(--muted) .75px, transparent 1.1px) center / 6px 2px repeat-x;
+    opacity: .48;
+}
+
+#counts[data-track="dots"] .rc-plain dl dd {
+    order: 1;
+    flex: none;
+}
