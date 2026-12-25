@@ -22,7 +22,9 @@ vi.mock('../../../lib/serverApi', () => ({
     ] } }) },
 }));
 vi.mock('../../../lib/api/results/results', () => ({ resultRequest: mocks.request }));
-vi.mock('../../../shared/rosters/privateRoster', () => ({ loadRostersFromWorkspace: mocks.roster }));
+vi.mock(import('../../../shared/rosters/privateRoster'), async original => ({
+    ...await original(), loadRostersFromWorkspace: mocks.roster,
+}));
 vi.mock('./TermReportCardTotals', () => ({ TermReportCardTotals: () => null }));
 
 beforeEach(() => {
@@ -49,8 +51,27 @@ it('shows the first preview separately and saves an explicit zero only for the a
     });
 });
 
-it('requires confirmation and reports no bookings only once the empty replacement is saved', async () => {
-    mocks.roster.mockResolvedValue({ updatedAt: 4, students: [], classes: [{ class_id: 'a' }, { class_id: 'b' }] });
+it('counts the booked class when the import also covered an empty active class', async () => {
+    mocks.roster.mockResolvedValue({ updatedAt: 4, loadedClassIds: ['a', 'b'], students: [{ class_id: 'a', waitlist: false }] });
+    render(<SessionReportCardCounts />);
+    expect(await screen.findByText('Review and save')).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Payroll total for Jo: 1' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Payroll total for Dana: 0' })).toBeVisible();
+});
+
+it('blocks review if the import omitted an active class', async () => {
+    mocks.roster.mockResolvedValue({ updatedAt: 4, loadedClassIds: ['a'], students: [{ class_id: 'a', waitlist: false }] });
+    render(<SessionReportCardCounts />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The roster does not account for every active class');
+    expect(screen.queryByText('Review and save')).toBeNull();
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    { source: 'import', coverage: { loadedClassIds: ['a', 'b'] } },
+    { source: 'handoff', coverage: { classes: [{ class_id: 'a' }, { class_id: 'b' }] } },
+])('requires confirmation before saving an empty $source and only then reports no bookings', async ({ coverage }) => {
+    mocks.roster.mockResolvedValue({ updatedAt: 4, students: [], ...coverage });
     const user = userEvent.setup();
     render(<SessionReportCardCounts />);
     await user.click(await screen.findByText('Review and save'));

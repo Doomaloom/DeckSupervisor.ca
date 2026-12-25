@@ -3,7 +3,7 @@ import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
 import { rosterEditsApi, schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results/results';
-import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
+import { loadRostersFromWorkspace, rosterClassIds } from '../../../shared/rosters/privateRoster';
 import { applyLevelEditsToStudents } from '../Rosters/rosterLevels';
 import { TermReportCardTotals } from './TermReportCardTotals';
 import { getWeekdayLabel } from '../session-management/utils/swimmingSessions';
@@ -91,7 +91,7 @@ export function SessionReportCardCounts() {
                         if (!booked.has(sessionInstructorId)) counts.push({ sessionInstructorId, count: 0 });
                     }
                 }
-                const represented = new Set([...roster.students.map(s => s.class_id), ...(roster.classes ?? []).map(c => c.class_id)]);
+                const represented = rosterClassIds(roster);
                 if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
                 }
