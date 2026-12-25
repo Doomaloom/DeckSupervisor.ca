@@ -5,11 +5,13 @@ import { schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Sna
 import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 import { TermReportCardTotals } from './TermReportCardTotals';
-
-type Count = Snapshot['counts'][number];
+import { getWeekdayLabel } from '../session-management/utils/swimmingSessions';
+import { CountGrid } from './CountGrid';
+import { actionClass, compareCounts, CountReview } from './CountReview';
+import { buildStudentReportCardSummary } from './utils';
 
 /** Only booked students with an unambiguous saved assignment can contribute to a replacement. */
-export function deriveCounts(students: { class_id?: string; waitlist: boolean }[], assignments: SchematicAssignment[]): Count[] {
+export function deriveCounts(students: { class_id?: string; waitlist: boolean; level?: string; service_name?: string }[], assignments: SchematicAssignment[]) {
     const byClass = new Map<string, string>();
     for (const assignment of assignments) {
         for (const id of assignment.classIds) {
@@ -19,14 +21,15 @@ export function deriveCounts(students: { class_id?: string; waitlist: boolean }[
             byClass.set(id, assignment.instructorId);
         }
     }
-    const counts = new Map<string, number>();
-    for (const student of students) {
-        if (student.waitlist) continue;
+    const { instructorSummaries } = buildStudentReportCardSummary(students, student => {
         const instructor = student.class_id && byClass.get(student.class_id);
         if (!instructor) throw new Error('Assign each booked class to one instructor in the saved Schematic.');
-        counts.set(instructor, (counts.get(instructor) ?? 0) + 1);
-    }
-    return [...counts].map(([sessionInstructorId, count]) => ({ sessionInstructorId, count }));
+        return instructor;
+    });
+    return {
+        counts: instructorSummaries.map(({ name, total }) => ({ sessionInstructorId: name, count: total })),
+        levels: new Map(instructorSummaries.map(row => [row.name, row.levels])),
+    };
 }
 
 export function SessionReportCardCounts() {
@@ -38,8 +41,8 @@ export function SessionReportCardCounts() {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [totalsRevision, refreshTotals] = useState(0);
-    const [preview, setPreview] = useState<Count[] | null>(null);
-    const [confirmEmpty, setConfirmEmpty] = useState(false);
+    const [preview, setPreview] = useState<ReturnType<typeof deriveCounts> | null>(null);
+    const [reviewing, setReviewing] = useState(false);
     const [sourceRevision, setSourceRevision] = useState<{ schematic: number; roster: number } | null>(null);
     const usedSnapshots = useRef(new WeakSet<Snapshot>());
     const generation = useRef(0);
@@ -51,7 +54,7 @@ export function SessionReportCardCounts() {
         setSnapshot(null);
         setPreview(null);
         setSourceRevision(null);
-        setConfirmEmpty(false);
+        setReviewing(false);
         setError('');
         if (!id || !detail) return;
         // Unlocking the workspace must not restore counts from before a save.
@@ -67,13 +70,14 @@ export function SessionReportCardCounts() {
                 ]);
                 if (current !== generation.current) return;
                 if (opening) usedSnapshots.current.add(opening.snapshot);
-                if (!schematic) throw new Error('Save a Schematic for this session before calculating counts.');
                 setNames(Object.fromEntries(detail.instructors.map(i => [i.id, i.display_name])));
                 setSnapshot(saved);
+                if (!schematic) throw new Error('Save a Schematic for this session before calculating counts.');
                 if (!roster) {
                     throw new Error(workspace.isLocked ? 'Counts are unavailable until the roster is ready.' : 'Load this session’s roster to calculate counts.');
                 }
-                const counts = deriveCounts(roster.students, schematic.data.assignments);
+                const calculated = deriveCounts(roster.students, schematic.data.assignments);
+                const { counts } = calculated;
                 const allowed = new Set(detail.instructors.filter(i => i.active).map(i => i.id));
                 if (counts.some(c => !allowed.has(c.sessionInstructorId))) throw new Error('The saved Schematic contains an unavailable instructor.');
                 // A nonempty replacement needs every active entry. An empty one requires confirmation.
@@ -87,7 +91,7 @@ export function SessionReportCardCounts() {
                 if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
                 }
-                setPreview(counts);
+                setPreview(calculated);
                 setSourceRevision({ schematic: schematic.revision, roster: roster.updatedAt });
             } catch (e) {
                 if (current === generation.current) setError(e instanceof Error ? e.message : 'Could not update report card counts.');
@@ -99,8 +103,9 @@ export function SessionReportCardCounts() {
     }, [id, path, detail, workspace.isLocked]);
 
     async function save() {
-        if (!snapshot || !preview || !sourceRevision || (preview.length === 0 && !confirmEmpty)) return;
+        if (!snapshot || !preview || !sourceRevision || !reviewing) return;
         const current = generation.current;
+        setReviewing(false);
         setBusy(true);
         setError('');
         try {
@@ -111,37 +116,49 @@ export function SessionReportCardCounts() {
             if (!currentRoster || currentSchematic.revision !== sourceRevision.schematic || currentRoster.updatedAt !== sourceRevision.roster) {
                 throw new Error('Roster or Schematic changed. Reload and review the preview.');
             }
-            const updated = await resultRequest<{ revision: number }>(path, 'PUT', { expectedRevision: snapshot.revision, counts: preview });
+            const updated = await resultRequest<{ revision: number }>(path, 'PUT', { expectedRevision: snapshot.revision, counts: preview.counts });
             if (current !== generation.current) return;
-            setSnapshot({ revision: updated.revision, counts: preview });
+            setSnapshot({ revision: updated.revision, counts: preview.counts });
             refreshTotals(n => n + 1);
-            setPreview(null);
+            setSourceRevision(null);
         } catch (error) {
             if (current !== generation.current) return;
             setError(error instanceof Error ? error.message : 'Counts changed or could not be saved. Reload and review the preview.');
             setPreview(null);
+            setSourceRevision(null);
         } finally {
             if (current === generation.current) setBusy(false);
         }
     }
 
-    return <section>
-        <h2 className="text-2xl font-semibold">Report Cards</h2>
+    const rows = preview ? (detail?.instructors ?? []).filter(i => i.active).map(i => {
+        const levels = preview.levels.get(i.id) ?? [];
+        return { id: i.id, name: i.display_name, levels, total: levels.reduce((sum, level) => sum + level.count, 0) };
+    }) : (snapshot?.counts ?? []).map(c => ({
+        id: c.sessionInstructorId, name: names[c.sessionInstructorId] ?? 'Instructor', total: c.count,
+    }));
+
+    const comparison = compareCounts(snapshot?.counts ?? [], rows, names);
+    const changes = comparison.filter(row => row.saved !== row.calculated).length;
+
+    return <section className="grid min-w-0 grid-cols-1 gap-[18px]">
+        <header>
+            <h2 className="text-2xl font-semibold">Report Cards</h2>
+            {detail?.session && <p className="text-sm text-muted">{[
+                detail.session.centre_name, [detail.session.season, detail.session.year].filter(Boolean).join(' '), getWeekdayLabel(detail.session.weekday),
+            ].filter(Boolean).join(' · ')}</p>}
+        </header>
         {loading ? <p>Loading session…</p> : !session ? <p>Select a session to view report card counts.</p> : <>
-            {error && <p role="alert">Counts were not updated: {error} <button type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
-            {busy ? <p>Calculating counts…</p> : snapshot && <>
-                {preview && <div>
-                    <h3>Review calculated counts</h3>
-                    <p>Proposed total: {preview.reduce((n, c) => n + c.count, 0)}</p>
-                    {preview.map(c => <p key={c.sessionInstructorId}>{names[c.sessionInstructorId] ?? 'Instructor'}: {c.count}</p>)}
-                    {preview.length === 0 && <label><input type="checkbox" checked={confirmEmpty} onChange={e => setConfirmEmpty(e.target.checked)} /> Confirm there are no booked students</label>}
-                    <button type="button" disabled={preview.length === 0 && !confirmEmpty} onClick={() => void save()}>Save calculated counts</button>
-                </div>}
-                {snapshot.revision === 0 ? <p>No saved counts.</p> : <>
-                    <p>Session total: {snapshot.counts.reduce((n, c) => n + c.count, 0)}</p>
-                    {snapshot.counts.map(c => <p key={c.sessionInstructorId}>{names[c.sessionInstructorId] ?? 'Instructor'}: {c.count}</p>)}
-                    {snapshot.counts.length === 0 && <p>No booked students.</p>}
-                </>}
+            {error && <p role="alert">Counts were not updated: {error} <button className="underline" type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
+            {busy ? <p role="status">Calculating counts…</p> : snapshot && <>
+                {preview || snapshot.revision > 0 ? <CountGrid rows={rows}
+                    label={preview ? 'Payroll total' : 'Saved payroll total'} changes={sourceRevision ? changes : undefined}>
+                    {sourceRevision ? <button className={actionClass} type="button" onClick={() => setReviewing(true)}>Review and save</button>
+                        : preview && <span role="status" className="font-medium text-success">Counts saved</span>}
+                </CountGrid> : <p>No saved counts.</p>}
+                {!sourceRevision && snapshot.revision > 0 && !snapshot.counts.length && <p>No booked students.</p>}
+                {reviewing && preview && <CountReview rows={comparison} empty={!preview.counts.length}
+                    firstSave={!snapshot.revision} onCancel={() => setReviewing(false)} onSave={save} />}
             </>}
         </>}
         {detail && <TermReportCardTotals session={detail.session} revision={totalsRevision} />}

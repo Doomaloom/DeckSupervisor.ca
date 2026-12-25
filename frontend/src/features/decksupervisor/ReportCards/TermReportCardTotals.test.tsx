@@ -11,7 +11,7 @@ it('shows the centre and term total across sessions', async () => {
         { sessionId: 'two', sessionInstructorId: 'b', instructor: 'B', number_of_report_cards: 5 },
     ] });
     render(<TermReportCardTotals session={session} revision={0} />);
-    expect(await screen.findByText('Term total: 12')).toBeVisible();
+    expect(await screen.findByText('Centre and term totals · 12 saved')).toBeVisible();
     expect(api.request).toHaveBeenCalledTimes(1);
     expect(api.request).toHaveBeenCalledWith('/api/report-cards/totals?programId=program&centreId=centre&season=Winter&year=2040');
 });

@@ -35,12 +35,18 @@ export function TermReportCardTotals({ session, revision }: {
         return () => { active = false; };
     }, [programmer, session, revision]);
     if (!programmer) return null;
-    return <section>
-        <h3>Centre and term totals</h3>
-        {error ? <p role="alert">{error}</p> : !totals ? <p>Loading term totals…</p> : <>
-            <p>Term total: {totals.reduce((sum, entry) => sum + entry.number_of_report_cards, 0)}</p>
-            {totals.map(entry => <p key={`${entry.sessionId}:${entry.sessionInstructorId}`}>{entry.instructor}: {entry.number_of_report_cards}</p>)}
-            {totals.length === 0 && <p>No saved counts in this term.</p>}
-        </>}
-    </section>;
+    if (error) return <p role="alert">{error}</p>;
+    if (!totals) return <p>Loading term totals…</p>;
+    const total = totals.reduce((sum, entry) => sum + entry.number_of_report_cards, 0);
+    return <details className="rounded-card border border-line bg-accent p-4">
+        <summary className="cursor-pointer font-medium">Centre and term totals · {total} saved</summary>
+        <dl className="mt-3 grid gap-1 tabular-nums">
+            {totals.map(entry => <div className="flex justify-between gap-3 odd:bg-hover/65 px-2 py-1"
+                key={`${entry.sessionId}:${entry.sessionInstructorId}`}>
+                <dt className="[overflow-wrap:anywhere]">{entry.instructor}</dt>
+                <dd>{entry.number_of_report_cards}</dd>
+            </div>)}
+        </dl>
+        {totals.length === 0 && <p>No saved counts in this term.</p>}
+    </details>;
 }

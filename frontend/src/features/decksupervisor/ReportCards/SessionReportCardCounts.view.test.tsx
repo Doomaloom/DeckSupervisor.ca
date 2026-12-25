@@ -34,14 +34,15 @@ beforeEach(() => {
 it('shows the first preview separately and saves an explicit zero only for the active waitlist instructor', async () => {
     const user = userEvent.setup();
     render(<SessionReportCardCounts />);
-    expect(await screen.findByText('Proposed total: 1')).toBeVisible();
-    expect(screen.getByText('No saved counts.')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
     expect(screen.queryByText(/Session total|No booked students|Former/)).toBeNull();
-    expect(screen.getByText('Dana: 0')).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Payroll total for Dana: 0' })).toBeVisible();
+    await user.click(await screen.findByText('Review and save'));
+    expect(screen.getByText('No saved counts.')).toBeVisible();
     await user.click(screen.getByText('Save calculated counts'));
-    expect(await screen.findByText('Session total: 1')).toBeVisible();
-    expect(screen.getByText('Jo: 1')).toBeVisible();
-    expect(screen.getByText('Dana: 0')).toBeVisible();
+    expect(await screen.findByText('Counts saved')).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Payroll total for Jo: 1' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Payroll total for Dana: 0' })).toBeVisible();
     expect(mocks.request).toHaveBeenLastCalledWith('/api/sessions/s/report-card-counts', 'PUT', {
         expectedRevision: 0, counts: [{ sessionInstructorId: 'one', count: 1 }, { sessionInstructorId: 'two', count: 0 }],
     });
@@ -51,12 +52,15 @@ it('requires confirmation and reports no bookings only once the empty replacemen
     mocks.roster.mockResolvedValue({ updatedAt: 4, students: [], classes: [{ class_id: 'a' }, { class_id: 'b' }] });
     const user = userEvent.setup();
     render(<SessionReportCardCounts />);
+    await user.click(await screen.findByText('Review and save'));
     const save = await screen.findByText('Save calculated counts');
     expect(save).toBeDisabled();
+    expect(screen.getByRole('row', { name: 'Dana 0 0' })).toBeVisible();
+    expect(screen.getByRole('row', { name: 'Jo 0 0' })).toBeVisible();
     expect(screen.queryByText('No booked students.')).toBeNull();
     await user.click(screen.getByRole('checkbox'));
     await user.click(save);
     expect(await screen.findByText('No booked students.')).toBeVisible();
-    expect(screen.getByText('Session total: 0')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Payroll total 0' })).toBeVisible();
     expect(mocks.request).toHaveBeenLastCalledWith('/api/sessions/s/report-card-counts', 'PUT', { expectedRevision: 0, counts: [] });
 });
