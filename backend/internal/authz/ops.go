@@ -167,10 +167,11 @@ const (
 	PurposeSessionLink = "session_link"
 )
 
-// InstructorMatch omits the account identifier for a name shared by multiple accounts.
+// InstructorMatch omits the account identifier when visible details cannot distinguish namesakes.
 type InstructorMatch struct {
 	ID          *string `json:"id"`
 	DisplayName string  `json:"display_name"`
+	Detail      string  `json:"detail,omitempty"`
 }
 
 func SearchInstructorAccounts(ctx context.Context, c Caller, session, query string) ([]InstructorMatch, error) {

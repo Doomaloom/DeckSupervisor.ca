@@ -34,7 +34,7 @@ func TestInstructorNameSearchAndEmailFallback(t *testing.T) {
 			accountID := idOf(t, b.do("PUT", "/api/profile", profile), "profile")
 			b = signedIn(t, srv.URL, persona)
 			clk.Advance(4 * time.Second)
-			want := `{"accounts":[{"id":"` + accountID + `","display_name":"Leslie ` + stack + `"}]}` + "\n"
+			want := `{"accounts":[{"id":"` + accountID + `","display_name":"Leslie ` + stack + `","detail":"se•••` + persona[len(persona)-1:] + `@example.test"}]}` + "\n"
 			if r := b.do("GET", name, nil); r.Status != 200 || r.Body != want || r.Header.Get("Cache-Control") != "no-store" {
 				t.Fatalf("name search after sign-in: %d %s", r.Status, r.Body)
 			}

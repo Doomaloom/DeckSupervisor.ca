@@ -52,13 +52,13 @@ func TestInstructorAccountSearch(t *testing.T) {
 		if name != "search_instructor_accounts" || args["p_session"] != sessTestAcc || args["p_query"] != "Jo" {
 			t.Fatalf("unexpected lookup %s %v", name, args)
 		}
-		return `[{"id":"` + sessTestInst1 + `","display_name":"Jo"},{"id":null,"display_name":"Jon"}]`, nil
+		return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","detail":"Cedar · Splash 1"},{"id":null,"display_name":"Jon"}]`, nil
 	}}
 	if _, err := SearchInstructorAccounts(ctx, c, sessTestAcc, " É "); err != ErrInvalid || calls != 0 {
 		t.Fatal("a one-character search reached the database")
 	}
 	got, err := SearchInstructorAccounts(ctx, c, sessTestAcc, " Jo ")
-	if err != nil || len(got) != 2 || got[0].ID == nil || *got[0].ID != sessTestInst1 || got[1].ID != nil {
+	if err != nil || len(got) != 2 || got[0].ID == nil || *got[0].ID != sessTestInst1 || got[0].Detail != "Cedar · Splash 1" || got[1].ID != nil {
 		t.Fatalf("unexpected matches %v %v", got, err)
 	}
 	entries, err := instructorEntries(sessTestAcc, []RosterInstructorInput{

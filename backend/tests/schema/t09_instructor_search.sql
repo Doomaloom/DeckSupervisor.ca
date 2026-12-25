@@ -4,7 +4,7 @@ begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/results_world.sql
 select t_sched.world();
-select t_res.act('7');
+select t_res.act('2');
 select public.create_csv_session(jsonb_build_object(
   'program_id','00000000-0000-0000-0000-000000005001', 'centre_id', t_support.id('cedar'),
   'start_date','2040-01-01','end_date','2040-01-14','weekday',6,
@@ -13,16 +13,26 @@ select t_sched.rev(:'sid') as rev \gset
 
 select t_support.check(public.my_account_snapshot(false)#>>'{profile,instructor_search}'='false', 'search starts disabled');
 select t_res.refused(format('select public.search_instructor_accounts(%L,%L)', :'sid','Jo'), 'disabled search refused');
-select t_res.act('8');
+select t_res.act('9');
 select public.update_my_profile_preferences('Morgan','Reed',null,true);
 select t_res.refused(format('select public.search_instructor_accounts(%L,%L)', :'sid','Mo'), 'non-manager refused');
-select t_res.act('7');
+select t_res.act('11');
+select public.link_session_instructor(t_support.id('S2'), t_support.id('si_pat'), t_res.acct('9'));
+select t_res.act('postgres');
+update public.profiles set first_name='Alex', last_name='Chen' where id in (t_support.uid(5),t_support.uid(10));
+select t_res.act('2');
 select public.update_my_profile_preferences('Jo','River',null,true);
 select t_support.check(public.my_account_snapshot(false)#>>'{profile,instructor_search}'='true', 'preference stored');
 select t_support.denies(format('select public.search_instructor_accounts(%L,%L)', :'sid','M'),
   '22023','one character rejected','invalid name query');
 select t_support.check(exists (select from public.search_instructor_accounts(:'sid','mo')
-  where id=t_res.acct('8') and display_name='Morgan Reed'), 'two characters match confirmed account');
+  where id=t_res.acct('9') and display_name='Morgan Reed' and detail='us•••9@example.test'),
+  'two characters match a confirmed account without disclosing an inaccessible session');
+select t_support.check((select count(*)=2
+    and bool_or(id=t_support.uid(5) and detail='Cedar · Swimmer 1')
+    and bool_or(id=t_support.uid(10) and detail='Cedar · Swimmer 2')
+  from public.search_instructor_accounts(:'sid','alex chen')),
+  'namesakes with distinct shared classes are individually selectable');
 select t_support.check(not exists (select from public.search_instructor_accounts(:'sid','%%')), 'literal matching');
 
 -- Nine earlier names put the two confirmed namesakes at rows ten and eleven.
@@ -32,22 +42,29 @@ update public.profiles p set first_name = case
     when n=29 then 'Zoe' when n=30 then 'zoe' when n=31 then 'A' else chr(65+n-20) end,
     last_name = 'Westlake'
   from generate_series(20,31) n where p.id = t_support.uid(n);
-select t_res.act('7');
+select t_res.act('2');
 select t_support.check((select count(*) = 10 and count(id) = 9
     and bool_or(lower(display_name) = 'zoe westlake' and id is null)
     and bool_or(id = t_support.uid(20))
   from public.search_instructor_accounts(:'sid','westlake')),
   'ambiguity is checked case-insensitively before limiting and only among confirmed accounts');
 
+select t_res.act('postgres');
+update public.profiles set first_name='Sam', last_name='Westlake' where id in (t_support.uid(20),t_support.uid(30));
+select t_res.act('2');
+select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
+  from public.search_instructor_accounts(:'sid','Sam Westlake')),
+  'identical masked emails and names require exact email');
+
 select public.save_setup_instructors(:'sid',jsonb_build_array(
   jsonb_build_object('display_name','Morgan Reed'),
-  jsonb_build_object('display_name','Morgan','link_account_id',t_res.acct('8'))), :rev,'schematic') as saved \gset
+  jsonb_build_object('display_name','Morgan','link_account_id',t_res.acct('9'))), :rev,'schematic') as saved \gset
 select t_support.check(:'saved'::jsonb#>>'{instructors,0,account_id}' is null
-  and (:'saved'::jsonb#>>'{instructors,1,account_id}')::uuid=t_res.acct('8'),
+  and (:'saved'::jsonb#>>'{instructors,1,account_id}')::uuid=t_res.acct('9'),
   'only explicit selection creates a link');
 select public.update_my_profile_preferences('Jo','River',null,false);
 select t_support.check(t_sched.rev(:'sid')=:rev+1 and exists (
-  select from public.session_instructors where session_id=:'sid' and account_id=t_res.acct('8') and display_name='Morgan'),
+  select from public.session_instructors where session_id=:'sid' and account_id=t_res.acct('9') and display_name='Morgan'),
   'changing preference leaves the roster untouched');
 select t_res.act('anon');
 select t_res.denied(format('select public.search_instructor_accounts(%L,%L)', :'sid','Mo'), 'guest refused');

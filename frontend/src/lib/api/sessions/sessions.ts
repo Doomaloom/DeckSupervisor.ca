@@ -123,8 +123,9 @@ export type SessionLinkAccount = {
 };
 
 export type InstructorMatch = {
-    id: string | null; // Only exact email can identify an account with a shared name.
+    id: string | null; // Missing when the visible details cannot disambiguate accounts.
     display_name: string;
+    detail?: string;
 };
 
 const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
