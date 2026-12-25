@@ -1,0 +1,122 @@
+.timetable .tt-board {
+  background: var(--line);
+  overflow: hidden;
+}
+
+.timetable .tt-grid {
+  display: grid;
+  grid-template-columns: 94px repeat(4, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.timetable section {
+  margin-top: 1px;
+}
+
+.timetable .tt-head span,
+.timetable .tt-time {
+  padding: 14px 12px;
+  background: var(--wash);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.timetable .tt-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timetable .tt-time span,
+.timetable .tt-name,
+.timetable .tt-details {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.timetable .tt-class {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 13px 12px;
+  text-align: left;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.timetable .tt-class strong {
+  font-weight: 500;
+}
+
+.timetable .tt-details {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.timetable .tt-details span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timetable .tt-filtered .tt-class:enabled strong {
+  color: var(--accent);
+}
+
+.timetable .tt-class:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  opacity: .68;
+  cursor: default;
+}
+
+.timetable .tt-class:enabled:hover,
+.timetable .tt-class[aria-expanded="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.timetable .tt-class[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.timetable .tt-class:focus-visible {
+  outline-offset: -4px;
+}
+
+.timetable .tt-roster {
+  padding: 12px;
+  background: var(--bg);
+  border-block: 1px solid var(--line);
+}
+
+.timetable .tt-mobile .tt-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.timetable .tt-mobile .tt-time {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: start;
+  align-items: center;
+  padding: 10px;
+}
+
+.timetable .tt-mobile .tt-time span::before {
+  content: '– ';
+}
+
+.timetable .tt-mobile .tt-class {
+  padding: 10px;
+  gap: 4px;
+}
+
+.timetable .tt-mobile .tt-roster {
+  padding: 6px 0;
+}
