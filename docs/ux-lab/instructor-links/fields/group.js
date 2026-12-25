@@ -16,7 +16,7 @@ export function render({ matches, option, choose, icon, state, refresh }) {
       state.group = open ? null : name
       refresh()
     })
-    heading.innerHTML = `<span>${name}</span><span class="group-cue">Accounts ${icon(open ? 'down' : 'right', 16)}</span>`
+    heading.innerHTML = `<span>${name}</span><span class="group-cue">${people.length} accounts ${icon(open ? 'down' : 'right', 16)}</span>`
     if (!open) continue
 
     for (const person of people) {

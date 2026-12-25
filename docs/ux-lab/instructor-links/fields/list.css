@@ -3,7 +3,7 @@
 }
 
 .list .pick-option {
-  justify-content: space-between;
+  justify-content: flex-start;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }

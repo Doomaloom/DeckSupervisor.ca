@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
+  margin-left: 2px;
   color: var(--accent);
   font-size: 13px;
 }
