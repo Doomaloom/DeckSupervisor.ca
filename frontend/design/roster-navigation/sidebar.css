@@ -1,0 +1,3 @@
+.sidebar-nav [data-component="custom-rosters-panel-card"] > :first-child > h2 {
+    display: none;
+}
