@@ -1,0 +1,64 @@
+.handles fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.handles legend {
+  padding: 12px;
+  font-weight: 500;
+}
+
+.handles label,
+.handles .handle-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.handles label {
+  cursor: pointer;
+}
+
+.handles label:hover,
+.handles label:has(:checked) {
+  background: var(--wash);
+}
+
+.handles input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.handles label span,
+.handles .handle-preview p {
+  flex: 1 1 110px;
+}
+
+.handles small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 3px;
+}
+
+.handles label b {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.handles .handle-preview p {
+  font-size: 13px;
+}
+
+.handles .action:disabled {
+  opacity: .55;
+  cursor: default;
+}
