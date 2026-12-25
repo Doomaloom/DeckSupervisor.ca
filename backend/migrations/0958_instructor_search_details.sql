@@ -6,7 +6,7 @@ create function public.search_instructor_accounts(p_session uuid, p_query text)
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  needle text := lower(btrim(p_query));
+  needle text := lower(btrim(regexp_replace(p_query, '[[:space:]]+', ' ', 'g')));
   viewer uuid := auth.uid();
   as_of timestamptz := app_private.clock();
 begin
@@ -20,19 +20,22 @@ begin
   end if;
 
   return query
-    -- One extra result tells us whether the page cuts through a group of namesakes.
-    with candidates as (
-      select p.id, concat_ws(' ', p.first_name, p.last_name) as full_name,
-        split_part(p.email, '@', 1) as mailbox, split_part(p.email, '@', 2) as domain
+    -- Match and group by the spacing that the picker actually displays.
+    with names as (
+      select p.id, btrim(regexp_replace(concat_ws(' ', p.first_name, p.last_name), '[[:space:]]+', ' ', 'g')) as full_name,
+        p.email
       from public.profiles p
-      where strpos(lower(concat_ws(' ', p.first_name, p.last_name)), needle) > 0
-        and app_private.account_confirmed(p.id)
-      order by lower(concat_ws(' ', p.first_name, p.last_name)), p.id
+    ), candidates as (
+      -- One extra result tells us whether the page cuts through a group of namesakes.
+      select n.id, n.full_name, split_part(n.email, '@', 1) as mailbox, split_part(n.email, '@', 2) as domain
+      from names n
+      where strpos(lower(n.full_name), needle) > 0 and app_private.account_confirmed(n.id)
+      order by lower(n.full_name), n.id
       limit 11
     ), page as (
       select c.*, row_number() over (order by lower(c.full_name), c.id) as pos
       from candidates c
-    ), results as (
+    ), descriptions as (
       select p.id, p.full_name,
         case when lower(p.full_name) = (select lower(last_row.full_name) from page last_row where last_row.pos = 11)
           then null
@@ -54,6 +57,9 @@ begin
         limit 1
       ) history on true
       where p.pos <= 10
+    ), results as (
+      select d.id, d.full_name, btrim(regexp_replace(d.cue, '[[:space:]]+', ' ', 'g')) as cue
+      from descriptions d
     )
     -- An incomplete group or an identical visible cue still requires exact email.
     select case when count(*) = 1 and min(r.cue) is not null then min(r.id::text)::uuid end,

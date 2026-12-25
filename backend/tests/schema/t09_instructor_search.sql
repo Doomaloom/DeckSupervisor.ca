@@ -35,11 +35,18 @@ select t_support.check((select count(*)=2
   'namesakes with distinct shared classes are individually selectable');
 select t_support.check(not exists (select from public.search_instructor_accounts(:'sid','%%')), 'literal matching');
 
+select t_res.act('postgres');
+update public.classes set level='Swimmer  1' where id=t_support.id('cC');
+select t_res.act('2');
+select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
+  from public.search_instructor_accounts(:'sid','Alex   Chen')),
+  'namesakes with class cues differing only in spacing require exact email');
+
 -- Nine earlier names put the two confirmed namesakes at rows ten and eleven.
 select t_res.act('postgres');
 select t_support.mk_user(n, n <> 31) from generate_series(20,31) n;
 update public.profiles p set first_name = case
-    when n=29 then 'Zoe' when n=30 then 'zoe' when n=31 then 'A' else chr(65+n-20) end,
+    when n=29 then 'Zoe' when n=30 then 'zoe  ' when n=31 then 'A' else chr(65+n-20) end,
     last_name = 'Westlake'
   from generate_series(20,31) n where p.id = t_support.uid(n);
 select t_res.act('2');
@@ -47,7 +54,7 @@ select t_support.check((select count(*) = 10 and count(id) = 9
     and bool_or(lower(display_name) = 'zoe westlake' and id is null)
     and bool_or(id = t_support.uid(20))
   from public.search_instructor_accounts(:'sid','westlake')),
-  'ambiguity is checked case-insensitively before limiting and only among confirmed accounts');
+  'ambiguity ignores case and spacing at the page boundary and considers only confirmed accounts');
 
 select t_res.act('postgres');
 update public.profiles set first_name='Sam', last_name='Westlake' where id in (t_support.uid(20),t_support.uid(30));
