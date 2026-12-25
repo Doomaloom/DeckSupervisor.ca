@@ -198,7 +198,7 @@ export function SessionInstructorEditor({
                 ) : (
                     <div className="space-y-3">
                         {instructorRows.map((row, idx) => (
-                            <div key={row.clientKey} className="flex flex-wrap items-end gap-2">
+                            <div key={row.clientKey} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
                                 <InstructorName row={row} sessionId={sessionId} busy={busy}
                                     label={`Instructor ${idx + 1} name`}
                                     onChange={change => setInstructorRows(rows => rows.map(item =>

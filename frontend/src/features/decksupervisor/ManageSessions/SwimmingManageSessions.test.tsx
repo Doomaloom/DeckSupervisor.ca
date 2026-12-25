@@ -246,7 +246,9 @@ describe("SwimmingManageSessions", () => {
         mocks.mine.mockResolvedValue({ sessions: [baseSession] });
         mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
         mocks.searchInstructorAccounts.mockResolvedValue({ accounts: [
-            { id: "acct", display_name: "Alex Lee" }, { id: null, display_name: "Al Ray" },
+            { id: "other", display_name: "Alex Lee", detail: "a***@example.test" },
+            { id: "acct", display_name: "Alex Lee", detail: "Cedar Pool · Splash 3" },
+            { id: null, display_name: "Al Ray" },
         ] });
         mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
         setCurrentSessionId(baseSession.id);
@@ -254,14 +256,22 @@ describe("SwimmingManageSessions", () => {
         await user.click(await screen.findByRole("button", { name: "Add instructor" }));
         const field = screen.getByLabelText("Instructor 1 name");
         await user.type(field, "Al");
-        await screen.findByText("Link Alex Lee");
+        const option = await screen.findByRole("option", { name: "Alex Lee, Cedar Pool · Splash 3" });
+        expect(option.querySelector("strong")).toHaveTextContent("Al");
+        expect(screen.getByRole("option", { name: "Alex Lee, a***@example.test" })).toBeVisible();
         expect(mocks.searchInstructorAccounts).toHaveBeenCalledWith("sess-1", "Al", expect.anything());
         await user.keyboard("{Backspace}");
-        expect(screen.queryByText("Link Alex Lee")).toBeNull();
+        expect(screen.queryByRole("option", { name: /Alex Lee/ })).toBeNull();
         await user.type(field, "l");
         await screen.findByText(/Multiple accounts share a name/);
-        expect(screen.queryByText("Link Al Ray")).toBeNull();
-        await user.click(await screen.findByText("Link Alex Lee"));
+        expect(screen.queryByRole("option", { name: /Al Ray/ })).toBeNull();
+        await user.keyboard("{ArrowDown}{ArrowDown}");
+        expect(field).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Alex Lee, Cedar Pool · Splash 3", selected: true }).id);
+        await user.keyboard("{Enter}");
+        const edit = screen.getByRole("button", { name: "Edit Alex Lee, Cedar Pool · Splash 3" });
+        expect(edit).toHaveFocus();
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
         await user.click(screen.getByRole("button", { name: "Save instructors" }));
         expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
             { display_name: "Alex Lee", position: 0, link_account_id: "acct" },
@@ -284,17 +294,23 @@ describe("SwimmingManageSessions", () => {
         for (const number of [1, 2]) {
             await user.click(add);
             await user.type(screen.getByLabelText(`Instructor ${number} name`), "Al");
-            await user.click(await screen.findByText("Link Alex Lee"));
+            await user.click(await screen.findByRole("option", { name: "Alex Lee" }));
         }
         const save = screen.getByRole("button", { name: "Save instructors" });
         expect(screen.getByRole("alert")).toHaveTextContent("Instructors 1 and 2 share an account");
         expect(save).toBeDisabled();
         expect(mocks.replaceInstructors).not.toHaveBeenCalled();
-        await user.click(screen.getAllByText(/Remove link before saving/)[0]);
+        await user.click(screen.getAllByRole("button", { name: /Edit Alex Lee/ })[0]);
+        const field = screen.getByRole("combobox", { name: "Instructor 1 name" });
+        expect(field).toHaveFocus();
+        await user.keyboard("{Escape}");
+        expect(field).toHaveAttribute("aria-expanded", "false");
+        await user.keyboard("{ArrowUp}{Enter}");
+        expect(screen.getByRole("button", { name: "Edit Alex Lee, Name only" })).toHaveFocus();
         await user.click(save);
         await screen.findByText(/already linked in this session/);
         expect(screen.queryByRole("button", { name: "Reload session" })).toBeNull();
-        expect(screen.getByLabelText("Instructor 2 name")).toHaveValue("Alex Lee");
+        expect(screen.getByRole("button", { name: "Edit Alex Lee, Account selected" })).toBeVisible();
         await user.click(save);
         expect(await screen.findByRole("button", { name: "Reload session" })).toBeVisible();
     });
@@ -355,7 +371,7 @@ describe("SwimmingManageSessions", () => {
         setCurrentSessionId(baseSession.id);
         renderPage();
         await user.click(await screen.findByLabelText("Instructor 1 name"));
-        await user.click(await screen.findByText("Link Alex Lee"));
+        await user.click(await screen.findByRole("option", { name: "Alex Lee" }));
         await user.click(screen.getByRole("button", { name: "Add instructor" }));
         await user.type(screen.getByLabelText("Instructor 2 name"), "Sam");
         await user.type(screen.getByLabelText("Account email for Alex"), "other@example.test");

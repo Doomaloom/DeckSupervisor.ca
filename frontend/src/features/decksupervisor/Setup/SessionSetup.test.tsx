@@ -139,14 +139,14 @@ describe("session setup", () => {
         let resolve!: (result: unknown) => void;
         api.searchInstructorAccounts.mockReturnValueOnce(new Promise(done => { resolve = done; })).mockResolvedValue(result);
         start();
-        const field = await screen.findByRole("textbox");
+        const field = await screen.findByRole("combobox");
         fireEvent.change(field, { target: { value: "Av" } });
         await waitFor(() => expect(api.searchInstructorAccounts).toHaveBeenCalledOnce());
         fireEvent.change(field, { target: { value: "" } });
         await act(async () => resolve(result));
-        expect(screen.queryByText("Link Avery")).toBeNull();
+        expect(screen.queryByRole("option", { name: "Avery" })).toBeNull();
         fireEvent.change(field, { target: { value: "Aver" } });
-        fireEvent.click(await screen.findByText("Link Avery"));
+        fireEvent.click(await screen.findByRole("option", { name: "Avery" }));
         fireEvent.click(screen.getByText("Save and continue"));
         await screen.findByText("001");
         expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
@@ -164,7 +164,7 @@ describe("session setup", () => {
         start("/setup");
         const secondName = await screen.findByLabelText("Instructor 2");
         fireEvent.change(secondName, { target: { value: "Av" } });
-        fireEvent.click(await screen.findByText("Link Avery"));
+        fireEvent.click(await screen.findByRole("option", { name: "Avery" }));
         expect(screen.getByRole("alert")).toHaveTextContent("Instructors 1 and 2 share an account");
         expect(screen.getByText("Save for later")).toBeDisabled();
         expect(screen.getByText("Save and continue")).toBeDisabled();

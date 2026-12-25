@@ -91,7 +91,7 @@ export default function InstructorForm(props: Props) {
             <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (
-                    <div key={row.id ?? row.slot ?? "added-" + index} className="flex items-end gap-2">
+                    <div key={row.id ?? row.slot ?? "added-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
                         <InstructorName row={row} sessionId={starting ? undefined : props.sessionId} busy={busy}
                             label={`Instructor ${index + 1}${row.account_id ? " · Linked account" : ""}`}
                             onChange={change => edit(rows.map((item, i) =>
