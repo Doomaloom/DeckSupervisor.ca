@@ -1,7 +1,5 @@
-import { useContext, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
 import { ArrowPathIcon, CheckIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
-import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { readQueue } from "./PrintUpdatesModal/PrintUpdatesModal.logic";
 import { Paper, sections, type PrintModel, type usePreview } from "./Preview";
 
@@ -89,14 +87,12 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
     // Keep the count through document dialogs. Only the updates dialog
     // can change the queue, so recheck it on return from there.
     const count = useUpdateCount(model);
-    const { session } = useContext(NavigationSessionContext);
     if (model.activeModal) return null;
     const thumbnail = (index: number) => preview.pages[index] ?? (index === 2 ? preview.pendingSheets : undefined);
     return <>
-        <header className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-2xl font-semibold">Print centre</h2>
-                <p className="text-sm text-secondary/80">{model.sessionTitle}</p></div>
-            <Link className={outline + " max-sm:w-full"} to={session?.archived ? "/?past=1" : "/manage-sessions"}>Leave print centre</Link>
+        <header>
+            <h2 className="text-2xl font-semibold">Print centre</h2>
+            <p className="text-sm text-secondary/80">{model.sessionTitle}</p>
         </header>
         <section className={surface + " xl:grid-cols-[1fr_2fr_auto]"}>
             <div>

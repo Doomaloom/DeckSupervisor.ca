@@ -168,7 +168,7 @@ it("exits Build the schematic to the regular schematic without restarting setup"
     expect(screen.queryByRole("link", { name: "Exit setup" })).toBeNull();
 });
 
-it("returns to Past sessions when leaving Print for an archived session", async () => {
+it("returns from Print to the Past sessions list via Home", async () => {
     const archived = { ...session, archived_at: "2026-01-01" };
     const detail = { ...board.detail, session: archived };
     installFetch({
@@ -181,7 +181,8 @@ it("returns to Past sessions when leaving Print for an archived session", async 
     fireEvent.click(await screen.findByRole("button", { name: /Maple/ }));
     fireEvent.click(await screen.findByRole("link", { name: "Print centre" }));
     await screen.findByText("All caught up. No reprints waiting.");
-    fireEvent.click(screen.getByRole("link", { name: "Leave print centre" }));
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Past sessions" }));
     expect(screen.getByTestId("location").textContent).toBe("/?past=1");
     expect(await screen.findByRole("button", { name: /Maple/ })).toHaveTextContent("Archived");
 });

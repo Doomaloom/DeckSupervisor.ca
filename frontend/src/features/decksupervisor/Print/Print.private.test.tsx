@@ -1,5 +1,4 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
 import Print from './Print.component';
@@ -208,7 +207,7 @@ it('opens the print library without other reads, then refreshes the queue after 
     vi.stubGlobal('fetch', fetch);
     try {
         const onProgressReady = vi.fn();
-        render(<MemoryRouter><Print onProgressReady={onProgressReady} /></MemoryRouter>);
+        render(<Print onProgressReady={onProgressReady} />);
         await screen.findByText('1 class has a new roster.');
         expect(onProgressReady).toHaveBeenCalledExactlyOnceWith('session', 'pending');
         expect(fetch).not.toHaveBeenCalled();
@@ -248,7 +247,7 @@ it('keeps the queue count and layout through document dialogs and rechecks the q
         .mockResolvedValueOnce(Response.json({ updates: [] }));
     vi.stubGlobal('fetch', fetch);
     try {
-        render(<MemoryRouter><Print /></MemoryRouter>);
+        render(<Print />);
         await screen.findByText('1 class has a new roster.');
         for (const name of ['Open Day 1 pack', 'Masterlist', 'Instructor sheets', 'Schematic']) {
             fireEvent.click(screen.getByRole('button', { name }));
