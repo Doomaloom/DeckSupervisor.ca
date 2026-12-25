@@ -1,0 +1,27 @@
+.list #matches {
+  container-type: inline-size;
+}
+
+.list .pick-option {
+  justify-content: space-between;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.list .pick-option strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.list .list-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@container (max-width: 340px) {
+  .list .pick-option {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}
