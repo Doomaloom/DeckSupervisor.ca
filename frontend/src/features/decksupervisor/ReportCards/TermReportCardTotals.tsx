@@ -6,9 +6,8 @@ import { resultRequest } from '../../../lib/api/results/results';
 type Total = { sessionId: string; sessionInstructorId: string; instructor: string; number_of_report_cards: number };
 
 /** Programmers can compare totals across the selected session's centre and term. */
-export function TermReportCardTotals({ session, revision }: {
+export function TermReportCardTotals({ session }: {
     session: Pick<SwimmingSession, "program_id" | "centre_id" | "season" | "year">;
-    revision: number;
 }) {
     const { capabilities } = useAuth();
     const programmer = capabilities?.roles.some(role => role.role === 'programmer') ?? false;
@@ -33,7 +32,7 @@ export function TermReportCardTotals({ session, revision }: {
             }
         })();
         return () => { active = false; };
-    }, [programmer, session, revision]);
+    }, [programmer, session]);
     if (!programmer) return null;
     if (error) return <p role="alert">{error}</p>;
     if (!totals) return <p>Loading term totals…</p>;

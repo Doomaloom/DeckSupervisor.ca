@@ -23,7 +23,6 @@ const opening = 'GET /api/sessions/current/s?include=report-cards';
 const counts = 'GET /api/sessions/s/report-card-counts';
 const schematic = 'GET /api/schematics/s';
 const edits = 'GET /api/roster-edits?sessionId=s';
-const write = 'PUT /api/sessions/s/report-card-counts';
 const totals = 'GET /api/report-cards/totals?programId=p&centreId=c&season=Winter&year=2040';
 const detail = {
     session: { id: 's', program_id: 'p', centre_id: 'c', season: 'Winter', year: 2040, weekday: 1 },
@@ -52,49 +51,23 @@ beforeEach(() => {
     backend.route(opening, () => jsonResponse(page));
     backend.route(schematic, () => jsonResponse(record));
     backend.route(edits, () => jsonResponse(page.edits));
-    backend.route(write, () => jsonResponse({ revision: 8 }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('opens in one request and checks both sources before a single revisioned save', async () => {
-    const user = userEvent.setup();
-    const view = show();
-    expect(await screen.findByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
-    await userEvent.click(await screen.findByText('Review and save'));
-    expect(screen.getByRole('row', { name: 'Jo 2 1' })).toBeVisible();
-    await userEvent.click(screen.getByText('Cancel'));
-    view.rerender(<ReportCardsPage />);
-    expect(requests()).toEqual([opening]);
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(screen.getByText('Save calculated counts'));
-    expect(await screen.findByText('Counts saved')).toBeVisible();
-    expect(mocks.workspace.loadRoster).toHaveBeenCalledTimes(2);
-    expect(requests()).toEqual([opening, schematic, write]);
-    expect(backend.callsTo(write)[0].body).toEqual({ expectedRevision: 7, counts: [{ sessionInstructorId: 'i', count: 1 }] });
-});
-
-it('keeps programmer totals separate and reloads them after saving', async () => {
-    mocks.auth.capabilities.roles = [{ role: 'programmer' }];
-    backend.route(totals, () => jsonResponse({ totals: [{ sessionId: 's', sessionInstructorId: 'i', instructor: 'Jo', number_of_report_cards: 2 }] }),
-        () => jsonResponse({ totals: [] }));
-    const user = userEvent.setup();
+it('shows calculated totals without comparing or writing saved counts', async () => {
     show();
-    expect(await screen.findByText('Centre and term totals · 2 saved')).toBeVisible();
-    expect(requests()).toEqual([opening, totals]);
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(await screen.findByText('Save calculated counts'));
-    expect(await screen.findByText('Centre and term totals · 0 saved')).toBeVisible();
-    expect(requests()).toEqual([opening, totals, schematic, write, totals]);
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Total for Jo: 1' })).toHaveTextContent('Total 1');
+    expect(screen.queryByText(/payroll|instructors? changed|review and save|counts saved/i)).toBeNull();
+    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull();
+    expect(requests()).toEqual([opening]);
 });
 
 it('keeps the separate readers for a bare detail', async () => {
     backend.route(opening, () => jsonResponse(detail));
     backend.route(counts, () => jsonResponse(saved));
     show();
-    await userEvent.click(await screen.findByText('Review and save'));
-    expect(screen.getByRole('row', { name: 'Jo 2 1' })).toBeVisible();
-    await userEvent.click(screen.getByText('Cancel'));
-    expect(screen.getByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
     expect(requests()).toEqual([opening, counts, schematic, edits]);
 });
 
@@ -104,7 +77,7 @@ it('withholds imported levels when an older opening needs a separate edits read 
     mocks.workspace.loadRoster.mockResolvedValue({ ...roster, students: [{ class_id: 'a', level: 'Private Lesson' }] });
     show();
     expect(await screen.findByRole('alert')).toHaveTextContent('Level edits unavailable.');
-    expect(screen.getByRole('heading', { name: 'Saved payroll total 2' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Saved total 2' })).toBeVisible();
     expect(screen.queryByText('Private Lesson')).toBeNull();
     expect(screen.queryByText('Review and save')).toBeNull();
     expect(requests()).toEqual([opening, edits]);
@@ -118,36 +91,27 @@ it('keeps the error and manual retry when a separate count read fails', async ()
     expect(await screen.findByRole('alert')).toHaveTextContent('Counts temporarily unavailable.');
     expect(screen.queryByText('Review and save')).toBeNull();
     await user.click(screen.getByText('Try again'));
-    await userEvent.click(await screen.findByText('Review and save'));
-    expect(screen.getByRole('row', { name: 'Jo 2 1' })).toBeVisible();
-    await userEvent.click(screen.getByText('Cancel'));
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
     expect(requests()).toEqual([opening, counts, schematic, opening]);
 });
 
-it('refreshes counts and level edits when the workspace unlocks after a save', async () => {
-    const user = userEvent.setup();
+it('refreshes counts and level edits when the workspace unlocks', async () => {
     const view = show();
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(await screen.findByText('Save calculated counts'));
-    expect(await screen.findByText('Counts saved')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
     backend.route(counts, () => jsonResponse({ revision: 9, counts: [{ sessionInstructorId: 'i', count: 4 }] }));
     mocks.workspace.isLocked = true;
     view.rerender(<ReportCardsPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('until the roster is ready');
-    expect(screen.getByRole('heading', { name: 'Saved payroll total 4' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Saved total 4' })).toBeVisible();
     expect(screen.queryByText('Review and save')).toBeNull();
     expect(screen.queryByText('Unknown')).toBeNull();
     expect(backend.callsTo(edits)).toHaveLength(0);
     backend.route(edits, () => jsonResponse({ classes: [{ class_id: 'a', level: 'Splash3' }], enrolments: [] }));
     mocks.workspace.isLocked = false;
     view.rerender(<ReportCardsPage />);
-    expect(await screen.findByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
     expect(screen.getByText('Splash 3')).toBeVisible();
     expect(backend.callsTo(edits)).toHaveLength(1);
-    await userEvent.click(await screen.findByText('Review and save'));
-    expect(screen.getByRole('row', { name: 'Jo 4 1' })).toBeVisible();
-    await userEvent.click(screen.getByText('Cancel'));
-    expect(backend.callsTo(write)).toHaveLength(1);
 });
 
 it('accepts a missing layout as final until an explicit retry', async () => {
@@ -158,65 +122,11 @@ it('accepts a missing layout as final until an explicit retry', async () => {
     expect(screen.queryByText('Review and save')).toBeNull();
     expect(requests()).toEqual([opening]);
     await user.click(screen.getByText('Try again'));
-    expect(await screen.findByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Total 1' })).toBeVisible();
     expect(requests()).toEqual([opening, opening]);
 });
 
-it.each(['roster', 'schematic', 'conflict'])('requires a fresh review after a changed %s without retrying writes', async source => {
-    const user = userEvent.setup();
-    backend.route(opening, () => jsonResponse(page), () => jsonResponse({
-        ...page, report_cards: { record, snapshot: { revision: 8, counts: [{ sessionInstructorId: 'i', count: 4 }] } },
-    }));
-    show();
-    await user.click(await screen.findByText('Review and save'));
-    const save = await screen.findByText('Save calculated counts');
-    if (source === 'roster') mocks.workspace.loadRoster.mockResolvedValueOnce({ ...roster, updatedAt: 9 });
-    if (source === 'schematic') backend.route(schematic, () => jsonResponse({ ...record, revision: 4 }));
-    if (source === 'conflict') backend.route(write, () => textResponse('Review newer counts.', 409));
-    await user.click(save);
-    expect(await screen.findByRole('alert')).toHaveTextContent(source === 'conflict' ? 'Review newer counts' : 'Roster or Schematic changed');
-    expect(screen.queryByText('Review and save')).toBeNull();
-    if (source === 'conflict') expect(screen.queryByRole('heading', { name: /Saved payroll total/ })).toBeNull();
-    await user.click(screen.getByText('Try again'));
-    await userEvent.click(await screen.findByText('Review and save'));
-    expect(screen.getByRole('row', { name: 'Jo 4 1' })).toBeVisible();
-    await userEvent.click(screen.getByText('Cancel'));
-    expect(requests()).toEqual([opening, schematic, ...(source === 'conflict' ? [write] : []), opening]);
-});
-
-it('hides both the empty snapshot and programmer totals after another client saves first', async () => {
-    mocks.auth.capabilities.roles = [{ role: 'programmer' }];
-    backend.route(opening, () => jsonResponse({ ...page, report_cards: { record, snapshot: { revision: 0, counts: [] } } }));
-    backend.route(totals, () => jsonResponse({ totals: [] }));
-    backend.route(write, () => textResponse('Review newer counts.', 409));
-    const user = userEvent.setup();
-    show();
-    expect(await screen.findByText('Centre and term totals · 0 saved')).toBeVisible();
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(screen.getByText('Save calculated counts'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Review newer counts');
-    expect(screen.queryByText('No saved counts.')).toBeNull();
-    expect(screen.queryByText(/Centre and term totals/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-    expect(requests()).toEqual([opening, totals, schematic, write]);
-});
-
-it('discards a pending save check when the session changes', async () => {
-    const pending = gate<Response>();
-    backend.route(schematic, () => pending.promise);
-    const user = userEvent.setup();
-    show();
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(await screen.findByText('Save calculated counts'));
-    await waitFor(() => expect(requests()).toEqual([opening, schematic]));
-    await act(async () => setCurrentSessionId(''));
-    await act(async () => pending.release(jsonResponse(record)));
-    expect(screen.queryByRole('article', { name: 'Jo' })).toBeNull();
-    expect(requests()).toEqual([opening, schematic]);
-});
-
-it('applies class and individual edits to the saved layout and sends only instructor IDs and counts', async () => {
-    const user = userEvent.setup();
+it('applies class and individual edits to the saved layout', async () => {
     mocks.workspace.loadRoster.mockResolvedValue({
         ...roster,
         students: [
@@ -241,26 +151,16 @@ it('applies class and individual edits to the saved layout and sends only instru
     }));
     backend.route(schematic, () => jsonResponse(layout));
     show();
-    expect(await screen.findByRole('heading', { name: 'Payroll total 3' })).toBeVisible();
-    expect(screen.getByRole('group', { name: 'Payroll total for Jo: 2' })).toBeVisible();
-    expect(screen.getByRole('group', { name: 'Payroll total for Chris: 1' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Total 3' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Total for Jo: 2' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Total for Chris: 1' })).toBeVisible();
     const jo = within(screen.getByRole('article', { name: 'Jo' }));
     expect(jo.getByText('Little Splash 1')).toBeVisible();
     expect(jo.getByText('Splash 3')).toBeVisible();
     expect(jo.getAllByRole('definition').map(count => count.textContent)).toEqual(['1', '1']);
     expect(within(screen.getByRole('article', { name: 'Chris' })).getByText('Private Lesson')).toBeVisible();
     expect(requests()).toEqual([opening]);
-    await user.click(await screen.findByText('Review and save'));
-    await user.click(screen.getByText('Save calculated counts'));
-    expect(await screen.findByText('Counts saved')).toBeVisible();
-    expect(requests()).toEqual([opening, schematic, write]);
-    expect(screen.getByText('Little Splash 1')).toBeVisible();
-    expect(screen.getByText('Splash 3')).toBeVisible();
-    expect(screen.getByText('Private Lesson')).toBeVisible();
     expect(screen.queryByText('First name')).toBeNull();
-    expect(backend.callsTo(write)[0].body).toEqual({
-        expectedRevision: 0, counts: [{ sessionInstructorId: 'i', count: 2 }, { sessionInstructorId: 'j', count: 1 }],
-    });
 });
 
 it('blocks unassigned bookings without sending a write', async () => {
@@ -291,7 +191,7 @@ it('keeps previously requested term totals out of another account', async () => 
     mocks.auth.user.id = 'b';
     mocks.auth.capabilities = { accountId: 'b', roles: [] };
     view.rerender(<ReportCardsPage />);
-    expect(await screen.findByRole('group', { name: 'Payroll total for New coach: 1' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: 'Total for New coach: 1' })).toBeVisible();
     await act(async () => pending.release(jsonResponse({ totals: [
         { sessionId: 's', sessionInstructorId: 'i', instructor: 'Earlier coach', number_of_report_cards: 4 },
     ] })));
@@ -304,6 +204,6 @@ it.each(['empty', 'unavailable'])('handles %s term totals separately from the pr
     backend.route(totals, () => state === 'empty' ? jsonResponse({ totals: null }) : textResponse('Offline', 503));
     show();
     expect(await screen.findByText(state === 'empty' ? 'Centre and term totals · 0 saved' : 'Could not load term report card totals.')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Payroll total 1' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Total 1' })).toBeVisible();
     expect(requests()).toEqual([opening, totals]);
 });

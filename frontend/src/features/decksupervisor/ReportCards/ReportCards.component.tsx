@@ -27,7 +27,7 @@ function GuestReportCards() {
                 </div>
             ) : (
                 <>
-                    <CountGrid label="Report cards" rows={instructorSummaries.map(row => ({ ...row, id: row.name }))} />
+                    <CountGrid rows={instructorSummaries.map(row => ({ ...row, id: row.name }))} />
                     <details className="rounded-card border border-line bg-accent p-4">
                         <summary className="cursor-pointer font-medium">Day totals by level · {selectedDay}</summary>
                         <div className="mt-4"><LevelBands levels={lessonBlockTotals} /></div>

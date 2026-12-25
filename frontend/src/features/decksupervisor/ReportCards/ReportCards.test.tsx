@@ -45,7 +45,8 @@ it("shows day and roster prompts for guests without making a request", () => {
 it("follows the local schematic and level edits for the selected session, excluding the waitlist", () => {
     const view = render(<ReportCardsPage />);
     act(() => setStudentsForDay("Mo", [student, { ...student, id: "waiting", instructor: "Waiting", waitlist: true }], "guest-1"));
-    expect(screen.getByRole("heading", { name: "Report cards 1" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Total 1" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Total for Coach A: 1" })).toHaveTextContent("Total 1");
     expect(screen.queryByRole("button", { name: "Review and save" })).toBeNull();
     screen.getByText(/Day totals by level/).click();
     expect(screen.getByText("Coach A")).toBeVisible();
