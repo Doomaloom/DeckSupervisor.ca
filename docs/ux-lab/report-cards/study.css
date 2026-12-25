@@ -1,3 +1,9 @@
+@import url('./rows/dots.css');
+@import url('./rows/bands.css');
+@import url('./rows/lines.css');
+@import url('./rows/near.css');
+@import url('./rows/first.css');
+
 @font-face {
     font-family: Rubik;
     font-weight: 300 900;
@@ -34,7 +40,7 @@ svg { flex:none; vertical-align:middle }
     border-bottom:1px solid var(--line); padding:10px 20px; gap:12px;
 }
 .lab strong { gap:10px; font-weight:600 }
-.lab strong span { font-weight:400; color:var(--muted); border-left:1px solid var(--line); padding-left:10px }
+.lab strong span { font-weight:400; color:var(--muted); border-right:1px solid var(--line); padding-right:10px }
 .settings { gap:4px }
 .settings select { background:var(--surface); border:1px solid var(--line); border-radius:5px; padding:0 8px; height:36px }
 .settings button, .brand button, dialog button, .phone button {
@@ -136,7 +142,6 @@ dialog button { float:right }
 
 /* Card comparison. Keep previous counts in a single session-wide review. */
 .lab strong a { color:var(--accent); text-underline-offset:3px }
-.lab:not(.card-study) strong span { padding:0 10px 0 0; border:0; border-right:1px solid var(--line) }
 .card-study #variants a { padding-inline:12px }
 .card-study #variants a:last-child { border:1px solid var(--line); margin-left:8px }
 .refined #review {

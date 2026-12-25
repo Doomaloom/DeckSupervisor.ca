@@ -6,8 +6,11 @@ import cards from './cards.js';
 import { icon } from './icons.js';
 import { bookings, roster } from './roster.js';
 
-const cardStudy = new URLSearchParams(location.search).get('study') === 'cards';
-const variants = cardStudy ? (await import('./variants/index.js')).default : [
+const study = new URLSearchParams(location.search).get('study');
+const rowStudy = study === 'rows';
+const cardStudy = rowStudy || study === 'cards';
+const variants = rowStudy ? (await import('./rows/index.js')).default :
+    cardStudy ? (await import('./variants/index.js')).default : [
     ['ledger', 'Ledger', 'list', ledger],
     ['matrix', 'Matrix', 'grid', matrix],
     ['focus', 'By instructor', 'focus', focus],
@@ -88,7 +91,9 @@ function render() {
         ${guest ? '' : saved ? `<span class="saved">${icon('check')} Counts saved</span>` :
             '<button id="save">Save calculated counts</button>'}`;
     if (get('#save')) get('#save').onclick = refined ? () => review(data) : save;
-    mount(get('#counts'), { ...data, guest, saved, icon });
+    const counts = get('#counts');
+    if (rowStudy) counts.dataset.track = slug;
+    mount(counts, { ...data, guest, saved, icon });
     const prior = [26, 31, 28, 36, 18, 14];
     const termTotal = savedTotal + prior.reduce((a, b) => a + b, 0);
     get('#term').innerHTML = role.value === 'Programmer' ? `
@@ -126,7 +131,9 @@ function menu(open) {
 }
 
 if (cardStudy) {
-    get('.lab strong span').textContent = 'Card designs';
+    get('.lab strong').innerHTML = rowStudy
+        ? '<span>DEC-85</span><a href="?study=cards#plain">All cards</a>'
+        : '<span>DEC-85</span><a href="?study=rows">Row designs</a>';
     get('.lab').classList.add('card-study');
 } else {
     get('.lab strong').innerHTML = '<span>DEC-85</span><a href="?study=cards">Refine cards</a>';
@@ -158,7 +165,8 @@ role.onchange = () => { navigation(); render(); };
 window.addEventListener('hashchange', () => {
     menu(false);
     render();
-    get('main').scrollTop = 0;
+    // Keep the same instructor in view when comparing row treatments.
+    if (!rowStudy) get('main').scrollTop = 0;
 });
 get('#menu').onclick = () => menu(get('#shade').hidden);
 get('#shade').onclick = () => menu(false);

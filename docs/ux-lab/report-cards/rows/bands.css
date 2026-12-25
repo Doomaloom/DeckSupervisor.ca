@@ -1,6 +1,13 @@
-#counts[data-track="bands"] .rc-plain dl > div:nth-child(odd) {
+#counts[data-track="bands"] .rc-plain dl {
     margin: -3px -8px;
+    gap: 1px;
+}
+
+#counts[data-track="bands"] .rc-plain dl > div {
     padding: 3px 8px;
+}
+
+#counts[data-track="bands"] .rc-plain dl > div:nth-child(odd) {
     background: color-mix(in srgb, var(--wash) 65%, var(--surface));
     border-radius: 4px;
 }
