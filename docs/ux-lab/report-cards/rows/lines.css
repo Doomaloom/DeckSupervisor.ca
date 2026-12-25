@@ -1,0 +1,12 @@
+#counts[data-track="lines"] .rc-plain dl div + div {
+    position: relative;
+}
+
+#counts[data-track="lines"] .rc-plain dl div + div::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0 auto;
+    height: 1px;
+    background: var(--line);
+    opacity: 0.5;
+}
