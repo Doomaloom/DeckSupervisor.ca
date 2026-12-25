@@ -16,6 +16,7 @@ vi.mock('../../../app/providers/PrivateWorkspaceContext', () => ({
     usePrivateWorkspace: () => ({ isLocked: false, listRosterHandles: async () => [{ workId: 's' }] }),
 }));
 vi.mock('../../../lib/serverApi', () => ({
+    rosterEditsApi: { list: async () => ({ classes: [], enrolments: [] }) },
     schematicsApi: { get: async () => ({ revision: 2, data: { assignments: [
         { instructorId: 'one', classIds: ['a'] }, { instructorId: 'two', classIds: ['b'] },
     ] } }) },

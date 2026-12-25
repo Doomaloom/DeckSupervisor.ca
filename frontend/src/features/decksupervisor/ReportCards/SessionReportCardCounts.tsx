@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
-import { schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
+import { rosterEditsApi, schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
+import { applyLevelEditsToStudents } from '../Rosters/rosterLevels';
 import { TermReportCardTotals } from './TermReportCardTotals';
 import { getWeekdayLabel } from '../session-management/utils/swimmingSessions';
 import { CountGrid } from './CountGrid';
@@ -76,7 +77,10 @@ export function SessionReportCardCounts() {
                 if (!roster) {
                     throw new Error(workspace.isLocked ? 'Counts are unavailable until the roster is ready.' : 'Load this session’s roster to calculate counts.');
                 }
-                const calculated = deriveCounts(roster.students, schematic.data.assignments);
+                const edits = opening && detail.edits ? detail.edits : await rosterEditsApi.list(id);
+                if (current !== generation.current) return;
+                const students = applyLevelEditsToStudents(roster.students, edits.classes ?? [], edits.enrolments ?? []);
+                const calculated = deriveCounts(students, schematic.data.assignments);
                 const { counts } = calculated;
                 const allowed = new Set(detail.instructors.filter(i => i.active).map(i => i.id));
                 if (counts.some(c => !allowed.has(c.sessionInstructorId))) throw new Error('The saved Schematic contains an unavailable instructor.');
