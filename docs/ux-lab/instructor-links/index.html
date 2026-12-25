@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Instructor search · DEC-92 · DeckSupervisor.ca</title>
+  <link rel="stylesheet" href="./study.css">
+  <script type="module" src="./study.js"></script>
+</head>
+<body>
+  <header class="lab">
+    <strong>DEC-92 <span>Design preview</span></strong>
+    <nav aria-label="Search concepts" id="concepts"></nav>
+    <button id="reset" class="link">Reset</button>
+  </header>
+  <div class="phone"><b>DeckSupervisor.ca</b><button id="menu" aria-controls="rail" aria-expanded="false">Menu</button></div>
+  <div class="frame">
+    <button hidden aria-label="Close menu" id="shade"></button>
+    <aside id="rail" aria-label="App navigation preview"></aside>
+    <main>
+      <div class="paper">
+        <header class="page">
+          <h1>Manage Session</h1>
+          <p class="muted">Cedar Pool · Winter 2027 · Saturday mornings</p>
+        </header>
+        <div class="task">
+          <div><strong>Try it</strong> <span id="hint"></span></div>
+          <button class="link" id="copy">Copy</button>
+        </div>
+        <section class="panel" aria-labelledby="heading">
+          <h2 id="heading">Schedule Instructors</h2>
+          <div class="existing">
+            <span id="person"></span><strong>Maya Patel</strong><span class="linked">Linked</span>
+          </div>
+          <div class="editor">
+            <label for="query" id="label">Instructor 2 name</label>
+            <div class="search">
+              <input class="field" id="query" autocomplete="off" type="search" value="Alex" placeholder="Search by name">
+            </div>
+            <div id="status" class="muted" role="status"></div>
+            <div id="results"></div>
+            <div id="selection" hidden>
+              <div><strong id="chosen"></strong><p id="detail"></p></div>
+              <button id="change" class="link">Change</button>
+            </div>
+          </div>
+          <div class="buttons">
+            <button class="action" id="save">Save instructors</button>
+            <button class="link" id="skip">Keep name only</button>
+          </div>
+        </section>
+        <p class="muted disclaimer">Preview only · All accounts are fictional. Changes stay in this tab.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
