@@ -7,7 +7,7 @@ export function compareCounts(saved: Count[], calculated: { id: string; total: n
     const previous = new Map(saved.map(c => [c.sessionInstructorId, c.count]));
     const next = new Map(calculated.map(c => [c.id, c.total]));
     return [...new Set([...next.keys(), ...previous.keys()])].map(id => ({
-        id, name: names[id] ?? 'Instructor', saved: previous.get(id) ?? 0, calculated: next.get(id) ?? 0,
+        id, name: names[id] ?? 'Instructor', saved: previous.get(id), calculated: next.get(id) ?? 0,
     }));
 }
 
@@ -33,17 +33,17 @@ export function CountReview({ rows, firstSave, empty, onCancel, onSave }: {
         className="m-auto max-h-[90dvh] w-[min(32rem,94vw)] rounded-card bg-accent p-5 text-text backdrop:bg-black/40 max-sm:p-3">
         <h3 id="count-review" className="text-xl font-semibold">Review payroll totals</h3>
         {firstSave && <p className="text-muted">No saved counts.</p>}
-        <table aria-label="Saved and calculated payroll totals"
+        <table aria-label={firstSave ? 'Calculated payroll totals' : 'Saved and calculated payroll totals'}
             className="my-4 w-full text-right text-sm tabular-nums [&_th]:py-2 [&_th:first-child]:text-left">
-            <thead><tr><th>Instructor</th><th>Saved</th><th>Calculated</th></tr></thead>
+            <thead><tr><th>Instructor</th>{!firstSave && <th>Saved</th>}<th>Calculated</th></tr></thead>
             <tbody>{rows.map(row => <tr className="border-t border-line" key={row.id}>
                 <th scope="row" className="font-medium [overflow-wrap:anywhere]">{row.name}</th>
-                <td>{row.saved}</td>
-                <td>{row.saved === row.calculated ? row.calculated : <strong className="text-primary">{row.calculated}</strong>}</td>
+                {!firstSave && <td>{row.saved ?? 'Unsaved'}</td>}
+                <td>{firstSave || (row.saved ?? 0) === row.calculated ? row.calculated : <strong className="text-primary">{row.calculated}</strong>}</td>
             </tr>)}</tbody>
             <tfoot className="border-t border-line font-semibold"><tr>
                 <th scope="row">Total</th>
-                <td>{rows.reduce((sum, row) => sum + row.saved, 0)}</td>
+                {!firstSave && <td>{rows.reduce((sum, row) => sum + (row.saved ?? 0), 0)}</td>}
                 <td>{rows.reduce((sum, row) => sum + row.calculated, 0)}</td>
             </tr></tfoot>
         </table>

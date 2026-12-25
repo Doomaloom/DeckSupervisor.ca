@@ -143,7 +143,9 @@ export function SessionReportCardCounts() {
     }));
 
     const comparison = compareCounts(snapshot?.counts ?? [], rows, names);
-    const changes = comparison.filter(row => row.saved !== row.calculated).length;
+    const changes = sourceRevision && snapshot?.revision
+        ? comparison.filter(row => (row.saved ?? 0) !== row.calculated).length
+        : undefined;
     const conflict = error instanceof ResultRequestError && error.status === 409;
 
     return <section className="grid min-w-0 grid-cols-1 gap-[18px]">
@@ -157,7 +159,7 @@ export function SessionReportCardCounts() {
             {error && <p role="alert">Counts were not updated: {error.message} <button className="underline" type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
             {busy ? <p role="status">Calculating counts…</p> : snapshot && !conflict && <>
                 {preview || snapshot.revision > 0 ? <CountGrid rows={rows}
-                    label={preview ? 'Payroll total' : 'Saved payroll total'} changes={sourceRevision ? changes : undefined}>
+                    label={preview ? 'Payroll total' : 'Saved payroll total'} changes={changes}>
                     {sourceRevision ? <button className={actionClass} type="button" onClick={() => setReviewing(true)}>Review and save</button>
                         : preview && <span role="status" className="font-medium text-success">Counts saved</span>}
                 </CountGrid> : <p>No saved counts.</p>}
