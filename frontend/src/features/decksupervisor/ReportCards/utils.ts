@@ -1,7 +1,7 @@
 import type { Student } from "../../../types/app";
 import { sanitizeLevel } from "../Rosters/utils";
 
-type LevelCount = {
+export type LevelCount = {
     level: string;
     count: number;
 };
@@ -47,9 +47,9 @@ function formatCanonicalLevel(level: string) {
     return level.trim().replace(/\s+/g, " ") || "Unknown";
 }
 
-export function normalizeLevel(student: Student) {
+export function normalizeLevel(student: Partial<Pick<Student, "level" | "service_name">>) {
     const value = (student.level || student.service_name || "").trim();
-    return formatCanonicalLevel(value);
+    return value ? formatCanonicalLevel(value) : "Unknown";
 }
 
 export function normalizeInstructorName(value: string | null | undefined) {
@@ -57,8 +57,9 @@ export function normalizeInstructorName(value: string | null | undefined) {
     return normalized || "Unassigned";
 }
 
-export function buildStudentReportCardSummary(
-    students: Student[],
+export function buildStudentReportCardSummary<T extends Pick<Student, "waitlist"> & Partial<Student>>(
+    students: T[],
+    instructorKey: (student: T) => string = student => normalizeInstructorName(student.instructor),
 ): ReportCardSummary {
     const instructorMap = new Map<string, Map<string, LevelCount>>();
     const totalMap = new Map<string, LevelCount>();
@@ -66,7 +67,7 @@ export function buildStudentReportCardSummary(
 
     // Waitlisted swimmers are not in a class and get no report card.
     students.filter((student) => !student.waitlist).forEach((student) => {
-        const instructor = normalizeInstructorName(student.instructor);
+        const instructor = instructorKey(student);
         const level = normalizeLevel(student);
 
         const instructorLevels = instructorMap.get(instructor) ??
