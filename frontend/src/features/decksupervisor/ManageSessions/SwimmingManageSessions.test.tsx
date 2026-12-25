@@ -265,7 +265,10 @@ describe("SwimmingManageSessions", () => {
         await user.type(field, "l");
         await screen.findByText(/Multiple accounts share a name/);
         expect(screen.queryByRole("option", { name: /Al Ray/ })).toBeNull();
+        const hovered = screen.getByRole("option", { name: "Alex Lee, a***@example.test" });
+        await user.hover(hovered);
         await user.keyboard("{ArrowDown}{ArrowDown}");
+        expect(hovered).toHaveAttribute("aria-selected", "false");
         expect(field).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Alex Lee, Cedar Pool · Splash 3", selected: true }).id);
         await user.keyboard("{Enter}");
         const edit = screen.getByRole("button", { name: "Edit Alex Lee, Cedar Pool · Splash 3" });

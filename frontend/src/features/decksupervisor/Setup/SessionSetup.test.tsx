@@ -154,6 +154,37 @@ describe("session setup", () => {
         ], 11, "schematic");
     });
 
+    it.each([false, true])("keeps the pending link visible when search turns off (remove before saving: %s)", async remove => {
+        api.search = true;
+        const blank = { ...session, instructors: [{ ...teachers[0], display_name: "", account_id: null }] };
+        api.snapshot.mockResolvedValue({ detail: blank, progress, record: null });
+        api.searchInstructorAccounts.mockResolvedValue({ accounts: [{ id: "linked", display_name: "Avery Lee" }] });
+        api.replaceInstructors.mockResolvedValue({ instructors: [
+            { ...teachers[0], display_name: "Avery Lee", account_id: remove ? null : "linked" },
+        ], revision: 12 });
+        const page = () => <MemoryRouter initialEntries={["/setup"]}><SessionPage guided /></MemoryRouter>;
+        const view = render(page());
+        fireEvent.change(await screen.findByRole("combobox"), { target: { value: "AvERy   L" } });
+        const option = await screen.findByRole("option", { name: "Avery Lee" });
+        expect(option.querySelector("strong")).toHaveTextContent("Avery L");
+        fireEvent.click(option);
+        api.search = false;
+        view.rerender(page());
+        const field = screen.getByRole("textbox", { name: "Instructor 1" });
+        expect(field).toHaveAccessibleDescription(/Account selected/);
+        const clear = screen.getByRole("button", { name: /Remove link before saving/ });
+        if (remove) {
+            fireEvent.click(clear);
+            expect(field).toHaveFocus();
+            expect(clear).not.toBeInTheDocument();
+        }
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
+            { id: first, display_name: "Avery Lee", position: 0, ...(!remove && { link_account_id: "linked" }) },
+        ], 11, "schematic");
+    });
+
     it("blocks a duplicate saved link until the original row is removed, then allows moving it", async () => {
         api.search = true;
         api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });

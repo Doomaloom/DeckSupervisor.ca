@@ -19,6 +19,9 @@ export default function InstructorName({ row, label, sessionId, busy, onChange }
     const id = useId();
     const search = sessionId && !row.account_id && !isGuest && user && profile?.id === user.id
         && profile.instructor_search && workflowCapabilities.supervisor;
+    function nameOnly(display_name: string) {
+        onChange({ display_name, link_account_id: undefined, choice: undefined });
+    }
     return (
         <div className="contents text-sm font-medium">
             <label htmlFor={id} className="col-start-1 row-start-1">{label}</label>
@@ -27,9 +30,21 @@ export default function InstructorName({ row, label, sessionId, busy, onChange }
                     <Picker key={JSON.stringify([user.id, sessionId])} id={id} userId={user.id}
                         row={row} busy={busy} sessionId={sessionId} onChange={onChange} />
                 ) : (
-                    <TextInput id={id} required pattern=".*\S.*" autoComplete="off" value={row.display_name}
-                        className="min-h-11 w-full text-base" disabled={busy}
-                        onChange={event => onChange({ display_name: event.target.value, link_account_id: undefined, choice: undefined })} />
+                    <>
+                        <TextInput id={id} required pattern=".*\S.*" autoComplete="off" value={row.display_name}
+                            aria-describedby={row.link_account_id ? id + "-pending" : undefined}
+                            className="min-h-11 w-full text-base" disabled={busy}
+                            onChange={event => nameOnly(event.target.value)} />
+                        {row.link_account_id && (
+                            <button type="button" id={id + "-pending"} disabled={busy} className="min-h-11 text-left underline"
+                                onClick={() => {
+                                    nameOnly(row.display_name);
+                                    document.getElementById(id)?.focus();
+                                }}>
+                                Account selected · Remove link before saving
+                            </button>
+                        )}
+                    </>
                 )}
             </div>
         </div>
@@ -76,7 +91,8 @@ function Picker({ id, userId, sessionId, row, busy, onChange }: Omit<Required<Pr
     const choice = row.choice?.id === row.link_account_id ? row.choice : undefined;
     const open = editing && !busy && !choice;
     const query = row.display_name.trim();
-    const matches = useMatches(userId, sessionId, open ? query : "");
+    const lookup = query.replace(/\s+/g, " ");
+    const matches = useMatches(userId, sessionId, open ? lookup : "");
     const options = Array.isArray(matches) ? matches.filter(match => match.id && match.display_name) : [];
     if (query) options.push({ id: null, display_name: query });
     const index = options.findIndex(option => (option.id ?? "name-only") === active);
@@ -191,9 +207,9 @@ function Picker({ id, userId, sessionId, row, busy, onChange }: Omit<Required<Pr
                         <div key={match.id ?? "name-only"} id={id + "-" + i} role="option" aria-label={label}
                             aria-selected={index === i} onMouseDown={event => event.preventDefault()}
                             onClick={() => choose(match)}
-                            className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 border-t border-control/40 px-3 py-2 font-normal [overflow-wrap:anywhere] last:rounded-b-2xl hover:bg-primary/10 aria-selected:bg-primary/15">
+                            className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 border-t border-control/40 px-3 py-2 font-normal [overflow-wrap:anywhere] last:rounded-b-2xl hover:bg-hover aria-selected:bg-hover aria-selected:shadow-[inset_3px_0_var(--accent)]">
                             {match.id ? <>
-                                <Highlight name={match.display_name} query={query} />
+                                <Highlight name={match.display_name} query={lookup} />
                                 {match.detail && <span className="text-muted">{match.detail}</span>}
                             </> : <span className="font-medium">{label}</span>}
                         </div>
