@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Rosters · DEC-89 · DeckSupervisor.ca</title>
+  <link rel="stylesheet" href="./study.css">
+  <link rel="stylesheet" href="./navigator.css">
+  <link rel="stylesheet" href="./register.css">
+  <link rel="stylesheet" href="./timetable.css">
+  <link rel="stylesheet" href="./lookup.css">
+  <link rel="stylesheet" href="./compare.css">
+  <script type="module" src="./study.js"></script>
+</head>
+<body>
+  <header class="lab">
+    <strong>DEC-89 <span class="muted">Design preview</span></strong>
+    <nav id="concepts" aria-label="Roster designs"></nav>
+    <button id="reset" class="link">Reset demo</button>
+  </header>
+  <div class="phone"><b>DeckSupervisor.ca</b><button id="menu" aria-controls="rail" aria-expanded="false">Menu</button></div>
+  <div class="frame">
+    <button id="shade" aria-label="Close menu" hidden></button>
+    <aside id="rail" aria-label="App navigation preview"></aside>
+    <main>
+      <div class="paper">
+        <header class="page">
+          <div><h1>Rosters</h1><p class="muted">Cedar Pool · Winter 2027 · Saturday</p></div>
+          <span id="count" aria-live="polite"></span>
+        </header>
+        <section class="filters panel" aria-label="Find a class">
+          <label class="find">Search
+            <input id="search" type="search" placeholder="Swimmer, time or code" autocomplete="off">
+          </label>
+          <label>Instructor<select id="instructor"><option value="">All instructors</option></select></label>
+          <label>Level<select id="level"><option value="">All levels</option></select></label>
+          <button id="clear" class="link">Clear</button>
+        </section>
+        <div id="view"></div>
+        <footer>Fictional session · Changes stay in this tab.</footer>
+      </div>
+    </main>
+  </div>
+  <dialog id="preview" aria-label="Roster print preview"></dialog>
+  <div id="feedback" role="status"></div>
+</body>
+</html>
