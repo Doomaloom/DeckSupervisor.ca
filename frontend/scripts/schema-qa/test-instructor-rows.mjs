@@ -41,12 +41,40 @@ try {
     await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
     await page.getByRole("link", { name: "Manage Session", exact: true }).click();
     await button("Add instructor").click();
-    await page.getByRole("combobox", { name: "Instructor 2 name" }).fill("Alex");
+    const name = page.getByLabel("Instructor 2 name", { exact: true });
+    const remove = button("Remove instructor 2");
+    async function checkInlineRow(action) {
+        for (const width of [390, 320]) {
+            await page.setViewportSize({ width, height: 820 });
+            const [input, account, del] = await Promise.all([name, action, remove].map(el => el.boundingBox()));
+            assert.ok(input.width >= 80 && input.x + input.width < account.x);
+            assert.ok(account.x + account.width < del.x && del.x + del.width <= width);
+            assert.ok(Math.abs(input.y - account.y) <= 2 && account.y === del.y);
+        }
+    }
+    await checkInlineRow(button(/^Link account for instructor 2$/));
+    const longName = "Alexandria Rivera-Washington";
+    await name.fill(longName);
+    await name.press("ArrowUp");
+    await name.press("Enter");
+    await button(`Edit ${longName}, Name only`).click();
+    await name.fill("Alex");
     await page.getByRole("option", { name: /Alex Chen, Cedar Pool · Swimmer 1/ }).waitFor();
     await page.getByRole("option", { name: /Alex Chen, al•••o/ }).click();
     await button("Save instructors").click();
     await page.getByText("Instructors saved.", { exact: true }).waitFor();
     assert.deepEqual((await current()).instructors.map(row => row.account_id), [first.id, second.id]);
+    const unlink = button("Unlink account for instructor 2");
+    await checkInlineRow(unlink);
+    assert.ok(await remove.evaluate(el => el.classList.contains("bg-danger")));
+    const icon = name.locator("..").locator("input + svg");
+    assert.equal(await icon.getAttribute("aria-hidden"), "true");
+    assert.equal(await icon.getAttribute("fill"), "none");
+    assert.equal(await icon.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+    await unlink.click();
+    await page.getByText("Instructor unlinked.", { exact: true }).waitFor();
+    assert.equal(await icon.count(), 0);
+    await checkInlineRow(button(/^Link account for instructor 2$/));
     assertClean();
     console.log("Instructor rows passed in Setup and Manage Session");
 } finally {

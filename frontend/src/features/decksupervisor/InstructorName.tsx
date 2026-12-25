@@ -1,5 +1,5 @@
-import { CheckIcon, ChevronDownIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { CheckIcon, ChevronDownIcon, LinkIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../../app/providers/AuthContext";
 import { TextInput } from "../../general-components";
 import { sessionsApi, type InstructorMatch } from "../../lib/serverApi";
@@ -10,31 +10,38 @@ type Props = {
     row: Draft;
     sessionId?: string;
     label: string;
+    actions?: ReactNode;
     busy: boolean;
     onChange: (change: Omit<Draft, "account_id">) => void;
 };
 
-export default function InstructorName({ row, label, sessionId, busy, onChange }: Props) {
+export default function InstructorName({ row, label, sessionId, busy, onChange, actions }: Props) {
     const { user, profile, isGuest, workflowCapabilities } = useAuth();
     const id = useId();
     const search = sessionId && !row.account_id && !isGuest && user && profile?.id === user.id
         && profile.instructor_search && workflowCapabilities.supervisor;
+    const linked = actions && row.account_id;
     function nameOnly(display_name: string) {
         onChange({ display_name, link_account_id: undefined, choice: undefined });
     }
     return (
         <div className="contents text-sm font-medium">
             <label htmlFor={id} className="col-start-1 row-start-1">{label}</label>
-            <div className="col-span-full row-start-2 min-w-0">
+            <div className={actions ? "col-start-1 row-start-2 min-w-0" : "col-span-full row-start-2 min-w-0"}>
                 {search && sessionId ? (
                     <Picker key={JSON.stringify([user.id, sessionId])} id={id} userId={user.id}
-                        row={row} busy={busy} sessionId={sessionId} onChange={onChange} />
+                        row={row} busy={busy} sessionId={sessionId} onChange={onChange} hasLinkAction={!!actions} />
                 ) : (
                     <>
-                        <TextInput id={id} required pattern=".*\S.*" autoComplete="off" value={row.display_name}
-                            aria-describedby={row.link_account_id ? id + "-pending" : undefined}
-                            className="min-h-11 w-full text-base" disabled={busy}
-                            onChange={event => nameOnly(event.target.value)} />
+                        <div className="relative">
+                            <TextInput id={id} required pattern=".*\S.*" autoComplete="off" value={row.display_name}
+                                aria-describedby={row.link_account_id ? id + "-pending" : undefined}
+                                className={`min-h-11 w-full text-base${linked ? " pr-10" : ""}`} disabled={busy}
+                                onChange={event => nameOnly(event.target.value)} />
+                            {linked && (
+                                <LinkIcon aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-primary" />
+                            )}
+                        </div>
                         {row.link_account_id && (
                             <button type="button" id={id + "-pending"} disabled={busy} className="min-h-11 text-left underline"
                                 onClick={() => {
@@ -47,6 +54,7 @@ export default function InstructorName({ row, label, sessionId, busy, onChange }
                     </>
                 )}
             </div>
+            {actions}
         </div>
     );
 }
@@ -82,7 +90,11 @@ function Highlight({ name, query }: { name: string; query: string }) {
     return <span>{name.slice(0, start)}<strong>{name.slice(start, end)}</strong>{name.slice(end)}</span>;
 }
 
-function Picker({ id, userId, sessionId, row, busy, onChange }: Omit<Required<Props>, "label"> & { id: string; userId: string }) {
+function Picker({ id, userId, sessionId, row, busy, onChange, hasLinkAction }: Omit<Required<Props>, "label" | "actions"> & {
+    id: string;
+    userId: string;
+    hasLinkAction: boolean;
+}) {
     const input = useRef<HTMLInputElement>(null);
     const edit = useRef<HTMLButtonElement>(null);
     const restoreFocus = useRef(false);
@@ -155,18 +167,21 @@ function Picker({ id, userId, sessionId, row, busy, onChange }: Omit<Required<Pr
     else if (typeof matches === "string") message = matches + " You can save the name without linking.";
     else if (!matches) message = "Searching…";
     else if (!matches.length) message = "No matches. You can save the name without linking.";
-    else if (matches.some(match => !match.id)) message = "Multiple accounts share a name. Save the name and link by exact email in Manage Session.";
+    else if (matches.some(match => !match.id)) message = hasLinkAction
+        ? "Multiple accounts share a name. Use Link to find an account by email."
+        : "Multiple accounts share a name. Save the name and link by exact email in Manage Session.";
 
     return (
         <div className={border} onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) expand(false);
         }}>
-            <div className="flex items-center pl-3">
-                <MagnifyingGlassIcon aria-hidden className="size-5 shrink-0 text-muted" />
+            <div className="flex items-center">
+                <MagnifyingGlassIcon aria-hidden className={`ml-3 size-5 shrink-0 text-muted${hasLinkAction ? " max-sm:hidden" : ""}`} />
                 <input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open}
                     aria-controls={id + "-choices"} aria-activedescendant={activeId} aria-describedby={id + "-message"}
                     required pattern=".*\S.*" autoComplete="off" spellCheck={false} disabled={busy}
-                    placeholder="Find an instructor" className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none"
+                    placeholder={hasLinkAction ? "Search" : "Find an instructor"}
+                    className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none"
                     value={row.display_name} onFocus={() => expand(true)} onClick={() => expand(true)}
                     onChange={event => {
                         expand(true);

@@ -126,7 +126,7 @@ async function run(trial) {
             const offset = requests.length;
             await measure("targeted", () => file.setFiles({
                 name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
-            }), "main", "Revision ");
+            }), "main", "Edit Session Details");
             const sent = requests.slice(offset);
             for (const path of ["POST /api/sessions/import-options", "POST " + base + "/enrolments"]) {
                 assert.equal(sent.filter(request => request === path).length, 1, path);
@@ -149,9 +149,9 @@ async function run(trial) {
                 "main button", "Save Schedule");
         } else {
             await inspect(csv, "Load existing session");
-            await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "main", "Revision ");
+            await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "main", "Edit Session Details");
             await measure("returnHome", () => link("Home").click(), ...home);
-            await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "main", "Revision ");
+            await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "main", "Edit Session Details");
             await measure("print", () => link("Print").click(), '[role="status"]', "pages for the whole team");
             await measure("rosters", () => link("Rosters").click(), "main", swimmer);
             await measure("results", () => link("Attendance and Results").click(), '[data-component="results-class-card"]', swimmer);

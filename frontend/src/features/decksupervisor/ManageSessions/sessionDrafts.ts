@@ -21,7 +21,9 @@ export type SessionDraft = {
 
 export type EditableInstructorRow = {
     clientKey: string;
+    savedName?: string;
     link_account_id?: string;
+    choice?: { id?: string; detail: string };
     id?: string;
     display_name: string;
     account_id: string | null;
@@ -69,11 +71,15 @@ export function sessionFields(draft: SessionDraft) {
     };
 }
 
-export function instructorDraft(row: SwimmingSessionInstructor, index: number): EditableInstructorRow {
-    return {
-        clientKey: `inst-${index}-${row.id}`,
-        id: row.id,
-        display_name: row.display_name,
-        account_id: row.account_id ?? null,
-    };
+export function instructorDrafts(rows: SwimmingSessionInstructor[]): EditableInstructorRow[] {
+    return rows
+        .filter(row => row.active !== false)
+        .sort((a, b) => a.position - b.position)
+        .map(row => ({
+            clientKey: `inst-${row.id}`,
+            id: row.id,
+            savedName: row.display_name,
+            display_name: row.display_name,
+            account_id: row.account_id ?? null,
+        }));
 }

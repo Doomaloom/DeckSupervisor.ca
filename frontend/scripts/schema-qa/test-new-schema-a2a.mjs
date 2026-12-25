@@ -141,7 +141,7 @@ try {
         assert.equal(await page.getByLabel("Team (optional)").inputValue(), "");
         const saved = await supervisor.client.request(`/api/sessions/current/${sessionId}`);
         revision = saved.json.session.revision;
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Saturday Winter 2040 - Cedar Pool" }).waitFor();
 
         const instForm = page.locator("form").filter({ hasText: "Schedule Instructors" });
         await instForm.getByRole("button", { name: "Add instructor" }).click();
@@ -149,22 +149,21 @@ try {
         await instForm.getByRole("button", { name: "Save instructors" }).click();
         await page.getByText("Instructors saved.", { exact: true }).waitFor();
         revision++;
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        assert.equal((await supervisor.client.request(`/api/sessions/current/${sessionId}`)).json.session.revision, revision);
 
         assert.equal(await page.getByRole("heading", { name: "Classes", exact: true }).count(), 0);
         assert.equal(await page.getByRole("button", { name: /Add class|Save classes/ }).count(), 0);
 
         // Direct link Jordan to plain instructor by exact email lookup (NO Team, NO staff record).
-        const linkSection = page.getByLabel("Direct Instructor Account Links");
-        await linkSection.getByLabel("Account email for Jordan").fill(instructor.email);
-        const jordanBox = linkSection.locator(".rounded-2xl").filter({ hasText: "Jordan" });
-        await jordanBox.getByRole("button", { name: "Find account", exact: true }).click();
-        await jordanBox.getByRole("button", { name: "Link instructor", exact: true }).click();
+        assert.equal(await page.getByRole("heading", { name: /Direct Account Linking/ }).count(), 0);
+        await page.getByRole("button", { name: "Link account for instructor 1", exact: true }).click();
+        await page.getByLabel("Account email for Jordan").fill(instructor.email);
+        await page.getByRole("button", { name: "Find account", exact: true }).click();
+        await page.getByRole("button", { name: "Link instructor", exact: true }).click();
         await page.getByText("Instructor linked.", { exact: true }).waitFor();
-        await jordanBox.getByText("Direct link active", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Unlink account for instructor 1" }).waitFor();
 
-        // The shared Home now links to teaching tools without a workspace switcher.
-        await page.getByRole("link", { name: "Switch session on Home", exact: true }).click();
+        await page.getByRole("link", { name: "Home", exact: true }).click();
         await page.waitForURL(`${VITE_URL}/`);
         await page.getByText("Responsible", { exact: true }).waitFor();
         await page.getByRole("link", { name: "Activity Library", exact: true }).click();
@@ -288,7 +287,6 @@ try {
         await page.getByText("Synthetic First", { exact: true }).waitFor();
         await page.getByRole("link", { name: "Manage Session", exact: true }).click();
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
         async function readAssignments() {
             const current = await supervisor.client.request(`/api/sessions/current/${sessionId}`);
@@ -305,12 +303,12 @@ try {
         await editForm.getByRole("button", { name: "Save session", exact: true }).click();
         await page.getByText("Session saved.", { exact: true }).waitFor();
         revision++;
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Saturday Spring 2040 - Cedar Pool" }).waitFor();
         assert.deepEqual(await readAssignments(), beforeSave, "saving a season must preserve class IDs and instructor assignments");
         await page.getByRole("link", { name: "Rosters", exact: true }).click();
         await page.getByText("Synthetic First", { exact: true }).waitFor();
         await page.getByRole("link", { name: "Manage Session", exact: true }).click();
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Saturday Spring 2040 - Cedar Pool" }).waitFor();
         assert.equal(await editForm.getByLabel("Season").inputValue(), "Spring");
 
         // Bump revision behind the scenes via programmer API so the editor is stale.
@@ -328,13 +326,11 @@ try {
             () => editForm.getByRole("button", { name: "Save session", exact: true }).click(), 409);
         await page.getByText(/Session was updated elsewhere\. Reload to get the latest revision\./).waitFor();
         await page.getByRole("button", { name: "Reload session", exact: true }).click();
-        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Saturday Summer 2040 - Cedar Pool" }).waitFor();
         assert.equal(await editForm.getByLabel("Season").inputValue(), "Summer");
 
         // Unlink Jordan directly and verify DB, API, and Instructor UI immediately lose access.
-        const linkSection = page.getByLabel("Direct Instructor Account Links");
-        const jordanRow = linkSection.locator(".rounded-2xl").filter({ hasText: "Jordan" });
-        await jordanRow.getByRole("button", { name: "Unlink", exact: true }).click();
+        await page.getByRole("button", { name: "Unlink account for instructor 1", exact: true }).click();
         await page.getByText("Instructor unlinked.", { exact: true }).waitFor();
 
         const instClassesAfterUnlink = await instructor.client.request(`/api/instructor/sessions/${sessionId}/classes`);

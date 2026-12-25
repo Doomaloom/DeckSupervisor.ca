@@ -33,7 +33,7 @@ const own = {
     weekday: 1, season: "Winter", year: 2099, start_date: "2099-01-05", end_date: "2099-03-02",
     start_time: "10:00", end_time: "11:00", revision: 3,
 };
-const next = { ...own, id: "next", revision: 1 };
+const next = { ...own, id: "next", weekday: 2, revision: 1 };
 const library = { sessions: [own, next], centres: [{ id: "c", name: "Maple" }] };
 const mine = "/api/sessions/mine";
 const teams = "/api/teams/current";
@@ -67,7 +67,7 @@ afterEach(() => {
 
 it("treats the old creation URL as the selected session editor", async () => {
     const requests = open("/manage-sessions?new=1", {});
-    await screen.findByText("Revision 3");
+    await screen.findByRole("heading", { name: "Monday Winter 2099 - Maple" });
     expect(screen.queryByRole("button", { name: /New Session|Create session/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Create New Session" })).toBeNull();
     expect(requests().filter(path => path !== teams)).toEqual([mine, detail + own.id]);
@@ -78,7 +78,7 @@ it("shares the access read, opens the editor while teams load and keeps edits th
     const choices = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
         .mockResolvedValue({ teams: [] });
     const requests = open("/manage-sessions", { [teams]: choices });
-    await screen.findByText("Revision 3");
+    await screen.findByRole("heading", { name: "Monday Winter 2099 - Maple" });
     const year = screen.getByLabelText("Year");
     fireEvent.change(year, { target: { value: "2098" } });
     await act(async () => finish({ teams: [{ id: "one", name: "Team one" }] }));
@@ -90,7 +90,7 @@ it("shares the access read, opens the editor while teams load and keeps edits th
 
     act(() => setCurrentSessionId(next.id));
     expect(year).not.toBeInTheDocument();
-    await screen.findByText("Revision 1");
+    await screen.findByRole("heading", { name: "Tuesday Winter 2099 - Maple" });
     expect(requests().slice(4)).toEqual([mine, teams, detail + next.id]);
 });
 
@@ -101,7 +101,7 @@ it("retries Staff Notes once, refreshes on each visit and closes notes if access
     await screen.findByLabelText("Note body");
     expect(requests()).toEqual([mine, mine, notes]);
     fireEvent.click(screen.getByRole("link", { name: "Manage Session" }));
-    await screen.findByText("Revision 3");
+    await screen.findByRole("heading", { name: "Monday Winter 2099 - Maple" });
     fireEvent.click(screen.getByRole("link", { name: "Notes" }));
     const body = await screen.findByLabelText("Note body");
     expect(requests().slice(3)).toEqual([mine, teams, detail + own.id, mine, notes]);

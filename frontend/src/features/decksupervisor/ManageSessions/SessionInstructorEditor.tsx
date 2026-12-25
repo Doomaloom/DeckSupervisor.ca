@@ -1,179 +1,48 @@
+import { XMarkIcon } from "@heroicons/react/24/outline";
 import { type Dispatch, type FormEvent, type SetStateAction, useRef, useState } from "react";
-import { useAuth } from "../../../app/providers/AuthContext";
-import { ActionButton, Card, Notice, TextInput } from "../../../general-components";
-import type { RequestError } from "../../../lib/http/request";
-import { type SessionLinkAccount, sessionsApi, type SwimmingSessionInstructor } from "../../../lib/serverApi";
+import { ActionButton, Card, Notice } from "../../../general-components";
 import InstructorName from "../InstructorName";
-import { lookupPause } from "../instructorLookup";
 import { duplicateInstructorLink } from "../session-management/utils/instructorLinks";
-import { isConflictError } from "../session-management/utils/swimmingSessions";
-import { type EditableInstructorRow } from "./sessionDrafts";
-
-function InstructorLinkRow({
-    sessionId,
-    instructor,
-    busy,
-    onLinked,
-    onError,
-}: {
-    sessionId: string;
-    instructor: SwimmingSessionInstructor;
-    busy: boolean;
-    onLinked: (instructorId: string, accountId: string | null) => void;
-    onError: (message: string) => void;
-}) {
-    const { user } = useAuth();
-    const [email, setEmail] = useState("");
-    // Editing the email invalidates an earlier lookup, even if its response arrives last.
-    const lookupVersion = useRef(0);
-    const [match, setMatch] = useState<{ account: SessionLinkAccount; email: string }>();
-    const [working, setWorking] = useState(false);
-
-    async function handleLookup(event: FormEvent) {
-        event.preventDefault();
-        const trimmed = email.trim();
-        if (!user || !trimmed || working || busy) return;
-        const pause = lookupPause("email", user.id);
-        if (pause) return onError(pause);
-        const version = ++lookupVersion.current;
-        setWorking(true);
-        setMatch(undefined);
-        onError("");
-        try {
-            const { account } = await sessionsApi.lookupLinkAccount(sessionId, trimmed);
-            if (lookupVersion.current === version) setMatch({ account, email: trimmed });
-        } catch (error) {
-            const pause = lookupPause("email", user.id, error);
-            if (lookupVersion.current === version) {
-                onError(pause ?? ((error as RequestError | undefined)?.status === 404
-                    ? "No confirmed account matched that exact email."
-                    : "Account lookup unavailable. Try again later."));
-            }
-        } finally {
-            setWorking(false);
-        }
-    }
-
-    async function handleLink(accountId: string | null) {
-        if (working || busy) return;
-        setWorking(true);
-        onError("");
-        try {
-            await sessionsApi.linkInstructor(sessionId, instructor.id, accountId);
-            setEmail("");
-            setMatch(undefined);
-            onLinked(instructor.id, accountId);
-        } catch (err) {
-            if (isConflictError(err)) {
-                onError("This account is already linked to another instructor in this session.");
-            } else {
-                onError("Could not update instructor link.");
-            }
-        } finally {
-            setWorking(false);
-        }
-    }
-
-    return (
-        <div className="space-y-2 rounded-2xl border border-secondary/20 bg-bg p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-secondary">
-                        {instructor.display_name || "Instructor"}
-                    </span>
-                    <span className="rounded-full border border-secondary/30 bg-accent px-2.5 py-0.5 text-xs font-semibold text-secondary">
-                        {instructor.account_id ? "Direct link active" : "Unlinked"}
-                    </span>
-                </div>
-                {instructor.account_id && (
-                    <ActionButton
-                        size="sm"
-                        variant="outline"
-                        disabled={busy || working}
-                        onClick={() => void handleLink(null)}
-                    >
-                        Unlink
-                    </ActionButton>
-                )}
-            </div>
-            {!instructor.account_id && (
-                <div className="space-y-2">
-                    <form
-                        className="flex flex-wrap items-end gap-2"
-                        onSubmit={(e) => void handleLookup(e)}
-                    >
-                        <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-secondary">
-                            Account email
-                            <TextInput
-                                type="email"
-                                autoComplete="off"
-                                required
-                                placeholder="instructor@example.com"
-                                aria-label={`Account email for ${instructor.display_name || instructor.id}`}
-                                value={email}
-                                onChange={(e) => {
-                                    lookupVersion.current++;
-                                    setEmail(e.target.value);
-                                    setMatch(undefined);
-                                }}
-                            />
-                        </label>
-                        <ActionButton
-                            type="submit"
-                            size="sm"
-                            disabled={busy || working || !email.trim()}
-                        >
-                            Find account
-                        </ActionButton>
-                    </form>
-                    {match && match.email === email.trim() && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent px-3 py-2 text-sm">
-                            <span>{match.account.display_name || match.email}</span>
-                            <ActionButton
-                                size="sm"
-                                variant="primary"
-                                disabled={busy || working}
-                                onClick={() => void handleLink(match.account.id)}
-                            >
-                                Link instructor
-                            </ActionButton>
-                        </div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-}
+import { InstructorLinkDialog } from "./InstructorLinkDialog";
+import type { EditableInstructorRow } from "./sessionDrafts";
 
 type Props = {
     sessionId: string;
-    savedInstructors: SwimmingSessionInstructor[];
     instructorRows: EditableInstructorRow[];
     setInstructorRows: Dispatch<SetStateAction<EditableInstructorRow[]>>;
     busy: boolean;
-    linkError: string;
-    onLinkError: (message: string) => void;
-    onLinked: (instructorId: string, accountId: string | null) => void;
+    onLink: (instructorId: string, accountId: string | null) => Promise<void>;
     onSave: (event: FormEvent) => void;
 };
 
 export function SessionInstructorEditor({
     sessionId,
-    savedInstructors,
     instructorRows,
     setInstructorRows,
     busy,
-    linkError,
-    onLinkError,
-    onLinked,
+    onLink,
     onSave,
 }: Props) {
     const nextKey = useRef(1);
+    const [linkKey, setLinkKey] = useState<string>();
+    const [unlinkError, setUnlinkError] = useState<string>();
+    const linkIndex = instructorRows.findIndex(row => row.clientKey === linkKey);
+    const target = instructorRows[linkIndex];
     const duplicate = duplicateInstructorLink(instructorRows);
 
     function addInstructor() {
         const clientKey = `new-${nextKey.current++}`;
         setInstructorRows(rows => [...rows, { clientKey, display_name: "", account_id: null }]);
+    }
+
+    async function unlink(row: EditableInstructorRow) {
+        if (!row.id) return;
+        setUnlinkError(undefined);
+        try {
+            await onLink(row.id, null);
+        } catch {
+            setUnlinkError(row.clientKey);
+        }
     }
 
     return (
@@ -197,28 +66,39 @@ export function SessionInstructorEditor({
                     </p>
                 ) : (
                     <div className="space-y-3">
-                        {instructorRows.map((row, idx) => (
-                            <div key={row.clientKey} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
-                                <InstructorName row={row} sessionId={sessionId} busy={busy}
-                                    label={`Instructor ${idx + 1} name`}
-                                    onChange={change => setInstructorRows(rows => rows.map(item =>
-                                        item.clientKey === row.clientKey ? { ...item, ...change } : item))}
-                                />
-                                <ActionButton
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        setInstructorRows((rows) =>
-                                            rows.filter((item) => item.clientKey !== row.clientKey),
-                                        )
-                                    }
-                                >
-                                    Remove instructor
-                                </ActionButton>
-                            </div>
-                        ))}
+                        {instructorRows.map((row, idx) => {
+                            const action = row.account_id ? "Unlink" : "Link";
+                            const removeLabel = `Remove instructor ${idx + 1}`;
+                            return (
+                                <div key={row.clientKey} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1">
+                                    <InstructorName row={row} sessionId={sessionId} busy={busy}
+                                        label={`Instructor ${idx + 1} name`}
+                                        onChange={change => setInstructorRows(rows => rows.map(item =>
+                                            item.clientKey === row.clientKey ? { ...item, ...change } : item))}
+                                        actions={
+                                            <div className="col-start-2 row-start-2 flex gap-2">
+                                                <ActionButton variant="outline" size="sm" disabled={busy}
+                                                    className="min-h-11 min-w-18"
+                                                    aria-label={`${action} account for instructor ${idx + 1}`}
+                                                    onClick={() => row.account_id ? void unlink(row) : setLinkKey(row.clientKey)}>
+                                                    {action}
+                                                </ActionButton>
+                                                <ActionButton variant="danger" size="sm" disabled={busy}
+                                                    title={removeLabel} aria-label={removeLabel}
+                                                    className="grid size-11 place-items-center"
+                                                    onClick={() => setInstructorRows(rows =>
+                                                        rows.filter(item => item.clientKey !== row.clientKey))}>
+                                                    <XMarkIcon aria-hidden className="size-5" />
+                                                </ActionButton>
+                                            </div>
+                                        }
+                                    />
+                                    {unlinkError === row.clientKey && (
+                                        <p className="col-span-full text-sm text-danger" role="alert">Could not unlink instructor.</p>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
                 {duplicate && <Notice tone="danger" role="alert">{duplicate}</Notice>}
@@ -226,33 +106,19 @@ export function SessionInstructorEditor({
                     Save instructors
                 </ActionButton>
             </form>
-
-            {savedInstructors.length > 0 && (
-                <section
-                    aria-label="Direct Instructor Account Links"
-                    className="space-y-3 border-t border-secondary/15 pt-4"
-                >
-                    <h5 className="text-base font-semibold">
-                        Direct Account Linking (No Team Required)
-                    </h5>
-                    {linkError && (
-                        <Notice tone="danger" role="alert">
-                            {linkError}
-                        </Notice>
-                    )}
-                    <div className="space-y-3">
-                        {savedInstructors.map((inst) => (
-                            <InstructorLinkRow
-                                key={inst.id}
-                                sessionId={sessionId}
-                                instructor={inst}
-                                busy={busy}
-                                onError={onLinkError}
-                                onLinked={onLinked}
-                            />
-                        ))}
-                    </div>
-                </section>
+            {target && (
+                <InstructorLinkDialog sessionId={sessionId} row={target} number={linkIndex + 1} busy={busy}
+                    onClose={() => setLinkKey(undefined)}
+                    onConfirm={async account => {
+                        if (target.id) return onLink(target.id, account.id);
+                        setInstructorRows(rows => rows.map(row => row.clientKey === target.clientKey ? {
+                            ...row,
+                            display_name: row.display_name.trim() || account.display_name || "",
+                            link_account_id: account.id,
+                            choice: { id: account.id, detail: account.display_name || "Account selected" },
+                        } : row));
+                    }}
+                />
             )}
         </Card>
     );

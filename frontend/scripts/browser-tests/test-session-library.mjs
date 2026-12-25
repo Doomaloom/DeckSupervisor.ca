@@ -314,7 +314,7 @@ try {
   const loadStart = performance.now();
   const beforeLoad = requests.length;
   await loadSession.click();
-  await page.getByText("Revision 1", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Saturday Fall 2083 - Lakeside Pool" }).waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.deepEqual(requests.filter(path => path.startsWith("/api/account")), ["/api/account/bootstrap"], "Share the initial account verification");
   assert.equal(setupReads, 0, "Use the setup snapshot from successful registration");

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import {
     getCurrentSessionId,
@@ -105,23 +105,11 @@ export default function SwimmingManageSessions({
 
     return (
         <PageShell maxWidth="6xl" id="manage-sessions-page" data-component="manage-sessions-page">
-            <header className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-2xl font-semibold text-secondary">
-                        Manage Sessions
-                    </h2>
-                    <p className="text-sm text-secondary/75">
-                        Edit session details, schedule instructors and link accounts.
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                        to="/"
-                        className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
-                    >
-                        Switch session on Home
-                    </Link>
-                </div>
+            <header>
+                <h2 className="text-2xl font-semibold text-secondary">Manage Sessions</h2>
+                <p className="text-sm text-secondary/75">
+                    Edit session details, schedule instructors and link accounts.
+                </p>
             </header>
 
             {loadError && (

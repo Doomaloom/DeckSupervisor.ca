@@ -38,7 +38,7 @@ try{
    assert.equal(await page.getByText('Synthetic C1 Swimmer',{exact:true}).count(),0,'no roster until it is imported');
    const [file]=await Promise.all([page.waitForEvent('filechooser'),upload.click()]);
    await file.setFiles({name:'c1-private.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
-   await page.getByText(/^Revision \d+$/).waitFor();
+   await page.getByRole('heading',{name:'Edit Session Details'}).waitFor();
    const before=requests.length;
    await page.getByRole('navigation').getByRole('link',{name:'Rosters',exact:true}).click();
    await page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();

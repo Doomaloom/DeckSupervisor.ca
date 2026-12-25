@@ -160,10 +160,10 @@ describe("SwimmingManageSessions", () => {
         mocks.current.mockImplementation(async (id: string) => ({ session: id === "sess-2" ? other : baseSession, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] }));
         setCurrentSessionId("sess-2");
         renderPage();
-        await screen.findByText("Revision 4");
+        await screen.findByRole("heading", { name: / - Lake$/ });
         expect(getCurrentSessionId()).toBe("sess-2");
         act(() => setCurrentSessionId("sess-1"));
-        await screen.findByText("Revision 3");
+        await screen.findByRole("heading", { name: / - Cedar Centre$/ });
         await user.click(screen.getByRole("button", { name: "Save session" }));
         expect(mocks.update).toHaveBeenCalledWith("sess-1", expect.anything());
     });
@@ -186,7 +186,8 @@ describe("SwimmingManageSessions", () => {
         mocks.current.mockResolvedValue({ session: other, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] });
         setCurrentSessionId("sess-2");
         renderPage("/manage-sessions?session=sess-1");
-        await screen.findByText("Revision 4");
+        await screen.findByRole("heading", { name: / - Cedar Centre$/ });
+        expect(mocks.current).toHaveBeenCalledWith("sess-2", expect.anything());
         expect(getCurrentSessionId()).toBe("sess-2");
     });
 
@@ -211,7 +212,7 @@ describe("SwimmingManageSessions", () => {
         setCurrentSessionId(baseSession.id);
         renderPage();
 
-        await screen.findByText("Revision 3");
+        await screen.findByRole("heading", { name: / - Cedar Centre$/ });
         await user.click(screen.getByRole("button", { name: "Save session" }));
 
         expect(mocks.update).toHaveBeenCalledWith(
@@ -263,7 +264,7 @@ describe("SwimmingManageSessions", () => {
         await user.keyboard("{Backspace}");
         expect(screen.queryByRole("option", { name: /Alex Lee/ })).toBeNull();
         await user.type(field, "l");
-        await screen.findByText(/Multiple accounts share a name/);
+        await screen.findByText("Multiple accounts share a name. Use Link to find an account by email.");
         expect(screen.queryByRole("option", { name: /Al Ray/ })).toBeNull();
         const hovered = screen.getByRole("option", { name: "Alex Lee, a***@example.test" });
         await user.hover(hovered);
@@ -343,6 +344,7 @@ describe("SwimmingManageSessions", () => {
         await screen.findByText(/Try again in 16 seconds/);
         expect(mocks.searchInstructorAccounts).toHaveBeenCalledOnce();
 
+        await user.click(screen.getByRole("button", { name: "Link account for instructor 1" }));
         await user.type(screen.getByLabelText("Account email for Alex"), "alex@example.test");
         const find = screen.getByRole("button", { name: "Find account" });
         await user.click(find);
@@ -352,6 +354,7 @@ describe("SwimmingManageSessions", () => {
         clock.mockReturnValue(now + 6000);
         await user.click(find);
         await screen.findByText(/No confirmed account matched/);
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
         clock.mockReturnValue(now + 17000);
         await user.click(field);
         await screen.findByText(/No matches/);
@@ -377,12 +380,14 @@ describe("SwimmingManageSessions", () => {
         await user.click(await screen.findByRole("option", { name: "Alex Lee" }));
         await user.click(screen.getByRole("button", { name: "Add instructor" }));
         await user.type(screen.getByLabelText("Instructor 2 name"), "Sam");
+        await user.click(screen.getByRole("button", { name: "Link account for instructor 1" }));
         await user.type(screen.getByLabelText("Account email for Alex"), "other@example.test");
         await user.click(screen.getByRole("button", { name: "Find account" }));
         await user.click(await screen.findByRole("button", { name: "Link instructor" }));
         await screen.findByText("Instructor linked.");
         if (unlink) {
-            await user.click(screen.getByRole("button", { name: "Unlink" }));
+            await user.click(screen.getByRole("button", { name: "Unlink account for instructor 1" }));
+            expect(screen.queryByRole("dialog")).toBeNull();
             await screen.findByText("Instructor unlinked.");
         }
         await user.click(screen.getByRole("button", { name: "Save instructors" }));
@@ -461,33 +466,97 @@ describe("SwimmingManageSessions", () => {
             ),
         );
 
-        const linksSection = screen.getByRole("region", {
-            name: "Direct Instructor Account Links",
-        });
-        const email = within(linksSection).getByLabelText("Account email for Alex Coach");
+        expect(screen.queryByText(/Direct Account Linking/)).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Link account for instructor 1" }));
+        const email = within(screen.getByRole("dialog")).getByLabelText("Account email for Alex Coach");
         await user.type(email, "previous@example.test");
-        await user.click(within(linksSection).getAllByRole("button", { name: "Find account" })[0]);
+        await user.click(screen.getByRole("button", { name: "Find account" }));
         await user.clear(email);
         await user.type(email, "alex@example.test");
         await act(async () => resolveFirst({ account: { id: "previous" } }));
-        expect(within(linksSection).queryByRole("button", { name: "Link instructor" })).toBeNull();
-        await user.click(within(linksSection).getAllByRole("button", { name: "Find account" })[0]);
+        expect(screen.queryByRole("button", { name: "Link instructor" })).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Find account" }));
 
         expect(mocks.lookupLinkAccount).toHaveBeenCalledWith("sess-1", "alex@example.test");
-        expect(await within(linksSection).findByText("Alex Account")).toBeInTheDocument();
+        expect(await screen.findByText("Alex Account")).toBeInTheDocument();
 
-        await user.click(within(linksSection).getByRole("button", { name: "Link instructor" }));
+        await user.click(screen.getByRole("button", { name: "Link instructor" }));
         await waitFor(() =>
             expect(mocks.linkInstructor).toHaveBeenCalledWith("sess-1", "inst-1", "acct-alex"),
         );
-        expect(await within(linksSection).findByText("Direct link active")).toBeInTheDocument();
-
-        await user.click(within(linksSection).getByRole("button", { name: "Unlink" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(mocks.linkInstructor).toHaveBeenCalledTimes(1);
+        await user.click(await screen.findByRole("button", { name: "Unlink account for instructor 1" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(mocks.linkInstructor).toHaveBeenCalledTimes(2);
         await waitFor(() =>
             expect(mocks.linkInstructor).toHaveBeenCalledWith("sess-1", "inst-1", null),
         );
 
         expect(mocks.replaceClasses).not.toHaveBeenCalled();
+    });
+
+    it("requires a roster name for an account without a display name and discards cancelled lookups", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [] });
+        mocks.lookupLinkAccount.mockResolvedValue({ account: { id: "acct", display_name: null } });
+        mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Add instructor" }));
+        const link = screen.getByRole("button", { name: "Link account for instructor 1" });
+        await user.click(link);
+        const dialog = within(screen.getByRole("dialog"));
+        await user.type(dialog.getByLabelText(/Account email for/), "sam@example.test{Enter}");
+        expect(await dialog.findByRole("button", { name: "Select account" })).toBeDisabled();
+        await user.click(dialog.getByRole("button", { name: "Cancel" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.getByLabelText("Instructor 1 name")).toHaveValue("");
+
+        await user.type(screen.getByLabelText("Instructor 1 name"), "Sam");
+        await user.click(link);
+        const reopened = within(screen.getByRole("dialog"));
+        const email = reopened.getByLabelText(/Account email for/);
+        expect(email).toHaveValue("");
+        expect(reopened.queryByRole("button", { name: "Select account" })).toBeNull();
+        await user.type(email, "sam@example.test{Enter}");
+        await user.click(await reopened.findByRole("button", { name: "Select account" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(mocks.linkInstructor).not.toHaveBeenCalled();
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: "Save instructors" }));
+        expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
+            { display_name: "Sam", position: 0, link_account_id: "acct" },
+        ], 3);
+    });
+
+    it("keeps removal and a new row's email selection in the draft until save", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        mocks.current.mockResolvedValue({
+            session: baseSession, access: { mode: "responsible" },
+            instructors: [{ id: "old", display_name: "Alex", position: 0, account_id: "linked" }],
+        });
+        mocks.lookupLinkAccount.mockResolvedValue({ account: { id: "acct", display_name: "Sam" } });
+        mocks.replaceInstructors.mockResolvedValue({ instructors: [] });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        await user.click(await screen.findByRole("button", { name: "Add instructor" }));
+        await user.click(screen.getByRole("button", { name: "Link account for instructor 2" }));
+        await user.type(screen.getByLabelText("Account email for instructor 2"), "sam@example.test{Enter}");
+        await user.click(await screen.findByRole("button", { name: "Select account" }));
+        await user.click(screen.getByRole("button", { name: "Remove instructor 1" }));
+        expect(screen.getByLabelText("Instructor 1 name")).toHaveValue("Sam");
+        expect(mocks.linkInstructor).not.toHaveBeenCalled();
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: "Save instructors" }));
+        expect(mocks.replaceInstructors).toHaveBeenCalledWith("sess-1", [
+            { display_name: "Sam", position: 0, link_account_id: "acct" },
+        ], 3);
     });
 
     it("saves a season change without rewriting imported classes or assignments", async () => {
@@ -517,7 +586,7 @@ describe("SwimmingManageSessions", () => {
         expect(mocks.update).toHaveBeenCalledWith(baseSession.id, expect.objectContaining({
             season: "Spring", centre_id: baseSession.centre_id, expected_revision: baseSession.revision,
         }));
-        expect(screen.getByText("Revision 4")).toBeVisible();
+        expect(screen.getByRole("heading", { name: /Spring.* - Cedar Centre$/ })).toBeVisible();
         expect(screen.getByLabelText("Season")).toHaveValue("Spring");
         expect(screen.getByLabelText("Instructor 1 name")).toHaveValue("Alex");
         expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("classes");

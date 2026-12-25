@@ -5,16 +5,14 @@ import {
     type SwimmingCentre,
     type SwimmingSession,
     type SwimmingSessionAccess,
-    type SwimmingSessionInstructor,
 } from "../../../lib/serverApi";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
-import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/session/sessionLabels";
+import { formatSessionTermLabel } from "../../../shared/session/sessionLabels";
 import { instructorLinkConflict } from "../session-management/utils/instructorLinks";
 import {
     formatAccessBadge,
     getWeekdayLabel,
     isConflictError,
-    normalizeTimeInput,
 } from "../session-management/utils/swimmingSessions";
 import {
     type TeamOption,
@@ -23,7 +21,7 @@ import {
     emptyDraft,
     draftFromSession,
     sessionFields,
-    instructorDraft,
+    instructorDrafts,
 } from "./sessionDrafts";
 import { SessionScheduleFields } from "./SessionScheduleFields";
 import { SessionInstructorEditor } from "./SessionInstructorEditor";
@@ -31,7 +29,6 @@ import { SessionInstructorEditor } from "./SessionInstructorEditor";
 type SessionDetail = {
     session: SwimmingSession;
     access: SwimmingSessionAccess;
-    instructors: SwimmingSessionInstructor[];
 };
 
 export function SessionWorkspace({
@@ -61,7 +58,6 @@ export function SessionWorkspace({
     const [statusMessage, setStatusMessage] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
     const [conflictDetected, setConflictDetected] = useState(false);
-    const [linkError, setLinkError] = useState("");
 
     useEffect(() => {
         const controller = new AbortController();
@@ -70,22 +66,14 @@ export function SessionWorkspace({
         setStatusMessage("");
         setErrorMessage("");
         setConflictDetected(false);
-        setLinkError("");
         sessionsApi
             .current(sessionId, controller.signal)
             .then((data) => {
                 if (controller.signal.aborted) return;
                 if (data.session.id !== sessionId) throw new Error("Session changed.");
-                const activeInstructors = (data.instructors ?? [])
-                    .filter((row) => row.active !== false)
-                    .sort((a, b) => a.position - b.position);
-                setDetail({
-                    session: data.session,
-                    access: data.access,
-                    instructors: activeInstructors,
-                });
+                setDetail({ session: data.session, access: data.access });
                 setDraft(draftFromSession(data.session));
-                setInstructorRows(activeInstructors.map(instructorDraft));
+                setInstructorRows(instructorDrafts(data.instructors ?? []));
             })
             .catch(() => {
                 if (!controller.signal.aborted) setLoadError("Could not load this session.");
@@ -112,7 +100,7 @@ export function SessionWorkspace({
         return <p role="status">Loading session details…</p>;
     }
 
-    const { session, access, instructors } = detail;
+    const { session, access } = detail;
     if (access.mode === "covering" && !(Date.parse(access.windowEnd ?? "") > detailAccessTime)) {
         return <Notice tone="info">Coverage access for this session has ended.</Notice>;
     }
@@ -128,25 +116,19 @@ export function SessionWorkspace({
     ]
         .filter(Boolean)
         .join(" ") || "Session";
-    const timeRange = formatSessionTimeRange(
-        normalizeTimeInput(session.start_time),
-        normalizeTimeInput(session.end_time),
-    );
-    const savedInstructors = instructors.filter(
-        (row) => row.active !== false && Boolean(row.id),
-    );
 
-    function handleLinked(instructorId: string, accountId: string | null) {
-        // Linking is saved immediately. Update the draft too, without replacing
-        // unsaved names or additions with the last saved schedule.
-        setDetail(current => current && ({
-            ...current,
-            instructors: current.instructors.map(row =>
-                row.id === instructorId ? { ...row, account_id: accountId } : row
-            ),
-        }));
+    async function handleLink(instructorId: string, accountId: string | null) {
+        if (busy) return;
+        setBusy(true);
+        setStatusMessage("");
+        try {
+            await sessionsApi.linkInstructor(session.id, instructorId, accountId);
+        } finally {
+            setBusy(false);
+        }
+        // Keep unsaved roster edits, clearing any selection superseded by this link.
         setInstructorRows(rows => rows.map(row =>
-            row.id === instructorId ? { ...row, account_id: accountId, link_account_id: undefined } : row
+            row.id === instructorId ? { ...row, account_id: accountId, link_account_id: undefined, choice: undefined } : row
         ));
         setStatusMessage(accountId ? "Instructor linked." : "Instructor unlinked.");
     }
@@ -228,17 +210,10 @@ export function SessionWorkspace({
                 roster,
                 session.revision,
             );
-            const activeInstructors = (response.instructors ?? [])
-                .filter((row) => row.active !== false)
-                .sort((a, b) => a.position - b.position);
             const nextRevision = response.revision ?? session.revision + 1;
             const updatedSession = { ...session, revision: nextRevision };
-            setDetail({
-                ...detail,
-                session: updatedSession,
-                instructors: activeInstructors,
-            });
-            setInstructorRows(activeInstructors.map(instructorDraft));
+            setDetail({ ...detail, session: updatedSession });
+            setInstructorRows(instructorDrafts(response.instructors ?? []));
             onSessionUpdated(updatedSession);
             setStatusMessage("Instructors saved.");
         } catch (err) {
@@ -261,24 +236,7 @@ export function SessionWorkspace({
     return (
         <div className="space-y-6">
             <Card className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h3 className="text-xl font-semibold">{title}</h3>
-                        <p className="text-sm text-secondary/75">
-                            {centreName}
-                            {timeRange ? ` · ${timeRange}` : ""}
-                            {` · ${session.start_date} – ${session.end_date}`}
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full border border-secondary/30 bg-bg px-3 py-1 text-xs font-semibold">
-                            {formatAccessBadge(access.mode)}
-                        </span>
-                        <span className="rounded-full border border-secondary/20 bg-bg px-3 py-1 text-xs font-medium">
-                            Revision {session.revision}
-                        </span>
-                    </div>
-                </div>
+                <h3 className="text-xl font-semibold">{title} - {centreName}</h3>
                 {errorMessage && (
                     <Notice tone="danger" role="alert">
                         {errorMessage}{" "}
@@ -307,12 +265,12 @@ export function SessionWorkspace({
                     </Notice>
                     <div className="space-y-2">
                         <h4 className="font-semibold">Schedule Instructors</h4>
-                        {savedInstructors.length === 0 ? (
+                        {instructorRows.length === 0 ? (
                             <p className="text-sm text-secondary/75">No instructors scheduled.</p>
                         ) : (
                             <ul className="space-y-1 text-sm">
-                                {savedInstructors.map((inst) => (
-                                    <li key={inst.id}>
+                                {instructorRows.map((inst) => (
+                                    <li key={inst.clientKey}>
                                         {inst.display_name} — {inst.account_id ? "Direct link active" : "Unlinked"}
                                     </li>
                                 ))}
@@ -350,13 +308,10 @@ export function SessionWorkspace({
 
                     <SessionInstructorEditor
                         sessionId={session.id}
-                        savedInstructors={savedInstructors}
                         instructorRows={instructorRows}
                         setInstructorRows={setInstructorRows}
                         busy={busy}
-                        linkError={linkError}
-                        onLinkError={setLinkError}
-                        onLinked={handleLinked}
+                        onLink={handleLink}
                         onSave={handleSaveInstructors}
                     />
                 </>
