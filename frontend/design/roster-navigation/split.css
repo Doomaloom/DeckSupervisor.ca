@@ -1,0 +1,89 @@
+.split-nav {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.split-nav .split-controls {
+    display: flex;
+    align-self: center;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--card);
+    background: var(--surface);
+    padding: 3px;
+}
+
+.split-nav .split-controls button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 6px clamp(10px, 2vw, 24px);
+    min-height: 44px;
+    border-radius: var(--control);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.split-nav .split-controls button:hover {
+    background: var(--wash);
+}
+
+.split-nav .split-controls button[aria-pressed=true] {
+    color: white;
+    background: var(--accent);
+}
+
+/* Leave sizing to the shell while keeping long lists out of its intrinsic height. */
+.split-nav .split-space {
+    position: relative;
+    flex: 1 0 240px;
+}
+
+.split-nav .split-panes {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.split-nav .split-panes[data-mode=both] {
+    grid-template-columns: minmax(0, 3fr) minmax(298px, 2fr);
+    gap: 14px;
+}
+
+.split-nav .split-panes > section {
+    container-type: inline-size;
+    overflow: auto;
+    padding: 2px 4px 14px;
+    overflow-wrap: anywhere;
+    outline-offset: -2px;
+}
+
+.split-nav .split-panes > section[hidden] {
+    display: none;
+}
+
+@container (width < 550px) {
+    .split-nav .rounded-card {
+        padding: 14px;
+    }
+
+    .split-nav .grid[class*="md:grid-cols-"] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .split-nav #custom-rosters-panel :is(input, select, label, button) {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .split-nav #custom-rosters-panel input[type=checkbox] {
+        flex-shrink: 0;
+    }
+}
