@@ -23,6 +23,9 @@ function guestCsv() {
 
 async function checkBands(page, card, counts) {
     await card.waitFor();
+    const main = page.locator('main');
+    assert.doesNotMatch(await main.innerText(), /payroll|review and save|save calculated counts|instructors? changed/i);
+    assert.equal(await main.getByRole('dialog').count(), 0);
     const rows = card.locator('dl > div');
     const actual = await rows.evaluateAll(items => items.map(row => [
         row.querySelector('dt').innerText, Number(row.querySelector('dd').innerText), getComputedStyle(row).backgroundColor,
@@ -56,8 +59,7 @@ async function guestReport() {
         'Little Splash 2': 1, 'Little Splash 3': 1, 'Splash 1': 2, 'Splash 2A': 1, 'Splash 3': 1,
         'Splash 4': 1, 'Splash 5': 1, 'Splash 6': 1, 'Private Lesson': 1,
     });
-    await card.getByRole('group', { name: 'Payroll total for Unassigned: 10' }).waitFor();
-    assert.equal(await button('Review and save').count(), 0);
+    await card.getByRole('group', { name: 'Total for Unassigned: 10' }).waitFor();
     await page.locator('summary').filter({ hasText: 'Day totals by level' }).click();
     await page.locator('details[open]').getByText('Private Lesson', { exact: true }).waitFor();
     await page.close();
@@ -78,15 +80,11 @@ async function supervisorReport() {
     await page.getByRole('link', { name: 'Report Cards', exact: true }).click();
     const card = page.getByRole('article', { name: 'Jordan' });
     await checkBands(page, card, { 'Splash 1': 2, 'Splash 3': 2 });
-    await card.getByRole('group', { name: 'Payroll total for Jordan: 4' }).waitFor();
-    await page.getByRole('button', { name: 'Review and save' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByText('Jordan', { exact: true }).waitFor();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await card.getByRole('group', { name: 'Total for Jordan: 4' }).waitFor();
+    await page.getByRole('heading', { name: 'Total 4', exact: true }).waitFor();
     assert.deepEqual(writes, []);
     await page.close();
-    console.log('Supervisor payroll, level counts and review without writes passed');
+    console.log('Supervisor total and level counts passed without writes');
 }
 
 try {

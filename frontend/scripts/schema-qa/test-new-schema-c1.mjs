@@ -99,41 +99,22 @@ try{
  assert.ok(savedResults.records.some(r=>r.kind==='attempt'&&!r.deleted),'bulk marking saved attempts');
  assert.ok(savedResults.records.some(r=>r.kind==='outcome'&&!r.deleted),'completion override saved');
 
- // A saved level override changes the handout, not the booked payroll count.
+ // A saved level override changes which cards to hand out. The total reflects booked swimmers.
  const levelEdit={class_id:cls.id,level:'Splash 2A'};
  await api(supervisor,'/api/roster-edits/level',{method:'POST',body:levelEdit},204);
- const beforeCards=requests.length;
  const countPath=base+'/report-card-counts';
- const openCards='GET '+current+'?include=report-cards';
- const saveCards=['GET /api/schematics/'+session.id,'PUT '+countPath];
+ // A historical snapshot must stay intact even when the current roster differs.
+ await api(supervisor,countPath,{method:'PUT',body:{expectedRevision:0,counts:[{sessionInstructorId:teacher.id,count:2}]}});
+ const savedCounts=await api(supervisor,countPath);
+ const beforeCards=requests.length;
  await page.getByRole('link',{name:'Report Cards',exact:true}).click();
  const report=page.getByRole('article',{name:teacher.display_name,exact:true});
- const reviewCounts=page.getByRole('button',{name:'Review and save'});
- const comparison=page.getByRole('dialog');
- const save=comparison.getByRole('button',{name:'Save calculated counts'});
  await report.getByText(levelEdit.level,{exact:true}).waitFor();
  assert.deepEqual(await report.locator('dd').allTextContents(),['1']);
- await reviewCounts.click();
- await comparison.getByRole('button',{name:'Cancel'}).click();
- assert.deepEqual(callsSince(beforeCards),[openCards]);
- // Another client saves after the preview. Only a fresh review can replace its revision.
- await api(supervisor,countPath,{method:'PUT',body:{expectedRevision:0,counts:[{sessionInstructorId:teacher.id,count:2}]}});
- ui.expectNext409();
- await reviewCounts.click();
- await save.click();
- await page.getByRole('alert').filter({hasText:'Counts were not updated'}).waitFor();
- assert.equal(await page.getByText('No saved counts.',{exact:true}).count(),0);
- assert.deepEqual(callsSince(beforeCards),[openCards,...saveCards]);
- await page.getByRole('button',{name:'Try again'}).click();
- await reviewCounts.click();
- await comparison.getByRole('cell',{name:'2',exact:true}).first().waitFor();
- await save.click();
- await page.getByText('Counts saved',{exact:true}).waitFor();
- await report.getByText(levelEdit.level,{exact:true}).waitFor();
- assert.deepEqual(await report.locator('dd').allTextContents(),['1']);
- assert.deepEqual(callsSince(beforeCards),[openCards,...saveCards,openCards,...saveCards]);
- const counts=await api(supervisor,countPath);
- assert.deepEqual(counts,{revision:2,counts:[{sessionInstructorId:teacher.id,count:1}]});
+ await page.getByRole('heading',{name:'Total 1',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:/review and save|save calculated counts/i}).count(),0);
+ assert.deepEqual(callsSince(beforeCards),['GET '+current+'?include=report-cards']);
+ assert.deepEqual(await api(supervisor,countPath),savedCounts);
  await api(supervisor,'/api/roster-edits/class',{method:'DELETE',body:{class_id:cls.id}},204);
  ui.assertClean();
  // Simulate an answer lost after the server commits, then sign out and review the encrypted edit.

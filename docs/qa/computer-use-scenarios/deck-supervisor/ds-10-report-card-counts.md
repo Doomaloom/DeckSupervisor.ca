@@ -13,13 +13,13 @@ Session A is the disposable Monday session at QA Pool A, with `session-a-rosters
 
 1. **Action:** Open `/report-cards`.
 
-   **Expected:** The payroll total is five. QA Alpha shows four cards and QA Beta shows one.
+   **Expected:** The page shows **Total 5**. QA Alpha shows four cards and QA Beta shows one.
 
 2. **Action:** Check level totals after ds-05.
 
    **Expected:** QA Alpha has three Splash 1 cards (Avery, Blair and Devon) and one Splash Fitness card (Ellis) on alternating rows. QA Beta has one Splash 2A card (Casey). The total remains five.
 
-   Choose **Review and save**. Check both instructor counts and the calculated total, then choose **Cancel**. The level rows remain visible and the saved counts are unchanged.
+   Check that the page displays the counts without offering a review or save action.
 
 3. **Action:** Return to Rosters and change QA Devon’s individual level to Splash 3. Reopen Report Cards.
 
