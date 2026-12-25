@@ -1,0 +1,27 @@
+#counts[data-track="near"] .rc-plain dl {
+    grid-template-columns: minmax(0, max-content) max-content;
+    column-gap: 18px;
+}
+
+#counts[data-track="near"] .rc-plain dl > div {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+}
+
+#counts[data-track="near"] .rc-plain dl dt {
+    overflow-wrap: anywhere;
+}
+
+#counts[data-track="near"] .rc-plain dl dd {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+#counts[data-track="near"] .rc-plain dl dd::before {
+    content: "×" / "";
+    color: var(--muted);
+    font-weight: 400;
+}
