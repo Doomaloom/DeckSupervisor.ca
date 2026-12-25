@@ -76,8 +76,8 @@ function refresh() {
   const query = search.value.trim().toLowerCase()
   const match = text => text.toLowerCase().includes(query)
   const rows = all.filter(row => (!instructor.value || row.instructor === instructor.value)
-    && (!level.value || row.level === level.value || row.registered === level.value)
-    && ([row.instructor,row.time,row.level,row.registered,'#' + row.code].some(match) || row.students.some(s => match(s.name))))
+    && (!level.value || row.level === level.value || row.title === level.value)
+    && ([row.instructor,row.time,row.level,row.title,'#' + row.code].some(match) || row.students.some(s => match(s.name))))
   get('count').textContent = rows.length === all.length ? all.length + ' classes' : rows.length + ' of ' + all.length + ' classes'
   if (!rows.length) {
     root.innerHTML = '<section class="panel empty"><h2>No matching classes</h2><button class="link">Clear search and filters</button></section>'

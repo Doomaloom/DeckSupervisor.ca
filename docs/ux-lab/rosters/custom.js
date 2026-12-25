@@ -20,6 +20,17 @@ export function renderCustom({ root, all, state, refresh, print, announce }) {
     group.ids = students.map(student => student.id)
     return students
   }
+  function openEditor(group) {
+    state.draft = group
+    refresh()
+    root.querySelector('form').scrollIntoView({ block: 'start' })
+    root.querySelector('[name=level]').focus()
+  }
+  function showGroups(code) {
+    state.draft = null
+    refresh()
+    root.querySelector(code ? `[data-edit="${code}"]` : 'button.action').focus()
+  }
 
   const draft = state.draft
   if (!draft) {
@@ -27,32 +38,29 @@ export function renderCustom({ root, all, state, refresh, print, announce }) {
       <button class="action">Create New Custom Roster</button></div>
       <p class="muted">Combine students from classes at the same time. Original rosters stay unchanged.</p>
       ${state.groups.length ? '' : '<p>No custom rosters yet.</p>'}`
-    root.querySelector('button').onclick = () => {
-      state.draft = { period: slot(all[0]), level: levels[0], instructor: instructors[0], sources: [], ids: [] }
-      refresh()
-    }
+    root.querySelector('button').onclick = () => openEditor({
+      period: slot(all[0]), level: '', instructor: '', sources: [], ids: [],
+    })
     for (const group of state.groups) {
       const students = members(group)
       const rows = sources(group)
+      const instructor = group.instructor || 'Unassigned'
       const card = document.createElement('article')
       card.className = 'panel'
-      card.innerHTML = `<div class="custom-bar"><div><h3>${escape(group.level)} · ${escape(group.instructor)}</h3>
+      card.innerHTML = `<div class="custom-bar"><div><h3>${escape(group.level)} · ${escape(instructor)}</h3>
         <p>${escape(group.period)} · ${students.length} selected</p></div>
         <div class="custom-buttons"><button class="outline" ${students.length ? '' : 'disabled'}>Print</button>
-        <button class="link">Edit</button><button class="link danger">Delete</button></div></div>
+        <button class="link" data-edit="${group.code}">Edit</button><button class="link danger">Delete</button></div></div>
         <p class="muted">Source classes · ${rows.map(row => '#' + escape(row.code)).join(', ')}</p>
         <p>${students.map(student => escape(student.name)).join(', ') || 'Edit this roster to select students.'}</p>`
       const [preview, edit, remove] = card.querySelectorAll('button')
       preview.onclick = () => print({ registered: 'Custom roster', code: group.code, level: group.level,
-        instructor: group.instructor, time: rows[0].time, end: rows[0].end, students: members(group) })
-      edit.onclick = () => {
-        state.draft = structuredClone(group)
-        refresh()
-      }
+        instructor, time: rows[0].time, end: rows[0].end, students: members(group) })
+      edit.onclick = () => openEditor(structuredClone(group))
       remove.onclick = () => {
         if (!confirm('Delete this custom roster? Original classes will stay unchanged.')) return
         state.groups = state.groups.filter(item => item !== group)
-        refresh()
+        showGroups()
         announce('Custom roster deleted')
       }
       root.append(card)
@@ -67,8 +75,8 @@ export function renderCustom({ root, all, state, refresh, print, announce }) {
     <div class="custom-bar"><h2>${draft.code ? 'Edit' : 'Create'} Custom Roster</h2>
       <button type="button" class="link">Cancel</button></div>
     <div class="custom-fields">
-      <label>Level<select name="level">${options(levels, draft.level)}</select></label>
-      <label>Instructor<select name="instructor">${options(instructors, draft.instructor)}</select></label>
+      <label>Level<select name="level" required><option value="">Choose a level</option>${options(levels, draft.level)}</select></label>
+      <label>Instructor<select name="instructor"><option value="">Unassigned</option>${options(instructors, draft.instructor)}</select></label>
       <label>Class time<select name="period" ${draft.sources.length ? 'disabled' : ''}>${options(periods, draft.period)}</select></label>
     </div>
     <h3>Source classes</h3>
@@ -91,10 +99,7 @@ export function renderCustom({ root, all, state, refresh, print, announce }) {
     form.querySelector('[type=submit]').disabled = !draft.ids.length
   }
   count()
-  form.querySelector('[type=button]').onclick = () => {
-    state.draft = null
-    refresh()
-  }
+  form.querySelector('[type=button]').onclick = () => showGroups(draft.code)
   form.onchange = ({ target }) => {
     if (target.type === 'checkbox') draft[target.name] = new FormData(form).getAll(target.name)
     else draft[target.name] = target.value
@@ -109,9 +114,11 @@ export function renderCustom({ root, all, state, refresh, print, announce }) {
     event.preventDefault()
     if (!members(draft).length) return count()
     if (draft.code) state.groups = state.groups.map(group => group.code === draft.code ? draft : group)
-    else state.groups.push({ ...draft, code: 'C' + state.nextCode++ })
-    state.draft = null
-    refresh()
+    else {
+      draft.code = 'C' + state.nextCode++
+      state.groups.push(draft)
+    }
+    showGroups(draft.code)
     announce('Custom roster saved')
   }
 }
