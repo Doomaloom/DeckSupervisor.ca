@@ -26,6 +26,8 @@ func TestSessionPageReadAndFallback(t *testing.T) {
 		{"groups", "rosters", []string{"my_roster_page"}, nil},
 		{"print", "print", []string{"my_roster_page"}, nil},
 		{"counts", "report-cards", []string{"my_report_card_page"}, nil},
+		{"counts legacy", "report-cards", []string{"my_report_card_page"}, nil},
+		{"counts partial edits", "report-cards", []string{"my_report_card_page"}, nil},
 		{"no layout", "report-cards", []string{"my_report_card_page"}, nil},
 		{"counts linked", "report-cards", []string{"my_report_card_page"}, nil},
 		{"counts archived", "report-cards", []string{"my_report_card_page"}, nil},
@@ -75,9 +77,13 @@ func TestSessionPageReadAndFallback(t *testing.T) {
 					Record:   &Schematic{SessionID: id1, Revision: 3, Data: json.RawMessage(`{"assignments":[]}`)},
 				}
 				if tc.include == "report-cards" {
-					page = map[string]any{"report_cards": &cards}
+					page = map[string]any{"report_cards": &cards, "edits": edits}
 				}
 				switch tc.name {
+				case "counts legacy":
+					delete(page, "edits")
+				case "counts partial edits":
+					page["edits"] = RosterEditsResult{Classes: []ClassLevelEdit{}}
 				case "no layout":
 					cards.Record = nil
 					revision = 0
@@ -128,8 +134,9 @@ func TestSessionPageReadAndFallback(t *testing.T) {
 				return
 			}
 			wantGroups, wantPrint := tc.name == "groups", tc.name == "print"
-			wantCounts := tc.name == "counts" || tc.name == "no layout"
-			wantEdits := wantGroups || wantPrint || tc.name == "linked" || tc.name == "archived"
+			hasCountEdits := tc.name == "counts" || tc.name == "no layout"
+			wantCounts := hasCountEdits || tc.name == "counts legacy" || tc.name == "counts partial edits"
+			wantEdits := hasCountEdits || wantGroups || wantPrint || tc.name == "linked" || tc.name == "archived"
 			if page.Session.ID != id1 || (page.Groups != nil) != wantGroups || (page.Print != nil) != wantPrint ||
 				(page.Edits != nil) != wantEdits || (page.ReportCards != nil) != wantCounts {
 				t.Fatalf("unexpected page %+v", page)

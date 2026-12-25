@@ -109,6 +109,11 @@ func readSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 				return nil, ErrUpstream
 			}
 			page.ReportCards = data.ReportCards
+			// Older page readers omit edits. The client can still request
+			// them separately, but a partial list must never look complete.
+			if data.Edits != nil && data.Edits.Classes != nil && data.Edits.Enrolments != nil {
+				page.Edits = data.Edits
+			}
 		}
 		return page, nil
 	}
