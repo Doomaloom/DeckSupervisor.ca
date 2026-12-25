@@ -1,0 +1,91 @@
+.navigator .nav-layout {
+  display: grid;
+  grid-template-columns: clamp(225px, 30%, 308px) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.navigator .nav-list {
+  max-height: clamp(380px, 68dvh, 800px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-padding-top: 34px;
+}
+.navigator .nav-time {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.navigator .nav-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  outline-offset: -3px;
+}
+.navigator .nav-entry:last-child { border-bottom: 0; }
+.navigator .nav-entry:hover,
+.navigator .nav-step:enabled:hover { background: var(--bg); }
+.navigator .nav-entry[aria-current=true] {
+  background: var(--wash);
+  box-shadow: inset 4px 0 var(--accent);
+}
+.navigator .nav-info {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.navigator .nav-info strong {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--ink);
+}
+.navigator .nav-entry[aria-current=true] strong,
+.navigator .nav-match { color: var(--accent); }
+.navigator .nav-count,
+.navigator .nav-bar,
+.navigator .nav-steps,
+.navigator .nav-step,
+.navigator .nav-back {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.navigator .nav-count,
+.navigator .nav-bar {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.navigator .nav-bar {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.navigator .nav-step {
+  justify-content: center;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  width: 38px;
+  min-height: 36px;
+}
+.navigator .nav-step:disabled { opacity: .45; cursor: default; }
+@media (max-width: 720px) {
+  .navigator .nav-layout { grid-template-columns: minmax(0, 1fr); }
+  .navigator .nav-list { max-height: none; overflow: visible; }
+  .navigator .nav-step { width: 44px; min-height: 44px; }
+  .navigator .nav-back { padding-inline: 0; }
+  .navigator .nav-entry { padding-block: 14px; }
+}
