@@ -25,12 +25,6 @@
   line-height: 1.45;
 }
 
-.code .code-count {
-  padding: 10px 14px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .code .code-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

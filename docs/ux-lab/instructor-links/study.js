@@ -28,6 +28,7 @@ const get = id => document.getElementById(id)
 const input = get('query')
 const results = get('results')
 const save = get('save')
+const status = get('status')
 let concept
 let selection
 let searchText
@@ -35,30 +36,35 @@ let searchText
 function search() {
   searchText = input.value
   const query = searchText.trim().toLowerCase()
+  const byHandle = concept.id === 'handles'
+  const handleQuery = byHandle && query.startsWith('@')
   selection = null
   get('selection').hidden = true
   input.readOnly = false
   save.disabled = true
-  get('skip').hidden = !query
+  get('skip').hidden = !query || handleQuery
   results.replaceChildren()
   results.hidden = true
   if (query.length < 2) {
-    get('status').textContent = 'Type at least two characters to search.'
+    status.textContent = 'Type at least two characters to search.'
     return
   }
-  const byHandle = concept.id === 'handles'
   const matches = accounts.filter(person => {
     const fields = byHandle ? [person.name, person.alias, person.handle] : [person.name]
     return fields.some(field => field.toLowerCase().includes(query))
   })
   if (byHandle) matches.sort((a, b) => Number(b.handle === query) - Number(a.handle === query))
-  get('status').textContent = matches.length
-    ? matches.length + (matches.length === 1 ? ' matching account' : ' matching accounts')
-    : 'No matches. Try a different spelling or keep the name only.'
-  if (!matches.length) return
+  if (!matches.length) {
+    status.textContent = handleQuery
+      ? 'No matches. Check the handle or enter a name to save without linking.'
+      : 'No matches. Try a different spelling or keep the name only.'
+    return
+  }
+  const count = matches.length + (matches.length === 1 ? ' matching account' : ' matching accounts')
+  status.textContent = handleQuery ? count + '. Enter a name to save without linking.' : count
   results.className = 'results ' + concept.id
   results.hidden = false
-  concept.render(results, { matches, choose, query })
+  concept.render(results, { matches, choose, query, status })
 }
 
 function choose(person, detail) {
@@ -68,7 +74,7 @@ function choose(person, detail) {
   results.hidden = true
   get('skip').hidden = true
   get('selection').hidden = false
-  get('status').textContent = person ? 'Account selected' : 'No account selected'
+  status.textContent = person ? 'Account selected' : 'No account selected'
   get('chosen').textContent = input.value
   get('detail').textContent = detail
   save.disabled = false
@@ -84,7 +90,7 @@ get('change').onclick = () => {
 save.onclick = () => {
   const outcome = !selection ? 'Name saved without linking.' : selection.id === 'alex'
     ? 'Correct match. Alex Chen is linked.' : 'That’s a different instructor. Choose Change to try again.'
-  get('status').textContent = outcome
+  status.textContent = outcome
   save.disabled = true
   get('change').focus({ preventScroll: true })
 }

@@ -51,7 +51,7 @@ export function render(root, { matches, choose }) {
       const email = normalize(input.value)
       const found = email && group.filter(person => normalize(person.email) === email)
       if (found.length === 1) {
-        choose(found[0], 'Account email matched')
+        choose(found[0], 'Matched email · ' + email)
         return
       }
       error.textContent = !email || !input.validity.valid

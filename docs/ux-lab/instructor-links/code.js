@@ -1,4 +1,4 @@
-export function render(root, { matches, choose }) {
+export function render(root, { matches, choose, status }) {
   root.innerHTML = `
     <div class="code-filter">
       <label>Staff code (optional)
@@ -7,18 +7,16 @@ export function render(root, { matches, choose }) {
       </label>
       <p class="muted">Ask the instructor for their code to confirm a match.</p>
     </div>
-    <p class="code-count" role="status"></p>
     <div class="code-list"></div>`
 
   const input = root.querySelector('input')
-  const status = root.querySelector('.code-count')
   const list = root.querySelector('.code-list')
 
   function filter() {
     input.value = input.value.replace(/[^0-9]/g, '')
     const people = matches.filter(person => person.code.startsWith(input.value))
     status.textContent = people.length
-      ? `${people.length} ${people.length === 1 ? 'match' : 'matches'}`
+      ? `${people.length} matching ${people.length === 1 ? 'account' : 'accounts'}`
       : 'No matching code. Check the digits or clear the code.'
     list.replaceChildren(...people.map(person => {
       const row = document.createElement('div')
