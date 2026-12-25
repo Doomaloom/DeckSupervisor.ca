@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
 import { rosterEditsApi, schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
-import { resultRequest } from '../../../lib/api/results/results';
+import { resultRequest, ResultRequestError } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace, rosterClassIds } from '../../../shared/rosters/privateRoster';
 import { applyLevelEditsToStudents } from '../Rosters/rosterLevels';
 import { TermReportCardTotals } from './TermReportCardTotals';
@@ -39,7 +39,7 @@ export function SessionReportCardCounts() {
     const workspace = usePrivateWorkspace();
     const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
     const [names, setNames] = useState<Record<string, string>>({});
-    const [error, setError] = useState('');
+    const [error, setError] = useState<Error | null>(null);
     const [busy, setBusy] = useState(false);
     const [totalsRevision, refreshTotals] = useState(0);
     const [preview, setPreview] = useState<ReturnType<typeof deriveCounts> | null>(null);
@@ -56,7 +56,7 @@ export function SessionReportCardCounts() {
         setPreview(null);
         setSourceRevision(null);
         setReviewing(false);
-        setError('');
+        setError(null);
         if (!id || !detail) return;
         // Unlocking the workspace must not restore counts from before a save.
         const opening = detail.report_cards && !usedSnapshots.current.has(detail.report_cards.snapshot)
@@ -98,7 +98,7 @@ export function SessionReportCardCounts() {
                 setPreview(calculated);
                 setSourceRevision({ schematic: schematic.revision, roster: roster.updatedAt });
             } catch (e) {
-                if (current === generation.current) setError(e instanceof Error ? e.message : 'Could not update report card counts.');
+                if (current === generation.current) setError(e instanceof Error ? e : new Error('Could not update report card counts.'));
             } finally {
                 if (current === generation.current) setBusy(false);
             }
@@ -111,7 +111,7 @@ export function SessionReportCardCounts() {
         const current = generation.current;
         setReviewing(false);
         setBusy(true);
-        setError('');
+        setError(null);
         try {
             const [currentSchematic, currentRoster] = await Promise.all([
                 schematicsApi.get(id), loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
@@ -127,7 +127,7 @@ export function SessionReportCardCounts() {
             setSourceRevision(null);
         } catch (error) {
             if (current !== generation.current) return;
-            setError(error instanceof Error ? error.message : 'Counts changed or could not be saved. Reload and review the preview.');
+            setError(error instanceof Error ? error : new Error('Counts changed or could not be saved. Reload and review the preview.'));
             setPreview(null);
             setSourceRevision(null);
         } finally {
@@ -144,6 +144,7 @@ export function SessionReportCardCounts() {
 
     const comparison = compareCounts(snapshot?.counts ?? [], rows, names);
     const changes = comparison.filter(row => row.saved !== row.calculated).length;
+    const conflict = error instanceof ResultRequestError && error.status === 409;
 
     return <section className="grid min-w-0 grid-cols-1 gap-[18px]">
         <header>
@@ -153,8 +154,8 @@ export function SessionReportCardCounts() {
             ].filter(Boolean).join(' · ')}</p>}
         </header>
         {loading ? <p>Loading session…</p> : !session ? <p>Select a session to view report card counts.</p> : <>
-            {error && <p role="alert">Counts were not updated: {error} <button className="underline" type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
-            {busy ? <p role="status">Calculating counts…</p> : snapshot && <>
+            {error && <p role="alert">Counts were not updated: {error.message} <button className="underline" type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
+            {busy ? <p role="status">Calculating counts…</p> : snapshot && !conflict && <>
                 {preview || snapshot.revision > 0 ? <CountGrid rows={rows}
                     label={preview ? 'Payroll total' : 'Saved payroll total'} changes={sourceRevision ? changes : undefined}>
                     {sourceRevision ? <button className={actionClass} type="button" onClick={() => setReviewing(true)}>Review and save</button>
@@ -165,6 +166,6 @@ export function SessionReportCardCounts() {
                     firstSave={!snapshot.revision} onCancel={() => setReviewing(false)} onSave={save} />}
             </>}
         </>}
-        {detail && <TermReportCardTotals session={detail.session} revision={totalsRevision} />}
+        {detail && !conflict && <TermReportCardTotals session={detail.session} revision={totalsRevision} />}
     </section>;
 }

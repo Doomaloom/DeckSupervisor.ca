@@ -21,7 +21,9 @@ vi.mock('../../../lib/serverApi', () => ({
         { instructorId: 'one', classIds: ['a'] }, { instructorId: 'two', classIds: ['b'] },
     ] } }) },
 }));
-vi.mock('../../../lib/api/results/results', () => ({ resultRequest: mocks.request }));
+vi.mock(import('../../../lib/api/results/results'), async original => ({
+    ...await original(), resultRequest: mocks.request,
+}));
 vi.mock(import('../../../shared/rosters/privateRoster'), async original => ({
     ...await original(), loadRostersFromWorkspace: mocks.roster,
 }));

@@ -176,11 +176,29 @@ it.each(['roster', 'schematic', 'conflict'])('requires a fresh review after a ch
     await user.click(save);
     expect(await screen.findByRole('alert')).toHaveTextContent(source === 'conflict' ? 'Review newer counts' : 'Roster or Schematic changed');
     expect(screen.queryByText('Review and save')).toBeNull();
+    if (source === 'conflict') expect(screen.queryByRole('heading', { name: /Saved payroll total/ })).toBeNull();
     await user.click(screen.getByText('Try again'));
     await userEvent.click(await screen.findByText('Review and save'));
     expect(screen.getByRole('row', { name: 'Jo 4 1' })).toBeVisible();
     await userEvent.click(screen.getByText('Cancel'));
     expect(requests()).toEqual([opening, schematic, ...(source === 'conflict' ? [write] : []), opening]);
+});
+
+it('hides both the empty snapshot and programmer totals after another client saves first', async () => {
+    mocks.auth.capabilities.roles = [{ role: 'programmer' }];
+    backend.route(opening, () => jsonResponse({ ...page, report_cards: { record, snapshot: { revision: 0, counts: [] } } }));
+    backend.route(totals, () => jsonResponse({ totals: [] }));
+    backend.route(write, () => textResponse('Review newer counts.', 409));
+    const user = userEvent.setup();
+    show();
+    expect(await screen.findByText('Centre and term totals · 0 saved')).toBeVisible();
+    await user.click(await screen.findByText('Review and save'));
+    await user.click(screen.getByText('Save calculated counts'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review newer counts');
+    expect(screen.queryByText('No saved counts.')).toBeNull();
+    expect(screen.queryByText(/Centre and term totals/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(requests()).toEqual([opening, totals, schematic, write]);
 });
 
 it('discards a pending save check when the session changes', async () => {
