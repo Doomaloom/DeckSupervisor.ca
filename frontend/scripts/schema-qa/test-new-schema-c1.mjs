@@ -88,9 +88,13 @@ try{
  await modal.getByRole('button',{name:'Mark all skills complete'}).click();
  await modal.getByText('Level complete from the skills.').waitFor();
  const beforeMarks=requests.length;
- await modal.getByRole('button',{name:'Close marking'}).click();
+ const refreshedResults=base+'/results?classId='+cls.id;
+ await Promise.all([
+   page.waitForResponse(r=>r.url().endsWith(refreshedResults)&&r.status()===200),
+   modal.getByRole('button',{name:'Close marking'}).click(),
+ ]);
  await modal.waitFor({state:'detached'});
- assert.deepEqual(callsSince(beforeMarks),['POST '+base+'/results','GET '+base+'/results?classId='+cls.id]);
+ assert.deepEqual(callsSince(beforeMarks),['POST '+base+'/results','GET '+refreshedResults]);
  const savedResults=await api(supervisor,`/api/sessions/${session.id}/results?classId=${cls.id}`);
  assert.ok(savedResults.records.some(r=>r.kind==='attempt'&&!r.deleted),'bulk marking saved attempts');
  assert.ok(savedResults.records.some(r=>r.kind==='outcome'&&!r.deleted),'completion override saved');
@@ -100,19 +104,29 @@ try{
  const openCards='GET '+current+'?include=report-cards';
  const saveCards=['GET /api/schematics/'+session.id,'PUT '+countPath];
  await page.getByRole('link',{name:'Report Cards',exact:true}).click();
- await page.getByText('Proposed total: 1').waitFor();
+ const report=page.getByRole('article',{name:teacher.display_name,exact:true});
+ const reviewCounts=page.getByRole('button',{name:'Review and save'});
+ const comparison=page.getByRole('dialog');
+ const save=comparison.getByRole('button',{name:'Save calculated counts'});
+ await report.getByText('Splash 1',{exact:true}).waitFor();
+ assert.deepEqual(await report.locator('dd').allTextContents(),['1']);
+ await reviewCounts.click();
+ await comparison.getByRole('button',{name:'Cancel'}).click();
  assert.deepEqual(callsSince(beforeCards),[openCards]);
  // Another client saves after the preview. Only a fresh review can replace its revision.
  await api(supervisor,countPath,{method:'PUT',body:{expectedRevision:0,counts:[{sessionInstructorId:teacher.id,count:2}]}});
  ui.expectNext409();
- const save=page.getByRole('button',{name:'Save calculated counts'});
+ await reviewCounts.click();
  await save.click();
  await page.getByRole('alert').filter({hasText:'Counts were not updated'}).waitFor();
  assert.deepEqual(callsSince(beforeCards),[openCards,...saveCards]);
  await page.getByRole('button',{name:'Try again'}).click();
- await page.getByText('Session total: 2').waitFor();
+ await reviewCounts.click();
+ await comparison.getByRole('cell',{name:'2',exact:true}).first().waitFor();
  await save.click();
- await page.getByText('Session total: 1').waitFor();
+ await page.getByText('Counts saved',{exact:true}).waitFor();
+ await report.getByText('Splash 1',{exact:true}).waitFor();
+ assert.deepEqual(await report.locator('dd').allTextContents(),['1']);
  assert.deepEqual(callsSince(beforeCards),[openCards,...saveCards,openCards,...saveCards]);
  const counts=await api(supervisor,countPath);
  assert.deepEqual(counts,{revision:2,counts:[{sessionInstructorId:teacher.id,count:1}]});
@@ -151,7 +165,10 @@ try{
  assert.match(warning,/Pending edits remain encrypted/);
  await page.getByPlaceholder('Email',{exact:true}).fill(supervisor.email);
  await page.getByPlaceholder('Password',{exact:true}).fill('Synthetic-test-only-42!');
- await Promise.all([page.waitForURL(`${VITE_URL}/`),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ // Voluntary sign-in can return to Results. Reopen the session from its library.
+ await page.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();
+ await page.waitForURL(`${VITE_URL}/`);
  await openRoster();
  // This is same-page navigation after password sign-in. The initial workspace is already verified.
  assert.equal(await page.getByRole('button',{name:/lock workspace/i,includeHidden:true}).count(),0);
