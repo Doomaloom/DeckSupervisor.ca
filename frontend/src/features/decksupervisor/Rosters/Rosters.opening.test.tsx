@@ -289,3 +289,17 @@ it("keeps the private service and family link when preparing a mixed-level hando
         students: [{ level: "Splash 2A" }, { manual: true, booking_id: "enrolment" }],
     }]));
 });
+
+it("reloads saved teaching levels when a refreshed CSV keeps the same family members", async () => {
+    const original = { ...student, service_name: "Private Lesson", class_id: "class" };
+    const sibling = { ...original, id: "added", enrolment_id: "added", manual: true, booking_id: "enrolment" };
+    mocks.workspace.loadRoster.mockResolvedValue({ sessionId: "s", students: [original, sibling] });
+    backend.route(edits, () => jsonResponse({
+        classes: [], enrolments: [{ class_id: "class", enrolment_id: "added", level: "Splash 2A" }],
+    }));
+    const { result } = renderHook(() => useRosterData("Sa", "s", snapshot as unknown as SwimmingSessionDetail));
+    await waitFor(() => expect(result.current.verified).toBe(true));
+    await act(async () => result.current.replaceImportedStudents([original, sibling]));
+    await waitFor(() => expect(result.current.students[1]?.level).toBe("Splash 2A"));
+    expect(requests()).toEqual([edits]);
+});

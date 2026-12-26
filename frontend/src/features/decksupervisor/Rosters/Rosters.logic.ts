@@ -171,6 +171,7 @@ export function useRostersLogic() {
         openingFailed,
         students,
         setStudents,
+        replaceImportedStudents,
         rosters,
         instructorOptions,
         reviewItems,
@@ -650,7 +651,7 @@ export function useRostersLogic() {
             );
             const reg = await commitCsvImport(prepared, workspace);
             if (!isCurrent()) return;
-            setStudents(reg.students);
+            replaceImportedStudents(reg.students);
             setReviewItems(reg.reviewItems);
             showAppNotice(
                 `Loaded ${reg.students.length} swimmers locally into your private workspace.`,

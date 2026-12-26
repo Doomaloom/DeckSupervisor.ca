@@ -169,7 +169,15 @@ export function useRosterData(
 
     const studentsRef = useRef(students);
     studentsRef.current = students;
-    const rosterKey = useMemo(() => students.map((student) => student.id).join("|"), [students]);
+    // Reimporting the same bookings can replace saved working levels with
+    // raw CSV values even when every swimmer ID, including additions, survives.
+    const [importVersion, setImportVersion] = useState(0);
+    const replaceImportedStudents = (rows: RosterStudent[]) => {
+        setStudents(rows);
+        setImportVersion(version => version + 1);
+    };
+    const rosterKey = useMemo(() => students.length
+        ? importVersion + ":" + students.map(student => student.id).join("|") : "", [students, importVersion]);
     useEffect(() => {
         appliedEditsKey.current = "";
     }, [generation, guest, accountId]);
@@ -252,6 +260,7 @@ export function useRosterData(
         openingFailed,
         students: verified ? students : [],
         setStudents,
+        replaceImportedStudents,
         rosters,
         instructorOptions,
         reviewItems: verified ? reviewItems : [],
