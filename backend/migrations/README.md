@@ -5,7 +5,14 @@ beside the old one; the old `archive/backend/supabase_*.sql` files are never edi
 pointed at a database built from these files. Names, keys and rules come from
 `docs/swimming-rebuild/schema-contract.md`; this file only says how to build, test and extend.
 
-## Build
+## Local build
+
+Use the [hosted deployment guide](../../docs/hosted-deployment.md) for Supabase.
+The guards below describe local mode. The deployment helper selects a separate
+`--hosted` mode that permits only the pinned Supabase session pooler, port 5432,
+`postgres.<project-ref>` user and `postgres` database. It checks for real Auth,
+rejects the local stub and applies the default privilege seal during bootstrap.
+Both modes share the same ledger, checksums, ordering, locks and transactions.
 
 ```
 bash scripts/db-build.sh --host /path/to/socket-dir --port 55441 --user postgres \
@@ -32,7 +39,7 @@ bash scripts/db-build.sh --host /path/to/socket-dir --port 55441 --user postgres
 
 | Guard | Default | Override |
 | --- | --- | --- |
-| Database name must start with the disposable prefix | `swimtest_` | `--db-prefix PREFIX` for another prefix; `--allow-non-disposable` for any name (hosted use; deliberate, never in CI) |
+| Database name must start with the disposable prefix | `swimtest_` | `--db-prefix PREFIX` for another prefix; `--allow-non-disposable` for any name (deliberate, never in CI) |
 | Port 5432 refused; a missing port is an error, never an implicit 5432 | on | `--allow-port-5432` |
 | Only unix sockets (a host that is not a path starting with `/` is refused); a host is always required and always passed to psql | on | `--allow-tcp` |
 | Port must be plain digits (at most five) and, read as a number, not 5432 (`05432` is refused too) | on | `--allow-port-5432` |

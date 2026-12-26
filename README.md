@@ -50,8 +50,8 @@ The server uses the [current migrations](backend/migrations/README.md). Start
 with a dedicated database and follow that guide. The SQL under `archive/`
 belongs to an earlier schema and must stay out of this database.
 
-- Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
-  for the intended environment.
+- Configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
+  Older installations can still use the anon and service-role aliases.
 - Set `ALLOWED_ORIGINS` to the exact browser origins, separated by commas.
   Include the scheme and port when applicable, such as `http://localhost:3000`.
 - Set `SESSION_ENVELOPE_KEY` to 32 random bytes encoded in standard base64.
@@ -152,25 +152,16 @@ To keep deploys fast:
 
 ### Deploy
 
-Use the deployment helper from the repository root:
+Follow the [hosted deployment guide](docs/hosted-deployment.md) to set up private
+environment files and review migrations. From a clean `develop` checkout, run
 
 ```bash
-./scripts/deploy-fly.sh
+./scripts/deploy.sh develop --dry-run
+./scripts/deploy.sh develop
 ```
 
-The helper validates configuration, deploys with Fly high availability disabled, and enforces a single Machine. Override the app or configuration when needed:
-
-```bash
-APP_NAME=decksupervisor CONFIG_FILE=fly.toml ./scripts/deploy-fly.sh
-```
-
-To deploy to `decksupervisor-develop` with the same settings:
-
-```bash
-./scripts/deploy-fly-develp.sh
-```
-
-The development helper also accepts deployment arguments and `CONFIG_FILE` overrides.
+Production requires a separately pinned database, `main` and interactive confirmation.
+The old helpers now route through the same checks. The frontend deploys separately.
 
 `auto_stop_machines = "suspend"`, `auto_start_machines = true`, and `min_machines_running = 0` let the API suspend fully when idle. The first API request after an idle period can take longer while Fly resumes the Machine; subsequent requests use the already-running process. Frontend PDF preview, generation, and packet assembly do not wake the API.
 

@@ -1,0 +1,134 @@
+"""Run deployment end to end against synthetic files and stub executables."""
+import base64
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parent
+
+
+class Deployment(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        scripts = self.root / "scripts"
+        shutil.copytree(SCRIPTS / "hosted", scripts / "hosted")
+        for name in ("deploy.sh", "deploy.py", "db-build.sh"):
+            shutil.copy(SCRIPTS / name, scripts)
+        migrations = self.root / "backend/migrations"
+        migrations.mkdir(parents=True)
+        (migrations / "0001_test.sql").write_text("select 1;")
+        self.log = self.root / "calls"
+        self.log.touch()
+        self.branch = self.root / "branch"
+        self.branch.write_text("develop")
+        self.mock("git", 'if [ "$1" = branch ]; then cat "$HOME/branch"; fi')
+        self.mock("go", 'test -z "$PGPASSWORD$SUPABASE_SECRET_KEY"')
+        self.mock("fly", '''
+test -z "$PGPASSWORD$DATABASE_URL" || exit 1
+if [ "$1" = secrets ]; then
+  content=$(cat)
+  [[ "$content" == *sb_secret_* && "$content" != *DATABASE_URL* ]] || exit 1
+fi''')
+        self.mock("curl", '''
+case "$*" in
+  */auth/v1/*) read -r header; [[ "$header" = "apikey: sb_"* ]] || exit 1; echo 200 ;;
+  *) echo '{"status":"ok"}' ;;
+esac''')
+        self.mock("psql", '''
+[[ "$PGPASSWORD" = 'synthetic@db' && "$PGSSLMODE" = verify-full && "$PGSSLROOTCERT" = system ]] || exit 1
+case "$*" in
+  *current_database*) echo t ;;
+  *to_regclass*) echo f ;;
+  *count*) echo 0 ;;
+  *-At*) read -r query; echo locked; cat >/dev/null ;;
+esac''')
+        ref, host = (scripts / "hosted/develop").read_text().split()
+        self.settings = {
+            "SUPABASE_URL": f"https://{ref}.supabase.co",
+            "DATABASE_URL": f"postgresql://postgres.{ref}:synthetic%40db@{host}:5432/postgres?sslmode=verify-full",
+            "SUPABASE_SECRET_KEY": "sb_secret_synthetic123456789",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_synthetic123456789",
+            "SESSION_ENVELOPE_KEY": base64.b64encode(bytes(range(32))).decode(),
+            "AUTH_RECOVERY_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
+            "CUSTOM_ROSTER_PEPPER": "synthetic" * 5,
+            "ALLOWED_ORIGINS": "https://test.decksupervisor.ca",
+            "SUPABASE_RECOVERY_REDIRECT_URL": "https://test.decksupervisor.ca/reset-password",
+        }
+
+    def mock(self, name, body):
+        path = self.root / name
+        path.write_text('#!/bin/bash\necho "$0 $*" >> "$HOME/calls"\n' + body + "\n")
+        path.chmod(0o700)
+
+    def deploy(self, *args, success=False):
+        config = self.root / (".env." + args[0])
+        config.write_text("".join(f"{k}={v}\n" for k, v in self.settings.items()))
+        config.chmod(0o600)
+        result = subprocess.run(["scripts/deploy.sh", *args], cwd=self.root, capture_output=True,
+                                text=True, timeout=15, stdin=subprocess.DEVNULL,
+                                env={"HOME": str(self.root), "PATH": f"{self.root}:/usr/bin:/bin",
+                                     "PGHOSTADDR": "ignored", "SUPABASE_SECRET_KEY": "ignored"})
+        calls = self.log.read_text()
+        self.assertNotIn("synthetic", calls + result.stdout + result.stderr)
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return calls
+
+    def test_develop(self):
+        calls = self.deploy("develop", success=True)
+        self.assertIn("alter default privileges", calls)
+        self.assertIn("0001_test.sql", calls)
+        self.assertIn("fly secrets import --stage --app decksupervisor-develop", calls)
+        self.assertIn("fly deploy --ha=false --app decksupervisor-develop", calls)
+        self.assertIn("https://decksupervisor-develop.fly.dev/api/health", calls)
+
+    def test_plan_only(self):
+        self.branch.write_text("optimize")
+        self.assertNotIn("psql", self.deploy("develop"))
+        calls = self.deploy("develop", "--dry-run", success=True)
+        self.assertIn("to_regclass", calls)
+        self.assertNotIn("create schema", calls)
+        self.assertNotIn("fly ", calls)
+
+    def test_mismatched_targets_and_overrides(self):
+        url = self.settings["DATABASE_URL"]
+        for invalid in (url.replace("5432", "6543"), url.replace("postgres.", "postgres.wrong"),
+                        url + "&hostaddr=localhost", url.replace("verify-full", "disable")):
+            self.settings["DATABASE_URL"] = invalid
+            self.assertNotIn("psql", self.deploy("develop"))
+        self.settings["DATABASE_URL"] = url
+        self.settings["SUPABASE_URL"] = "https://other.supabase.co"
+        self.assertNotIn("psql", self.deploy("develop"))
+
+    def test_production_unconfigured_then_unconfirmed(self):
+        self.branch.write_text("main")
+        self.assertNotIn("psql", self.deploy("production"))
+        pins = self.root / "scripts/hosted"
+        ref, host = (pins / "develop").read_text().split()
+        prod = "a" * 20
+        (pins / "production").write_text(f"{prod} {host}\n")
+        for field in ("SUPABASE_URL", "DATABASE_URL"):
+            self.settings[field] = self.settings[field].replace(ref, prod)
+        self.settings["ALLOWED_ORIGINS"] = "https://example.invalid"
+        self.settings["SUPABASE_RECOVERY_REDIRECT_URL"] = "https://example.invalid/reset-password"
+        self.assertNotIn("psql", self.deploy("production"))
+
+    def test_wrong_api_key(self):
+        self.mock("curl", "echo 401")
+        self.assertNotIn("psql", self.deploy("develop", "--dry-run"))
+
+    def test_failure_stops_before_fly(self):
+        self.mock("psql", 'echo "$PGPASSWORD" >&2; exit 1')
+        self.assertNotIn("fly ", self.deploy("develop"))
+
+    def test_failed_health_is_failure(self):
+        self.mock("curl", '''if [[ "$*" = */auth/v1/* ]]; then echo 200; else echo '{"status":"failed"}'; fi''')
+        self.assertIn("fly deploy", self.deploy("develop"))
+
+
+if __name__ == "__main__":
+    unittest.main()

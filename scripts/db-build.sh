@@ -35,10 +35,12 @@ to_version=""
 allow_non_disposable=0
 allow_tcp=0
 allow_port_5432=0
+hosted=""
 
 usage() {
   cat <<'USAGE'
 Usage: db-build.sh [options]
+  --hosted ENV          deploy helper only, pinned Supabase session pooler and real auth
   --host DIR|HOST       unix socket directory (a path starting with "/"); or PGHOST
   --port N              server port; or PGPORT (required: there is no default, 5432 is refused)
   --user NAME           database role that owns the schema; or PGUSER
@@ -58,6 +60,7 @@ die() { printf 'db-build: %s\n' "$*" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --hosted) hosted="$2"; shift 2 ;;
     --host) host="${2-}"; shift 2 ;;
     --port) port="${2-}"; shift 2 ;;
     --user) user="${2-}"; shift 2 ;;
@@ -81,8 +84,25 @@ command -v sha256sum >/dev/null || die "sha256sum not found"
 # ---- guards: nothing below connects before all of these pass --------------------------------
 [ -n "$dbname" ] || die "no database name (--dbname or PGDATABASE)"
 [[ "$dbname" =~ ^[A-Za-z0-9_]+$ ]] || die "database name must match [A-Za-z0-9_]+"
+if [ -n "$hosted" ]; then
+  [[ "$hosted" = develop || "$hosted" = production ]] || die "unknown hosted environment"
+  read -r ref pooler <"$repo_root/scripts/hosted/$hosted"
+  [[ "$ref" =~ ^[a-z]{20}$ && "$pooler" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || die "unconfigured Supabase target"
+  if [ "$hosted" = production ]; then
+    read -r dev_ref _ <"$repo_root/scripts/hosted/develop"
+    [[ "$ref" != "$dev_ref" ]] || die "production and development targets must differ"
+    [[ "$dry_run" = 1 || "${CONFIRMED_PRODUCTION_REF:-}" = "$ref" ]] || die "production confirmation required"
+  fi
+  [[ "$dbname" = postgres && "$host" = "$pooler" && "$port" = 5432 && "$user" = "postgres.$ref" ]] || die "hosted database target mismatch"
+  [[ "$with_auth_stub" = 0 && -z "$to_version" && "$migrations_dir" = "$repo_root/backend/migrations" ]] || die "test options forbidden on hosted targets"
+  export PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=10
+  allow_non_disposable=1
+  allow_port_5432=1
+  allow_tcp=1
+fi
 case "$dbname" in
-  postgres|template0|template1) die "database '$dbname' is never a build target" ;;
+  postgres) [ -n "$hosted" ] || die "database '$dbname' is never a build target in local mode" ;;
+  template0|template1) die "database '$dbname' is never a build target" ;;
 esac
 if [ "$allow_non_disposable" -ne 1 ]; then
   [ -n "$prefix" ] || die "empty --db-prefix needs --allow-non-disposable"
@@ -113,6 +133,11 @@ psql_args=(-X -q -v ON_ERROR_STOP=1 -h "$host" -p "$port" -d "$dbname")
 [ -n "$user" ] && psql_args+=(-U "$user")
 # Explicit flags win over PGHOST/PGPORT/PGUSER/PGDATABASE, so what was validated is what is used.
 run_psql() { psql "${psql_args[@]}" "$@"; }
+
+if [ -n "$hosted" ]; then
+  identity=$(run_psql -w -At -c "select current_database() = 'postgres' and current_user = 'postgres' and to_regclass('auth.users') is not null")
+  [ "$identity" = t ] || die "expected hosted postgres database, owner and Supabase auth schema"
+fi
 
 # ---- one run at a time: a session advisory lock held until this script exits ---------------------
 # (a second run waits here, then sees the first run's ledger and applies nothing twice).
@@ -162,6 +187,7 @@ if [ "$ledger_exists" = "t" ]; then
   run_psql -At -c "select version, checksum from app_private.schema_migrations order by version" >"$tmp_ledger" \
     || die "could not read migration ledger"
   while IFS='|' read -r v s; do
+    [[ "$v" =~ ^[0-9]{4}$ && "$s" =~ ^[a-f0-9]{64}$ ]] || die "invalid migration ledger row"
     applied_sum[$v]="$s"; max_applied="$v"
   done <"$tmp_ledger"
 else
@@ -204,9 +230,20 @@ if [ "$ledger_exists" != "t" ]; then
     [ "$has_auth" = "f" ] || die "schema auth already exists; --with-auth-stub is for empty local databases only"
     bootstrap_args=(-f "$auth_stub")
   fi
+  # Supabase grants new public objects to API roles by default. Seal before
+  # any migration can commit, including when a later migration fails.
+  seal=""
+  if [ -n "$hosted" ]; then
+    seal="
+      alter default privileges revoke execute on functions from public, anon, authenticated, service_role;
+      alter default privileges in schema public, app_private revoke all on tables from public, anon, authenticated, service_role;
+      alter default privileges in schema public, app_private revoke all on sequences from public, anon, authenticated, service_role;
+      alter default privileges in schema public, app_private revoke all on functions from public, anon, authenticated, service_role;"
+  fi
   # The ledger lives where the contract puts it; migration 0001 completes its constraints.
   run_psql -1 "${bootstrap_args[@]}" -c "
     create schema app_private;
+    $seal
     create table app_private.schema_migrations (
       version text primary key check (version ~ '^[0-9]{4}\$'),
       name text not null,
