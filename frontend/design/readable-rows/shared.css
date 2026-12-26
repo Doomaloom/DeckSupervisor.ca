@@ -1,0 +1,34 @@
+:is(.brief-view,.pairs-view,.names-view,.classes-view,.pane-view) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+[data-class] { min-width: 0 }
+.class-band {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  background: var(--wash);
+  border-radius: var(--card) var(--card) 0 0;
+  color: var(--ink);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+}
+.band-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; color: var(--muted) }
+.band-title strong { font-size: 17px; color: var(--ink); font-weight: 600 }
+.band-title strong span { white-space: nowrap }
+.band-count { margin-left: auto; white-space: nowrap }
+.class-band svg { flex: none; color: var(--accent) }
+button.class-band[aria-expanded=false] { border-radius: var(--card); background: white }
+button.class-band:hover { background: var(--wash) }
+@container (max-width: 540px) {
+  .class-band { gap: 7px; padding: 12px; font-size: 13px }
+  .band-title { flex-direction: column }
+  .band-title strong { font-size: 16px }
+}
