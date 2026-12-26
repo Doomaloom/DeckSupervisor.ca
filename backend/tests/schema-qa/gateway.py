@@ -343,6 +343,10 @@ class Gateway:
         if isinstance(value, (int, float)):
             if pg_type in ("text", "character varying", "varchar"):
                 return quote_lit(str(value))
+            # PostgreSQL resolves a bare weekday literal as integer and cannot
+            # select a function whose corresponding argument is smallint.
+            if pg_type == "smallint" and isinstance(value, int):
+                return f"{value}::smallint"
             return str(value)
         if isinstance(value, dict):
             return quote_lit(json.dumps(value)) + "::jsonb"
