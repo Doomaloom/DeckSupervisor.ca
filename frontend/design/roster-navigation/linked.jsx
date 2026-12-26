@@ -43,7 +43,7 @@ export default function Linked({ Shell, classes, custom, rows, groups, view, go,
                 {links.map(item => (
                     <button type="button" key={item.id ?? item.code}
                         onClick={() => code ? openGroup(item.id) : openClass(item.code)}>
-                        {code ? item.id : '#' + item.code} · {item.serviceName}
+                        {code ? item.serviceName + ' · ' + (item.instructor || 'Unassigned') : '#' + item.code + ' · ' + item.serviceName}
                     </button>
                 ))}
             </div>,
