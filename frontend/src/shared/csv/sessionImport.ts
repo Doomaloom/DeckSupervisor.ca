@@ -73,22 +73,51 @@ function classFromRoster(roster: ClassRoster, existing?: ActiveClass): SwimmingC
     };
 }
 
+// Use the same assignments for the supervisor's preview and the creation request.
+export function schematicAssignments(rosters: ClassRoster[], columns: { codes: string[] }[]) {
+    const slotByCode = new Map<string, string>();
+    const extra = columns.map(({ codes }, index) => {
+        const slot = "new-" + index;
+        for (const code of codes) slotByCode.set(code, slot);
+        return slot;
+    });
+    const blankCodes: string[] = [];
+    const overlaps = new Set<string>();
+    const latest = new Map<string, { code: string; end: string }>();
+    // Roster times are normalized to HH:mm-HH:mm. Track the latest end in
+    // each column so a long lesson spanning several shorter ones is reported.
+    for (const { code, time } of [...rosters].sort((a, b) => a.time.localeCompare(b.time))) {
+        const slot = slotByCode.get(code);
+        if (!slot) {
+            blankCodes.push(code);
+            continue;
+        }
+        const [start, end] = time.split("-");
+        const previous = latest.get(slot);
+        if (previous && previous.end > start) {
+            overlaps.add(previous.code);
+            overlaps.add(code);
+        }
+        if (!previous || end > previous.end) latest.set(slot, { code, end });
+    }
+    const conflict = overlaps.size
+        ? `Overlapping classes (${[...overlaps].join(", ")}). Move them to separate instructor columns and upload again.`
+        : "";
+    return { slotByCode, extra, blankCodes, conflict };
+}
+
 function assignBlankSlots(
-    rows: SwimmingClassInput[], instructors: SwimmingSessionInstructor[], columns: { codes: string[] }[],
+    rows: SwimmingClassInput[], instructors: SwimmingSessionInstructor[], schematic?: ReturnType<typeof schematicAssignments>,
 ) {
     const slots = instructors
         .filter(slot => slot.active !== false && !slot.account_id && !slot.display_name.trim())
         .map(slot => slot.id);
-    // Imported columns reserve their own slots in sheet order. Keep unmatched
-    // lessons out of them so linking an account never grants an extra class.
-    const imported = new Map<string, string>();
-    const extra = columns.map(({ codes }, index) => {
-        const slot = "new-" + index;
-        for (const code of codes) imported.set(code, slot);
-        return slot;
-    });
-    if (imported.size) {
-        for (const row of rows) row.session_instructor_id = imported.get(row.code) ?? "";
+    // Keep unmatched lessons out of imported slots so linking an account
+    // never grants an extra class.
+    const extra = schematic?.extra ?? [];
+    if (schematic) {
+        if (schematic.conflict) throw new Error(schematic.conflict);
+        for (const row of rows) row.session_instructor_id = schematic.slotByCode.get(row.code) ?? "";
     }
     // Allocate in time order while keeping the CSV order for the save. A later
     // lesson can already have a slot, so check every assignment for overlaps.
@@ -135,7 +164,8 @@ export function planClasses(
         if (!existing || existing.level !== row.level) changed = true;
         return row;
     });
-    const extra = assignBlankSlots(rows, instructors, columns);
+    const schematic = columns.length ? schematicAssignments(rosters, columns) : undefined;
+    const extra = assignBlankSlots(rows, instructors, schematic);
     return { rows, extra, changed, missing };
 }
 

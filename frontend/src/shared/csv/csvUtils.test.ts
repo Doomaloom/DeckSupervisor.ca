@@ -16,6 +16,24 @@ import {
 } from "./csvUtils";
 
 describe("csvUtils", () => {
+    it.each(["16:00-16:30", "16:15-16:45"])("rejects an imported column overlapping 16:00-16:30 at %s", time => {
+        const rosters = ["16:00-16:30", time].map((time, index) => ({
+            code: String(123456 + index), time, serviceName: "Splash", day: "Mo", location: "Pool",
+            schedule: "Fall", instructor: "", students: [],
+        }));
+        expect(() => planClasses(rosters, [], [], [{ codes: ["123456", "123457"] }]))
+            .toThrow(/Overlapping classes.*123456, 123457/);
+    });
+
+    it("allows adjacent classes in the same imported column and parallel classes in another", () => {
+        const rosters = ["16:30-17:00", "16:00-16:30", "16:00-16:30"].map((time, index) => ({
+            code: String(123456 + index), time, serviceName: "Splash", day: "Mo", location: "Pool",
+            schedule: "Fall", instructor: "", students: [],
+        }));
+        const { rows } = planClasses(rosters, [], [], [{ codes: ["123456", "123457"] }, { codes: ["123458"] }]);
+        expect(rows.map(row => row.session_instructor_id)).toEqual(["new-0", "new-0", "new-1"]);
+    });
+
     it("creates one instructor slot per simultaneous class and reuses slots at lesson boundaries", () => {
         const rosters = ["10:30-11:00", "09:00-11:00", "10:00-10:30", "09:30-10:00"].map((time, index) => ({
             code: String(index + 1), time, serviceName: "Splash", day: "Mo", location: "Pool",
