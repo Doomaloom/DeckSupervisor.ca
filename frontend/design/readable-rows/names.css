@@ -1,0 +1,76 @@
+.names-swimmer {
+    display: grid;
+    grid-template-columns: 24% minmax(0, 1fr);
+    padding: 4px 8px 4px 18px;
+    gap: 12px;
+}
+
+.names-swimmer + .names-swimmer {
+    border-top: 1px solid var(--border);
+}
+
+.names-swimmer > h3 {
+    margin: 0;
+    padding-block: 14px;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 650;
+}
+
+.names-issue + .names-issue {
+    border-top: 1px solid var(--line);
+}
+
+.names-issue > button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 12px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink);
+    border-radius: var(--control);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.names-issue > button:hover {
+    background: var(--wash);
+}
+
+.names-issue > button[aria-expanded=true] {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.names-issue > button > svg {
+    width: 18px;
+    stroke-width: 2;
+}
+
+.names-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 12px 14px;
+}
+
+@container (max-width: 660px) {
+    .names-swimmer {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 4px 6px;
+        gap: 0;
+    }
+
+    .names-swimmer > h3 {
+        padding: 10px 8px 0;
+    }
+
+    .names-issue > button, .names-detail {
+        padding-inline: 8px;
+    }
+}
