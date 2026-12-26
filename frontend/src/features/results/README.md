@@ -20,6 +20,12 @@ original enrolment.
 
 ## Marking and correcting results
 
+Supervisors start with report card inconsistencies grouped by class in schedule order.
+Filter by instructor and select a swimmer to compare their flagged skills. Each
+discrepancy has its own correction preview. **View progress** opens that swimmer’s
+submitted marks. **Attendance and skills** opens the class list for attendance,
+manual review and printing. Instructors start on their assigned class list.
+
 Select the class and lesson date to mark attendance. Submitted assessments
 include criteria and timed totals. Each correction refers to the displayed
 revision. Deleting an entry preserves its audit history. Conflicting changes
@@ -60,7 +66,9 @@ across skills at one level. For example, two kicking skills can both list
 “Rhythmic kick” but have different marks. Generic criteria such as distance
 and time are excluded. **Tick everywhere** and **Untick everywhere** preview
 ordinary corrections and preserve revision history. **Ignore** lasts until
-the page reloads or the workspace clears.
+the page reloads or the workspace clears. **Undo** reverses the most recent
+review action. For a saved correction, Undo requires the accepted revisions to
+still be current and shows a confirmation before writing new revisions.
 
 ## Curriculum labels
 

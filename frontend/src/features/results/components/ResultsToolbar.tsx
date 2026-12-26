@@ -66,6 +66,7 @@ export function ResultsFilters({ classes, filters, onChange }: FiltersProps) {
 }
 
 type PrintBarProps = {
+    supervisor?: boolean;
     busy: boolean;
     visibleCount: number;
     totalCount?: number;
@@ -75,6 +76,7 @@ type PrintBarProps = {
 };
 
 export function ResultsPrintBar({
+    supervisor,
     busy,
     visibleCount,
     totalCount,
@@ -82,6 +84,7 @@ export function ResultsPrintBar({
     onPrint,
     onReviewOddities,
 }: PrintBarProps) {
+    const reviewLabel = supervisor ? 'Report card inconsistencies' : 'Review report card oddities';
     return (
         <div
             data-component="results-print-bar"
@@ -98,13 +101,13 @@ export function ResultsPrintBar({
             <ActionButton
                 className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base"
                 variant="outline"
-                aria-label={`Review report card oddities (${oddityCount})`}
+                aria-label={`${reviewLabel} (${oddityCount})`}
                 disabled={busy}
                 onClick={onReviewOddities}
             >
-                <span className="max-md:hidden">Review report card oddities ({oddityCount})</span>
+                <span className="max-md:hidden">{reviewLabel} ({oddityCount})</span>
                 <span aria-hidden="true" className="md:hidden">
-                    Oddities
+                    {supervisor ? 'Inconsistencies' : 'Oddities'}
                     {oddityCount > 0 && (
                         <span className="ml-2 inline-block min-w-6 rounded-full bg-primary px-2 text-sm text-white">
                             {oddityCount}

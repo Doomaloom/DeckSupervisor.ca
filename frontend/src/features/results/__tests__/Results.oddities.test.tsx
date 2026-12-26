@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
@@ -172,25 +172,38 @@ beforeEach(() => {
             warnings: [],
         }));
 });
-it('adds a review button after the page-level Print that opens the oddities modal', async () => {
-    const user = userEvent.setup();
+const button = (name: string) => screen.getByRole('button', { name });
+const openReview = async () => {
     render(<ResultsView session={session} supervisor />);
-    const review = await screen.findByRole('button', { name: 'Review report card oddities (1)' });
-    expect(screen.getByRole('button', { name: 'Print' }).nextElementSibling).toBe(review);
+    await screen.findByRole('article', { name: 'Rhythmic kick' });
+};
+it('starts with report card inconsistencies and lets supervisors return from attendance', async () => {
+    const user = userEvent.setup();
+    await openReview();
+    expect(screen.getByRole('heading', { name: 'Report card inconsistencies' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Front crawl' })).toBeVisible();
     expect(mocks.find).toHaveBeenCalledWith(expect.any(Array), {
         classId: 'class-one',
         enrollmentId: 'enrollment-one',
         curriculumVersion: V,
     });
+    await user.click(button('Attendance and skills'));
+    const review = button('Report card inconsistencies (1)');
+    expect(button('Print').nextElementSibling).toBe(review);
     await user.click(review);
+    expect(screen.getByRole('article', { name: 'Rhythmic kick' })).toBeVisible();
+});
+it('keeps the original oddities workflow for instructors', async () => {
+    const user = userEvent.setup();
+    render(<ResultsView session={session} ownClassIds={['class-one']} />);
+    await user.click(await screen.findByRole('button', { name: 'Review report card oddities (1)' }));
     expect(screen.getByRole('dialog', { name: 'Report card oddities' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Front crawl' })).toBeVisible();
 });
 it('submits the plan operations in order and reports the fix', async () => {
     const user = userEvent.setup();
-    render(<ResultsView session={session} supervisor />);
-    await user.click(await screen.findByRole('button', { name: 'Review report card oddities (1)' }));
-    await user.click(screen.getByRole('button', { name: /^Tick Rhythmic kick everywhere for / }));
+    await openReview();
+    await user.click(button('Tick everywhere'));
     expect(mocks.plan).toHaveBeenCalledWith(
         oddity,
         [attempt],
@@ -202,32 +215,29 @@ it('submits the plan operations in order and reports the fix', async () => {
             curriculumVersion: V,
         }),
     );
-    await user.click(screen.getByRole('button', { name: 'Apply fix' }));
+    await user.click(button('Apply correction'));
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(2));
     expect(mocks.submit.mock.calls.map(c => c[1][0].operationId)).toEqual(['fix-1', 'fix-2']);
     expect(await screen.findByRole('status')).toHaveTextContent(/Fixed: Rhythmic kick for .* \(2 changes\)/);
 });
 it('persists ignored oddities and excludes them from the count', async () => {
     const user = userEvent.setup();
-    render(<ResultsView session={session} supervisor />);
-    await user.click(await screen.findByRole('button', { name: 'Review report card oddities (1)' }));
-    await user.click(screen.getByRole('button', { name: /^Ignore Rhythmic kick for / }));
+    await openReview();
+    await user.click(button('Ignore'));
     expect(mocks.save).toHaveBeenCalledWith(
         expect.stringContaining(`results-oddities-ignored:${session.id}`),
         new Set([oddity.id]),
     );
-    expect(screen.getByRole('button', { name: 'Review report card oddities (0)' })).toBeInTheDocument();
+    expect(button('Ignored (1)')).toBeVisible();
+    expect(screen.queryByRole('article')).toBeNull();
+    await user.click(button('Undo'));
+    expect(button('Ignored (0)')).toBeVisible();
+    expect(mocks.submit).not.toHaveBeenCalled();
 });
 it('opens the swimmer progress from an oddity', async () => {
     const user = userEvent.setup();
-    render(<ResultsView session={session} supervisor />);
-    await user.click(await screen.findByRole('button', { name: 'Review report card oddities (1)' }));
-    await user.click(
-        within(screen.getByRole('dialog', { name: 'Report card oddities' })).getByRole('button', {
-            name: /^Open skill progress for /,
-        }),
-    );
-    expect(screen.queryByRole('dialog', { name: 'Report card oddities' })).not.toBeInTheDocument();
+    await openReview();
+    await user.click(button('View progress'));
     expect(screen.getByText('Skill progress')).toBeVisible();
 });
 it.each([false, true])(
@@ -247,28 +257,23 @@ it.each([false, true])(
             .mockResolvedValueOnce({
                 receipts: [{ operationId: 'fix-2', status: 'rejected', reason: 'Invalid attempt' }],
             });
-        render(<ResultsView session={session} supervisor />);
-        const review = await screen.findByRole('button', { name: 'Review report card oddities (1)' });
-        await user.click(review);
-        const tick = () => screen.getByRole('button', { name: /^Tick Rhythmic kick everywhere for / });
-        const apply = () => user.click(screen.getByRole('button', { name: 'Apply fix' }));
+        await openReview();
+        const tick = () => button('Tick everywhere');
+        const apply = () => user.click(button('Apply correction'));
         await user.click(tick());
         if (reloadFails) mocks.results.mockRejectedValueOnce(new Error('Offline'));
         mocks.results.mockResolvedValue(saved);
         await apply();
-        const modal = within(screen.getByRole('dialog', { name: 'Report card oddities' }));
-        expect(await modal.findByRole('alert')).toHaveTextContent('Invalid attempt');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Invalid attempt');
         expect(mocks.results).toHaveBeenLastCalledWith(session.id, 'class-one');
         if (reloadFails) {
             expect(tick()).toBeDisabled();
-            await user.click(modal.getByRole('button', { name: 'Close report card oddities' }));
-            await user.click(review);
+            await user.click(button('Attendance and skills'));
+            await user.click(button('Report card inconsistencies (1)'));
             expect(tick()).toBeDisabled();
-            await user.click(screen.getByRole('button', { name: 'Close report card oddities' }));
-            await user.click(screen.getByRole('button', { name: 'Refresh submissions' }));
-            await waitFor(() => expect(review).toBeEnabled());
-            await user.click(review);
+            await user.click(button('Refresh submissions'));
         }
+        await waitFor(() => expect(tick()).toBeEnabled());
         await user.click(tick());
         await apply();
         await waitFor(() =>
@@ -276,3 +281,43 @@ it.each([false, true])(
         );
     },
 );
+
+it.each([false, true])('only undoes the accepted correction while its revisions are current (later edit = %s)', async laterEdit => {
+    const user = userEvent.setup();
+    const edit = { ...attempt, operationId: 'edit', baseRevision: attempt.revision, payload: {
+        ...attempt.payload, results: [{ subskillId: 'a', status: 'successful' }],
+    } };
+    const added = { ...edit, operationId: 'add', recordId: 'added-attempt', baseRevision: 0 };
+    mocks.plan.mockReturnValue({
+        direction: 'tick', possible: true, operations: [edit, added], changes: [], warnings: [],
+    });
+    await openReview();
+    await user.click(button('Tick everywhere'));
+    mocks.results.mockResolvedValue({
+        schemaVersion: 1, history: [], conflicts: [],
+        records: [
+            { ...edit, revision: 4 },
+            { ...added, revision: laterEdit ? 2 : 1, operationId: laterEdit ? 'later' : 'add' },
+        ],
+    });
+    mocks.find.mockReturnValue([]);
+    await user.click(button('Apply correction'));
+    await screen.findByText('Review complete');
+    if (laterEdit) {
+        expect(button('Undo')).toBeDisabled();
+        return;
+    }
+    await user.click(button('Undo'));
+    expect(screen.getByText('Ticked → Blank')).toBeVisible();
+    await user.click(button('Undo correction'));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(4));
+    const reverted = mocks.submit.mock.calls.slice(2).map(call => call[1][0]);
+    expect(reverted[0]).toMatchObject({
+        baseRevision: 4, action: 'upsert', recordId: attempt.recordId, payload: attempt.payload,
+    });
+    expect(reverted[1]).toMatchObject({
+        baseRevision: 1, action: 'delete', recordId: added.recordId, payload: {},
+    });
+    expect(reverted[0].operationId).not.toBe(edit.operationId);
+    expect(reverted[1].operationId).not.toBe(added.operationId);
+});

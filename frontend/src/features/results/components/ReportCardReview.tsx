@@ -19,6 +19,7 @@ type Props = {
     instructors: string[];
     ignored: Set<string>;
     busy: boolean;
+    loaded?: boolean;
     onPreview: (oddity: Oddity, direction: FixDirection) => void;
     onIgnore: (id: string) => void;
     onRestore: (id: string) => void;
@@ -107,6 +108,7 @@ export function ReportCardReview({
     instructors,
     ignored,
     busy,
+    loaded = true,
     onPreview,
     onIgnore,
     onRestore,
@@ -172,9 +174,11 @@ export function ReportCardReview({
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold">Report card inconsistencies</h1>
-                    <p className="mt-1 text-sm" aria-live="polite">
-                        <b>{pending} to review</b> · {swimmers} {swimmers === 1 ? 'swimmer' : 'swimmers'}
-                    </p>
+                    {loaded && (
+                        <p className="mt-1 text-sm" aria-live="polite">
+                            <b>{pending} to review</b> · {swimmers} {swimmers === 1 ? 'swimmer' : 'swimmers'}
+                        </p>
+                    )}
                 </div>
                 <div className="flex flex-wrap gap-3">
                     <ActionButton variant="outline" className="bg-accent" onClick={onAttendance}>
@@ -228,7 +232,9 @@ export function ReportCardReview({
                     {ignoredOnly ? 'Back to review' : `Ignored (${ignoredCount})`}
                 </ActionButton>
             </div>
-            {!current ? (
+            {!loaded ? (
+                <p>{busy ? 'Loading submissions…' : 'Results unavailable. Refresh submissions to try again.'}</p>
+            ) : !current ? (
                 <section className={panel + ' p-5'}>
                     <h2 ref={empty} tabIndex={-1} className="text-lg font-semibold">
                         {ignoredOnly

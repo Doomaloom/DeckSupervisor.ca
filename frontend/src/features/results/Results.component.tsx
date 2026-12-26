@@ -59,6 +59,9 @@ import {
     type FixPlan,
     type Oddity,
 } from './assessment/oddities';
+import { ReportCardReview, type ReviewClass } from './components/ReportCardReview';
+import { ReviewCorrectionModal } from './modals/ReviewCorrectionModal';
+import { canUndoCorrection, planUndo, type ReviewUndo } from './assessment/reviewUndo';
 import { ReportCardOdditiesModal, type OdditiesInstructorGroup } from './modals/ReportCardOdditiesModal';
 import { PrintOptionsModal, defaultPrintChoices, type PrintChoices } from './modals/PrintOptionsModal';
 import { loadCardAlign } from './printing/cardAlign';
@@ -146,6 +149,9 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     const [data, setData] = useState<api.Results | null>(null);
     const [identities, setIdentities] = useState<LocalIdentity[]>([]);
 
+    const [attendanceOpen, setAttendanceOpen] = useState(false);
+    const [preview, setPreview] = useState<{ oddity: Oddity; plan: FixPlan; undo?: boolean } | null>(null);
+    const [lastReview, setLastReview] = useState<ReviewUndo | null>(null);
     const [filters, setFilters] = useState(emptyClassFilters);
     const [open, setOpen] = useState<SwimmerSelection | null>(null);
     const [marking, setMarking] = useState<SwimmerSelection | null>(null);
@@ -420,6 +426,8 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         setPrintFor(null);
         setPrintReport(null);
         setOddityOpen(false);
+        setPreview(null);
+        setLastReview(null);
         setRosterWarning('');
         setNotice('');
         setFilters(emptyClassFilters);
@@ -474,7 +482,10 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
             .map(({ item }) => item);
 
     const infoBySource = useMemo(() => indexCourseInfo(identities), [identities]);
-    const classes = buildClassViews(registry, infoBySource, session.instructors);
+    const classes = useMemo(
+        () => buildClassViews(registry, infoBySource, session.instructors),
+        [registry, infoBySource, session.instructors],
+    );
     const phone = useMediaQuery('(max-width: 767.98px)');
     // Instructor phones show and print every assigned class. Keep desktop selections for a resize.
     const activeFilters = phone && !supervisor ? undefined : filters;
@@ -605,6 +616,10 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     useEffect(() => {
         if (lastSupervisor.current === supervisor) return;
         lastSupervisor.current = supervisor;
+        setAttendanceOpen(false);
+        setPreview(null);
+        setLastReview(null);
+        setOddityOpen(false);
         dataRef.current = null;
         registryRef.current = null;
         setRegistry(null);
@@ -646,6 +661,8 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         setIdentities(items => items.filter(item => !item.enrollmentId || !removed.has(item.enrollmentId)));
         setPrintReport(null);
         setOddityOpen(false);
+        setPreview(null);
+        setLastReview(null);
 
         if (currentRegistry) {
             registryRef.current = {
@@ -930,43 +947,60 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     const [ignoredOddities, setIgnoredOddities] = useState<Set<string>>(() => loadIgnoredOddities(oddityKey)),
         [oddityOpen, setOddityOpen] = useState(false);
     const planOwners = useRef(new WeakMap<FixPlan, { oddity: Oddity; name: string }>());
-    const oddityGroups = useMemo<OdditiesInstructorGroup[]>(() => {
-        const out: OdditiesInstructorGroup[] = [];
-        for (const c of byInstructor(classes)) {
+    const reviewClasses = useMemo(() => {
+        const out: ReviewClass[] = [];
+        if (!data) return out;
+        // Detection only needs one swimmer's records. Avoid scanning the whole session per swimmer.
+        const attempts = new Map<string, api.ResultRecord[]>();
+        for (const record of records) {
+            const list = attempts.get(record.enrollmentId);
+            if (list) list.push(record);
+            else attempts.set(record.enrollmentId, [record]);
+        }
+        for (const c of classes) {
+            const { classId } = c.course;
             const swimmers = byName(
                 c.course.swimmers.filter(s => s.active !== false),
                 s => s.enrollmentId,
             )
-                .map(s => ({
-                    enrollmentId: s.enrollmentId,
-                    name: nameFor(s.enrollmentId),
-                    oddities: findOddities(records, {
-                        classId: c.course.classId,
-                        enrollmentId: s.enrollmentId,
+                .map(({ enrollmentId }) => ({
+                    enrollmentId,
+                    name: nameFor(enrollmentId),
+                    oddities: findOddities(attempts.get(enrollmentId) ?? [], {
+                        classId,
+                        enrollmentId,
                         curriculumVersion: CURRENT_CURRICULUM_VERSION,
                     }),
                 }))
                 .filter(s => s.oddities.length);
             if (!swimmers.length) continue;
-            let g = out.find(x => x.instructor === c.instructor);
-            if (!g) {
-                g = { instructor: c.instructor, classes: [] };
-                out.push(g);
-            }
-            g.classes.push({
-                classId: c.course.classId,
+            out.push({
+                classId,
                 code: c.code,
-                title: c.title,
+                title: c.serviceName || c.info?.level || 'Class',
+                time: c.info?.startTime ?? '',
+                instructor: c.instructor,
                 swimmers,
-                needsRefresh: staleFixClasses.includes(c.course.classId),
+                needsRefresh: staleFixClasses.includes(classId),
             });
         }
         return out;
-    }, [registry, records, identities, session.id, staleFixClasses]);
-    const oddityCount = oddityGroups
-        .flatMap(g => g.classes.flatMap(c => c.swimmers.flatMap(s => s.oddities)))
+    }, [classes, data, records, identities, staleFixClasses]);
+    const oddityGroups = useMemo(() => {
+        const groups = new Map<string, OdditiesInstructorGroup>();
+        if (!oddityOpen) return [];
+        for (const course of reviewClasses) {
+            const { instructor, title, time } = course;
+            if (!groups.has(instructor)) groups.set(instructor, { instructor, classes: [] });
+            groups.get(instructor)!.classes.push({ ...course, title: [title, time].filter(Boolean).join(' : ') });
+        }
+        return [...groups.values()].sort((a, b) => a.instructor.localeCompare(b.instructor));
+    }, [oddityOpen, reviewClasses]);
+    const oddityCount = reviewClasses
+        .flatMap(c => c.swimmers.flatMap(s => s.oddities))
         .filter(o => !ignoredOddities.has(o.id)).length;
     const updateIgnored = (id: string, ignore: boolean) => {
+        if (supervisor) setLastReview({ kind: 'ignore', id, ignored: ignore });
         const next = new Set(ignoredOddities);
         if (ignore) next.add(id);
         else next.delete(id);
@@ -994,10 +1028,24 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         planOwners.current.set(plan, { oddity, name: nameFor(oddity.enrollmentId) });
         return plan;
     };
-    async function applyFix(plan: FixPlan) {
+    function undoReview() {
+        if (!lastReview) return;
+        if (lastReview.kind === 'ignore') {
+            updateIgnored(lastReview.id, !lastReview.ignored);
+            setLastReview(null);
+            return;
+        }
+        const { oddity } = lastReview;
+        const plan = planUndo(lastReview);
+        planOwners.current.set(plan, { oddity, name: nameFor(oddity.enrollmentId) });
+        setPreview({ oddity, plan, undo: true });
+    }
+
+    async function applyFix(plan: FixPlan, undo = false) {
         const owner = planOwners.current.get(plan);
         if (!owner) throw new Error('Preview the fix again.');
         const { classId } = owner.oddity;
+        setLastReview(null);
         // A new preview generates fresh attempt IDs. Block it until the class is read again.
         setStaleFixClasses(ids => [...ids, classId]);
         let pending = false;
@@ -1014,7 +1062,15 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
             throw error;
         }
         const count = plan.operations.length;
-        const message = pending ? 'Fix submitted for supervisor review' : 'Fixed';
+        if (supervisor && !pending && !undo && mounted.current && classAvailable(classId)) {
+            setLastReview({
+                kind: 'correction',
+                oddity: owner.oddity,
+                plan,
+                before: plan.operations.map(op => recordById.get(op.recordId)),
+            });
+        }
+        const message = pending ? 'Fix submitted for supervisor review' : undo ? 'Undone' : 'Fixed';
         setNotice(
             `${message}: ${owner.oddity.label} for ${owner.name} (${count} ${count === 1 ? 'change' : 'changes'})`,
         );
@@ -1142,7 +1198,12 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
 
     const markLocal = marking ? localFor(marking.enrollmentId) : undefined,
         markLevel = marking ? levelFor(marking.enrollmentId) : undefined;
-    const behindPopup = !!marking || !!printFor;
+    const reviewing = supervisor && !attendanceOpen && !!registry;
+    const canUndo =
+        lastReview &&
+        (lastReview.kind === 'ignore' ||
+            (!staleFixClasses.includes(lastReview.oddity.classId) && canUndoCorrection(lastReview, recordById)));
+    const behindPopup = !!marking || !!printFor || !!preview;
     const showPageMessages = !open && !oddityOpen && !behindPopup;
     const unresolvedConflicts = (data?.conflicts ?? []).filter(c => !c.resolved);
     const codeFor = (classId: string) => classes.find(c => c.course.classId === classId)?.code ?? classId;
@@ -1197,7 +1258,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         <Card variant="plain" className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
             {/* Both popups render beside this wrapper so the background can be made inert. */}
             <div className="contents" {...(behindPopup ? { inert: '' } : {})}>
-                <h2 className="text-2xl font-semibold">Attendance and results</h2>
+                {!reviewing && <h2 className="text-2xl font-semibold">Attendance and results</h2>}
                 {workspace.pendingEditsSummary.items
                     .filter(item => classAvailable(item.workId))
                     .map(item => (
@@ -1242,15 +1303,36 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
                 )}
                 {showPageMessages && notice && <Notice role="status">{notice}</Notice>}
                 {rosterWarning && <Notice>{rosterWarning}</Notice>}
-                <ActionButton
-                    className="max-lg:min-h-11"
-                    disabled={busy}
-                    onClick={() => void run(async () => {})}
-                >
-                    Refresh submissions
-                </ActionButton>
+                {!reviewing && (
+                    <ActionButton
+                        className="max-lg:min-h-11"
+                        disabled={busy}
+                        onClick={() => void run(async () => {})}
+                    >
+                        Refresh submissions
+                    </ActionButton>
+                )}
                 {!registry ? (
                     <p>{busy ? 'Loading classes…' : 'No classes available for this session.'}</p>
+                ) : reviewing ? (
+                    <ReportCardReview
+                        classes={reviewClasses}
+                        instructors={[...new Set(classes.map(c => c.instructor))].sort((a, b) => a.localeCompare(b))}
+                        ignored={ignoredOddities}
+                        loaded={!!data}
+                        busy={busy}
+                        onAttendance={() => setAttendanceOpen(true)}
+                        onRefresh={() => void run(async () => {})}
+                        onPreview={(oddity, direction) => setPreview({ oddity, plan: planFix(oddity, direction) })}
+                        onUndo={canUndo ? undoReview : undefined}
+                        onIgnore={id => updateIgnored(id, true)}
+                        onRestore={id => updateIgnored(id, false)}
+                        onOpenProgress={(classId, enrollmentId) => {
+                            setError('');
+                            setNotice('');
+                            setOpen({ classId, enrollmentId });
+                        }}
+                    />
                 ) : (
                     <>
                         {activeFilters && (
@@ -1260,6 +1342,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
                             busy={busy || !data}
                             visibleCount={visible.length}
                             totalCount={activeFilters ? classes.length : undefined}
+                            supervisor={supervisor}
                             oddityCount={oddityCount}
                             onPrint={() =>
                                 showPrintOptions(batchPrintTarget(classes, visible, activeFilters?.instructor))
@@ -1268,7 +1351,8 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
                                 if (behindPopup) return;
                                 setError('');
                                 setNotice('');
-                                setOddityOpen(true);
+                                if (supervisor) setAttendanceOpen(false);
+                                else setOddityOpen(true);
                             }}
                         />
                         {printReport && <ResultsPrintReport report={printReport} />}
@@ -1282,18 +1366,31 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
                             {visible.length === 0 && <p>No classes match these filters.</p>}
                             {visible.map(renderClassCard)}
                         </div>
-                        {supervisor && (
-                            <ConflictReview
-                                conflicts={unresolvedConflicts}
-                                busy={busy}
-                                codeFor={codeFor}
-                                nameFor={nameFor}
-                                onResolve={resolveConflict}
-                            />
-                        )}
                     </>
                 )}
+                {registry && supervisor && (!reviewing || unresolvedConflicts.length > 0) && (
+                    <ConflictReview
+                        conflicts={unresolvedConflicts}
+                        busy={busy}
+                        codeFor={codeFor}
+                        nameFor={nameFor}
+                        onResolve={resolveConflict}
+                    />
+                )}
             </div>
+            {reviewing && preview && (
+                <ReviewCorrectionModal
+                    name={nameFor(preview.oddity.enrollmentId)}
+                    oddity={preview.oddity}
+                    plan={preview.plan}
+                    undo={preview.undo}
+                    onClose={() => setPreview(null)}
+                    onApply={() => {
+                        setPreview(null);
+                        void run(() => applyFix(preview.plan, preview.undo));
+                    }}
+                />
+            )}
             {openClass && openSwimmer && open && (
                 <StudentProgressModal
                     name={nameFor(open.enrollmentId)}
