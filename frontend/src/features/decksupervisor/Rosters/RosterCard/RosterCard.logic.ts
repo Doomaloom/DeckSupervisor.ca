@@ -1,3 +1,4 @@
+import type { PrivateStudentActions } from "../privateStudents";
 import { useEffect, useRef, useState } from "react";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
 import {
@@ -16,6 +17,7 @@ export type RosterCardProps = {
     roster: RosterGroup;
     isCustom?: boolean;
     // False for someone who may view levels but not change them.
+    privateStudents?: PrivateStudentActions;
     canEdit?: boolean;
     saveState?: CardSaveState;
     onPrint: (roster: RosterGroup) => void;

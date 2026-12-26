@@ -18,6 +18,7 @@ export default function DesktopRosters({ model }: Props) {
                 onSearchChange={model.setSearchQuery}
             />
             <RosterList
+                privateStudents={model.privateStudents}
                 rosters={model.filteredRosters}
                 emptyMessage={model.emptyMessage}
                 onPrintRoster={model.handlePrintRoster}

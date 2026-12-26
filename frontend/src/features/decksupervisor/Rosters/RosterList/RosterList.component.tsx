@@ -1,3 +1,4 @@
+import type { PrivateStudentActions } from "../privateStudents";
 import RosterCard from "../RosterCard/RosterCard.component";
 import type { CardSaveState } from "../hooks/useRosterEdits";
 import type { RosterListItem } from "../types";
@@ -6,6 +7,7 @@ type RosterListProps = {
     rosters: RosterListItem[];
     emptyMessage: string;
     onPrintRoster: (roster: RosterListItem["roster"]) => void;
+    privateStudents?: PrivateStudentActions;
     canEdit: boolean;
     saveStates: Record<string, CardSaveState>;
     onClassLevelChange: (code: string, level: string) => void;
@@ -19,6 +21,7 @@ function RosterList({
     rosters,
     emptyMessage,
     onPrintRoster,
+    privateStudents,
     canEdit,
     saveStates,
     onClassLevelChange,
@@ -46,6 +49,7 @@ function RosterList({
                         roster={item.roster}
                         isCustom={item.isCustom}
                         onPrint={onPrintRoster}
+                        privateStudents={privateStudents}
                         canEdit={canEdit}
                         saveState={saveStates[item.roster.code]}
                         onClassLevelChange={onClassLevelChange}

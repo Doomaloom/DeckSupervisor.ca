@@ -1,3 +1,5 @@
+import { PrivateStudentControls } from "./PrivateStudentControls";
+import type { PrivateStudentActions } from "./privateStudents";
 import { formatLevelName } from "../../../shared/levels/formatLevelName";
 import type { useRostersLogic } from "./Rosters.logic";
 import { instructor, type searchClasses } from "./mobileSearch";
@@ -16,7 +18,7 @@ export type MobileRosterCardModel = Pick<
     | "updateCustomRosterLevel"
     | "handlePrintRoster"
     | "retrySave"
->;
+> & { privateStudents?: PrivateStudentActions };
 type Match = ReturnType<typeof searchClasses>[number];
 export const mobileRosterButtonClass =
     "min-h-11 rounded border border-control px-3 font-medium text-secondary";
@@ -47,6 +49,7 @@ export default function MobileRosterCard({
         onPrint: model.handlePrintRoster,
         onRetrySave: model.retrySave,
     });
+    const actions = view.canEdit && !isCustom ? model.privateStudents : undefined;
     return (
         <article className="mb-4 rounded-card border border-line bg-accent shadow-sm">
             <header className="flex items-start justify-between gap-2 p-3">
@@ -71,6 +74,11 @@ export default function MobileRosterCard({
                     Print
                 </button>
             </header>
+            {actions && (
+                <div className="px-3 pb-3 empty:hidden">
+                    <PrivateStudentControls roster={roster} actions={actions} />
+                </div>
+            )}
             {view.canEdit && (
                 <details className="border-t border-line px-3 pb-1">
                     <summary className="min-h-11 cursor-pointer py-3 font-medium text-secondary">
@@ -146,6 +154,7 @@ export default function MobileRosterCard({
                         >
                             <span>
                                 {name}
+                                {s.manual && " · Added manually"}
                                 {s.waitlist && " · Waitlist"}
                                 {own && (
                                     <small className="block text-secondary">
@@ -162,9 +171,11 @@ export default function MobileRosterCard({
                         </button>
                         {id === expanded && (
                             <div className="grid gap-2 bg-bg p-3">
-                                <p>
-                                    Registered · {s.registered_level || s.service_name} · #{s.code}
-                                </p>
+                                {s.manual ? (
+                                    <PrivateStudentControls roster={roster} actions={actions} student={s} />
+                                ) : (
+                                    <p>Registered · {s.registered_level || s.service_name} · #{s.code}</p>
+                                )}
                                 {s.age && <p>Age · {s.age}</p>}
                                 {model.canViewContacts && s.phone && <p>Contact · {s.phone}</p>}
                                 {view.canEdit && !isCustom && !s.waitlist ? (
