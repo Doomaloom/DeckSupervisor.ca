@@ -1,0 +1,53 @@
+.coverage-view {
+  container-type: inline-size;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.coverage-view .cv-bar {
+  padding: 14px;
+  justify-content: space-between;
+}
+.coverage-view .cv-bar h2 { margin: 0 0 4px }
+.coverage-view input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent) }
+.coverage-view table { width: 100%; border-collapse: collapse; table-layout: fixed }
+.coverage-view :is(th, td) {
+  text-align: center;
+  padding: 4px 2px;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+}
+.coverage-view th:first-child { width: 24%; text-align: left; padding-left: 12px }
+.coverage-view th:last-child { width: 14% }
+.coverage-view thead th, .coverage-view .cv-summary { background: var(--wash); padding-block: 9px }
+.coverage-view small { display: block; font-size: 12px; font-weight: 400; margin-top: 2px }
+.coverage-view tbody th small, .coverage-view .cv-future { color: var(--muted) }
+.coverage-view .cv-future { font-size: 12px }
+.coverage-view thead small { color: var(--accent) }
+.coverage-view td button {
+  width: 100%;
+  border-radius: var(--control);
+  padding: 5px 0;
+  min-height: 44px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.coverage-view td button:is(:hover,:focus-visible) { outline: 2px solid currentColor }
+.coverage-view .cv-gap, .coverage-view .cv-flag { background: #fff0ce; color: #844500 }
+.coverage-view .cv-done { background: #e7f6ee; color: #196143 }
+.coverage-view .cv-results { background: var(--wash); color: var(--accent) }
+.coverage-view .cv-conflict { background: #ffe7e7; color: #a22431 }
+.coverage-view .cv-swimmer {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 205px 245px;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.coverage-view .cv-flag { display: inline-block; padding: 3px 5px; border-radius: 4px; font-size: 12px; margin-left: 5px }
+.coverage-view .cv-swimmer .row { justify-content: space-between }
+@container (max-width: 660px) {
+  .coverage-view .cv-swimmer { grid-template-columns: 1fr }
+  .coverage-view th:first-child:nth-last-child(3) { width: 44%; padding-left: 8px }
+  .coverage-view th:last-child:nth-child(3) { width: 30% }
+}
