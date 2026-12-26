@@ -50,6 +50,7 @@ it("explains and validates local signup rules before sending credentials", async
     expect(screen.queryByText(/For local testing/)).toBeNull();
     await user.click(screen.getByText("Create account"));
     expect(screen.getByText(/For local testing/)).toBeVisible();
+    expect(screen.queryByText(/confirm your email/i)).toBeNull();
     const email = screen.getByLabelText("Email address");
     const password = screen.getByLabelText(/^(Create a password|Password)$/);
     const submit = screen.getByRole("button", { name: "Create account" });
@@ -178,6 +179,8 @@ it("returns to sign-in without a session when email confirmation is required", a
     const user = userEvent.setup();
     setup();
     await user.click(screen.getByText("Create account"));
+    expect(screen.getByText(/confirm your email before signing in/i)).toBeVisible();
+    expect(screen.queryByText(/signed in automatically/i)).toBeNull();
     await user.type(screen.getByLabelText("Email address"), "alex@example.com");
     await user.type(screen.getByLabelText("Create a password"), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));

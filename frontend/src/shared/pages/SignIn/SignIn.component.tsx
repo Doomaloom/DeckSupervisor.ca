@@ -28,7 +28,7 @@ function SignInPage() {
                 DeckSupervisor.ca
             </div>
             <div className="guide-card">
-                {isSignUp && <GuidePanel hasError={!!errorMessage} />}
+                {isSignUp && <GuidePanel showConfirmationHint={!isTestSignup && !errorMessage} />}
                 <section className="guide-fields">
                     <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
                     <form onSubmit={handleSubmit}>
@@ -90,10 +90,10 @@ function SignInPage() {
     );
 }
 
-function GuidePanel({ onCreate, disabled, hasError }: {
+function GuidePanel({ onCreate, disabled, showConfirmationHint }: {
     onCreate?: () => void;
     disabled?: boolean;
-    hasError?: boolean;
+    showConfirmationHint?: boolean;
 }) {
     return (
         <aside className="guide-panel">
@@ -115,7 +115,10 @@ function GuidePanel({ onCreate, disabled, hasError }: {
                 <ol aria-label="Account setup">
                     <li aria-current="step">
                         <span aria-hidden="true">1</span>
-                        <div><small>Now</small>Create your account{!hasError && <small>You’ll be signed in automatically.</small>}</div>
+                        <div>
+                            <small>Now</small>Create your account
+                            {showConfirmationHint && <small>If prompted, confirm your email before signing in.</small>}
+                        </div>
                     </li>
                     <li>
                         <span aria-hidden="true">2</span>

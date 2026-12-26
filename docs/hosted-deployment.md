@@ -41,6 +41,20 @@ and backups for each environment.
    Set Supabase Auth's site URL to the browser origin and allow that exact
    recovery URL. Keep email confirmation enabled. Confirm signup by email,
    then sign in. Never enable synthetic auth flags for hosted users.
+7. In Supabase Auth, use this link in the **Reset Password** email template.
+   The reset form reads the token hash and recovery type from the query
+   string and verifies them when the user submits a new password.
+
+   ```html
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery">Reset password</a>
+   ```
+
+8. Configure the project's email delivery provider. Before opening the site
+   to users, use a disposable account with a real mailbox to check signup
+   confirmation and password reset delivery. Verify that expired and reused
+   links fail, the password policy is enforced and the new password works.
+   Keep links and tokens private. See the [recovery checklist](qa/cycle-2/DEC-66.md#required-configuration-before-use)
+   for the mailbox checks. Use this guide's ordered migrations for the schema.
 
 ## Routine releases
 
