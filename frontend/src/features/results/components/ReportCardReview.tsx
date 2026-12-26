@@ -38,7 +38,7 @@ function Comparison({ oddity }: { oddity: Oddity }) {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-4">
             {oddity.skills.map((skill) => (
                 <section key={skill.skillId} className="row-span-2 grid grid-rows-subgrid gap-2">
-                    <h3 className="text-[17px] font-bold">{skill.skillName}</h3>
+                    <h3 className="text-[17px] font-semibold">{skill.skillName}</h3>
                     <ul className="divide-y divide-line border-y border-line text-[15px]">
                         {skill.criteria
                             .filter((c) => c.matched)
@@ -173,14 +173,14 @@ export function ReportCardReview({
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 text-text [overflow-wrap:anywhere]">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold">Report card inconsistencies</h1>
+                    <h1 className="text-2xl font-semibold max-sm:text-xl">Report card inconsistencies</h1>
                     {loaded && (
                         <p className="mt-1 text-sm" aria-live="polite">
                             <b>{pending} to review</b> · {swimmers} {swimmers === 1 ? 'swimmer' : 'swimmers'}
                         </p>
                     )}
                 </div>
-                <div className="flex flex-wrap gap-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 max-sm:w-full max-sm:[&>button]:!px-2 max-sm:[&>button]:text-[13px] sm:flex sm:gap-3">
                     <ActionButton variant="outline" className="bg-accent" onClick={onAttendance}>
                         Attendance and skills
                     </ActionButton>
@@ -265,7 +265,7 @@ export function ReportCardReview({
                                 <section className={panel} key={group.classId}>
                                     <h2 className="flex items-center justify-between gap-2 rounded-t-card bg-hover p-3 text-[13px] font-semibold">
                                         <span>
-                                            <strong className="block text-base">
+                                            <strong className="block text-base font-semibold">
                                                 {group.title} #{group.code}
                                             </strong>
                                             <span className="text-muted">{schedule(group)}</span>
