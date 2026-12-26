@@ -11,7 +11,16 @@ curl and Fly CLI (`fly`). Authenticate Fly with an account or token scoped to
 the intended app. The app must already exist. Keep separate projects, credentials
 and backups for each environment.
 
+See the [development verification record](qa/hosted-supabase.md) and [release review](qa/hosted-deployment-review.md) for the initial checks and open dashboard steps.
+
 ## Set up development
+
+Use only `https://test.decksupervisor.ca` to test the hosted development frontend.
+The [Vercel rewrites](../frontend/vercel.json) route that hostname to the
+development API. Other hostnames, including generated preview aliases, fall
+through to the production API. Verify the custom domain points to the intended
+frontend revision before testing. The backend release helper never publishes
+the frontend or changes these routes.
 
 1. Compare the Supabase dashboard project reference and **session** pooler host
    against `scripts/hosted/develop`. These tracked pins are independent of the
