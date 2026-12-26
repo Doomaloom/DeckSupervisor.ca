@@ -116,19 +116,23 @@ it.each([
     expect(screen.queryByText(/secret|invalid_credentials|sign_up_rejected/)).toBeNull();
 });
 
-it.each(["supervisor", "instructor"])("signs in as the preview %s in one click", async role => {
+it.each([
+    ["supervisor", "supervisor"],
+    ["instructor", "instructor"],
+    ["full-time staff", "programmer"],
+])("signs in as the preview %s in one click", async (label, role) => {
     vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
     vi.stubEnv("VITE_PHONE_FIXTURE", "demo-only");
     const user = userEvent.setup();
     setup();
     expect(auth.signIn).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: `Sign in as ${role}` }));
+    await user.click(screen.getByRole("button", { name: `Sign in as ${label}` }));
     expect(auth.signIn).toHaveBeenCalledTimes(1);
     expect(auth.signIn).toHaveBeenCalledWith(`pool-${role}@example.test`, "demo-only");
     expect(await screen.findByText("Dashboard destination")).toBeVisible();
 });
 
-it.each(["VITE_SYNTHETIC_AUTH", "VITE_PHONE_FIXTURE"])("hides both shortcuts with only %s set", flag => {
+it.each(["VITE_SYNTHETIC_AUTH", "VITE_PHONE_FIXTURE"])("hides all shortcuts with only %s set", flag => {
     vi.stubEnv(flag, "true");
     setup();
     expect(screen.queryByRole("button", { name: /^Sign in as / })).toBeNull();

@@ -39,8 +39,10 @@ is ready, bring Rex to the foreground and run this in another terminal.
 rex -C iPhone open http://127.0.0.1:18089/sign-in
 ```
 
-Choose **Sign in as supervisor** or **Sign in as instructor** to open a
-temporary test account. Both accounts share the Cedar Pool session. Use synthetic data only. Reopen the link through
+Choose **Sign in as supervisor**, **Sign in as instructor**, or **Sign in as
+full-time staff** to open a temporary test account. The full-time staff shortcut
+uses the Cedar Pool programmer account. The supervisor and instructor share
+the Cedar Pool session. Use synthetic data only. Reopen the link through
 Rex if the connection drops. Press Ctrl+C in the launcher to stop and remove
 the disposable database. The [docs site](docs/README.md) runs separately.
 

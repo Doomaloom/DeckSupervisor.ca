@@ -42,12 +42,12 @@ function SignInPage() {
                         {signInAs && (
                             <>
                                 <p className="text-sm">Local preview. Use a test account here.</p>
-                                <div className="grid grid-cols-2 gap-2">
-                                    {(["supervisor", "instructor"] as const).map(role => (
+                                <div className="grid grid-cols-1 gap-2">
+                                    {(["supervisor", "instructor", "programmer"] as const).map(role => (
                                         <button key={role} type="button" disabled={isSubmitting}
                                             className="border border-primary px-2 py-3 text-sm text-primary"
                                             onClick={() => signInAs(role)}>
-                                            Sign in as {role}
+                                            Sign in as {role === "programmer" ? "full-time staff" : role}
                                         </button>
                                     ))}
                                 </div>

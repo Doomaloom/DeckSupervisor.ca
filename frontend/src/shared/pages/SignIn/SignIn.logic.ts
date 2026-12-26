@@ -83,7 +83,7 @@ export function useSignInLogic() {
         ? import.meta.env.VITE_PHONE_FIXTURE
         : undefined;
     const signInAs = demoPassword
-        ? (role: "supervisor" | "instructor") => submit(`pool-${role}@example.test`, demoPassword)
+        ? (role: "supervisor" | "instructor" | "programmer") => submit(`pool-${role}@example.test`, demoPassword)
         : undefined;
 
     if (!isGuest && user && !isSubmitting) {
