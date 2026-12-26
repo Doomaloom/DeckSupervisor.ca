@@ -8,6 +8,7 @@ export type StartingDraft = {
     accountId: string;
     sessionId?: string;
     slotIds?: string[];
+    schematic?: string;
     rows: InstructorRow[];
     form?: HTMLFormElement | null;
 };

@@ -73,11 +73,23 @@ function classFromRoster(roster: ClassRoster, existing?: ActiveClass): SwimmingC
     };
 }
 
-function assignBlankSlots(rows: SwimmingClassInput[], instructors: SwimmingSessionInstructor[]) {
+function assignBlankSlots(
+    rows: SwimmingClassInput[], instructors: SwimmingSessionInstructor[], columns: { codes: string[] }[],
+) {
     const slots = instructors
         .filter(slot => slot.active !== false && !slot.account_id && !slot.display_name.trim())
         .map(slot => slot.id);
-    const extra: string[] = [];
+    // Imported columns reserve their own slots in sheet order. Keep unmatched
+    // lessons out of them so linking an account never grants an extra class.
+    const imported = new Map<string, string>();
+    const extra = columns.map(({ codes }, index) => {
+        const slot = "new-" + index;
+        for (const code of codes) imported.set(code, slot);
+        return slot;
+    });
+    if (imported.size) {
+        for (const row of rows) row.session_instructor_id = imported.get(row.code) ?? "";
+    }
     // Allocate in time order while keeping the CSV order for the save. A later
     // lesson can already have a slot, so check every assignment for overlaps.
     const byStart = [...rows].sort((a, b) => a.start_time.localeCompare(b.start_time));
@@ -102,7 +114,13 @@ function assignBlankSlots(rows: SwimmingClassInput[], instructors: SwimmingSessi
     return extra;
 }
 
-export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], instructors: SwimmingSessionInstructor[]) {
+export function planClasses(
+    rosters: ClassRoster[], classes: SwimmingClass[], instructors: SwimmingSessionInstructor[],
+    columns: { codes: string[] }[] = [],
+) {
+    if (columns.length && (classes.length || instructors.length)) {
+        throw new Error("Schematic import is only available for a new session.");
+    }
     validateBookedIdentities(rosters);
     const current = indexClasses(classes);
     if (!rosters.length) throw new Error("No classes were found in the CSV.");
@@ -117,7 +135,7 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
         if (!existing || existing.level !== row.level) changed = true;
         return row;
     });
-    const extra = assignBlankSlots(rows, instructors);
+    const extra = assignBlankSlots(rows, instructors, columns);
     return { rows, extra, changed, missing };
 }
 
@@ -276,7 +294,12 @@ export async function prepareSessionImport(
             };
             return { sessionId, supervisor, shared, check, rosters, apply };
         }
-        const plan = planClasses(rosters, classes, detail.instructors.filter(i => i.active !== false));
+        // Servers without combined creation save the same plan in a second request.
+        // Do not attach imported names if someone has already edited the new session.
+        if (options.initialPlan && (classes.length || detail.instructors.length)) {
+            throw new Error("The new schedule changed. Reopen this session before continuing.");
+        }
+        const plan = options.initialPlan ?? planClasses(rosters, classes, detail.instructors.filter(i => i.active !== false));
         if (plan.missing.length && !window.confirm(
             "This CSV omits " + plan.missing.length + " active class(es): " + plan.missing.map(c => c.code).join(", ") +
             ". Replacing the session will remove them from the active roster. Continue only if this file covers the complete session.",

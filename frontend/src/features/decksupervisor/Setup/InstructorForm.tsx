@@ -88,7 +88,10 @@ export default function InstructorForm(props: Props) {
             if (!starting && !duplicate) props.onSave(rows);
         }}>
             {stale && <p role="alert">The instructor list changed during import. Review it and re-enter your names.</p>}
-            <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
+            {draft?.schematic && !stale ? (
+                <p>Check the names from <strong>{draft.schematic}</strong> and confirm any account links.
+                    You’ll review the schematic next.</p>
+            ) : <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>}
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (
                     <div key={row.id ?? row.slot ?? "added-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">

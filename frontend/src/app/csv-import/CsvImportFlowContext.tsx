@@ -22,6 +22,7 @@ import {
     parseRosterCsvLocal,
     validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
+import type { SheetMatch } from "../../features/decksupervisor/Setup/schematicMatch";
 import { StartingDraftContext, type StartingDraft } from "../../features/decksupervisor/Setup/StartingDraft";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
@@ -389,6 +390,7 @@ export function CsvImportFlowProvider(
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
         inspection?: ReturnType<typeof startCsvOperation> & { targetDetail?: SwimmingSessionDetail },
+        schematic?: SheetMatch,
     ) => {
         if (!state.file) {
             return;
@@ -415,7 +417,7 @@ export function CsvImportFlowProvider(
                 if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
                 // Reject impossible new rosters before unlocking or creating
                 // anything. Existing imports need the current assignment first.
-                const initialPlan = matchedSession ? undefined : planClasses(analyzedRosters, [], []);
+                const initialPlan = matchedSession ? undefined : planClasses(analyzedRosters, [], [], schematic?.columns);
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
                     catch { throw new Error("Couldn’t verify your account. Check your connection and try again. No roster changes were made."); }
@@ -423,7 +425,13 @@ export function CsvImportFlowProvider(
                 }
                 let draft: StartingDraft | undefined;
                 if (initialPlan && user) {
-                    draft = { accountId: user.id, rows: initialPlan.extra.map((_, slot) => ({ slot, display_name: "" })) };
+                    draft = {
+                        accountId: user.id,
+                        rows: initialPlan.extra.map((_, slot) => ({
+                            slot, display_name: schematic?.columns[slot]?.name ?? "",
+                        })),
+                        schematic: schematic?.name,
+                    };
                     setState(current => ({ ...current, startingSetup: draft }));
                 }
                 const { session, created, createdDetail } = matchedSession
@@ -560,8 +568,9 @@ export function CsvImportFlowProvider(
                 candidates={state.candidates}
                 onClose={closeModal}
                 centres={state.centres}
-                onSelectCandidate={candidate => {
-                    void importCandidate(candidate, state, null);
+                schematicRosters={!isGuest && canCreate ? state.rostersByCandidate : undefined}
+                onSelectCandidate={(candidate, schematic) => {
+                    void importCandidate(candidate, state, null, undefined, schematic);
                 }}
             />
         </CsvImportFlowContext.Provider>

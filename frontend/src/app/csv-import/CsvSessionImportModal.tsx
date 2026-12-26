@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { SwimmingCentre } from "../../lib/serverApi";
 import { resolveCentre } from "../../shared/csv/importSelection";
-import type { CsvSessionCandidate } from "../../types/app";
+import SchematicUpload from "../../features/decksupervisor/Setup/SchematicUpload";
+import type { SheetMatch } from "../../features/decksupervisor/Setup/schematicMatch";
+import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 
 export type ImportChoice = CsvSessionCandidate & { offerNewFacility?: boolean };
@@ -16,7 +18,8 @@ type CsvSessionImportModalProps = {
     onClose: () => void;
     onRetry?: () => void;
     centres?: SwimmingCentre[];
-    onSelectCandidate: (candidate: CsvSessionCandidate) => void;
+    schematicRosters?: Record<string, ClassRoster[]>;
+    onSelectCandidate: (candidate: CsvSessionCandidate, schematic?: SheetMatch) => void;
     /** Replaces the title when the import goes straight into one session. */
     heading?: string;
 };
@@ -45,6 +48,7 @@ function CsvSessionImportModal({
     onClose,
     onRetry,
     onSelectCandidate,
+    schematicRosters,
     heading,
     centres,
 }: CsvSessionImportModalProps) {
@@ -101,6 +105,13 @@ function CsvSessionImportModal({
                 )}
                 {!loading && candidates.map(candidate => {
                     const unavailable = centres && !candidate.matchedSession && !candidate.location.trim();
+                    const rosters = schematicRosters?.[candidate.sessionKey];
+                    const upload = rosters?.length && !unavailable && (!candidate.matchedSession || candidate.offerNewFacility) ? (
+                        <SchematicUpload rosters={rosters} disabled={processing}
+                            onImport={sheet => onSelectCandidate({ ...candidate, matchedSession: null }, sheet)} />
+                    ) : null;
+                    const action = candidate.matchedSession ? "Load existing session"
+                        : upload ? "Create new session from scratch" : "Create new session";
                     return (
                         <div key={candidate.sessionKey} className="space-y-2 rounded-card border border-secondary/20 bg-bg p-4">
                             <h3 className="font-semibold">{getCandidateLabel(candidate)}</h3>
@@ -124,23 +135,29 @@ function CsvSessionImportModal({
                                     Export the roster with a Facility or Location value for this session.
                                 </p>
                             )}
-                            <button
-                                type="button"
-                                aria-label={(candidate.matchedSession ? "Load existing session " : "Create new session ") + getCandidateLabel(candidate)}
-                                className="min-h-11 w-full rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-60 sm:w-auto"
-                                onClick={() => onSelectCandidate(candidate)}
-                                disabled={processing || unavailable}
-                            >
-                                {candidate.matchedSession ? "Load existing session" : "Create new session"}
-                            </button>
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    aria-label={action + " " + getCandidateLabel(candidate)}
+                                    className="min-h-11 w-full rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-60 sm:w-auto"
+                                    onClick={() => onSelectCandidate(candidate)}
+                                    disabled={processing || unavailable}
+                                >
+                                    {action}
+                                </button>
+                                {!candidate.matchedSession && upload}
+                            </div>
                             {candidate.offerNewFacility && (
                                 <div className="space-y-2">
                                     <p className="text-sm">If {candidate.location} is a different facility, create a separate session and add it to the centre directory.</p>
-                                    <button type="button" disabled={processing}
-                                        className="min-h-11 w-full rounded border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-60 sm:w-auto"
-                                        onClick={() => onSelectCandidate({ ...candidate, matchedSession: null })}>
-                                        Create new session at {candidate.location}
-                                    </button>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button type="button" disabled={processing}
+                                            className="min-h-11 w-full rounded border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-60 sm:w-auto"
+                                            onClick={() => onSelectCandidate({ ...candidate, matchedSession: null })}>
+                                            Create new session at {candidate.location}
+                                        </button>
+                                        {upload}
+                                    </div>
                                 </div>
                             )}
                         </div>

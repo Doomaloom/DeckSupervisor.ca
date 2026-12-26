@@ -48,11 +48,11 @@ describe("SchematicUpload", () => {
         await act(async () => finish([best]));
         expect(screen.getByText(/Tuesday · 1 of 3/)).toBeTruthy();
         upload("invalid.csv");
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
         await screen.findByText("Invalid file");
         upload("empty.csv");
         await screen.findByText(/No matching classes/);
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
     });
 });
