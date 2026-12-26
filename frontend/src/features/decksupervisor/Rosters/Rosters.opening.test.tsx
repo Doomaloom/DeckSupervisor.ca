@@ -86,7 +86,6 @@ it("waits for the verified session and applies both projections from one request
     expect(result.current.rosters).toEqual([]);
     expect(result.current.opening).toBe("loading");
     expect(result.current.canEditRosters).toBe(false);
-    expect(result.current.localUploadReady).toBe(false);
     expect(requests()).toEqual([opening]);
     await act(async () => pending.release(jsonResponse(snapshot)));
     await waitFor(() => expect(result.current.rosters[0]?.students[0]).toMatchObject({
@@ -112,8 +111,9 @@ it("shows a loading status instead of an empty or interactive roster and masks a
     expect(screen.queryByText(/No rosters loaded/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     await act(async () => pending.release(jsonResponse(snapshot)));
-    expect(await screen.findByRole("button", { name: "Roster Handoff" })).toBeEnabled();
-    expect(screen.getAllByText(student.name).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(student.name)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Import Roster CSV|Roster Handoff|Import & handoff/i })).toBeNull();
+    expect(document.querySelector('input[type="file"][accept=".csv"]')).toBeNull();
     await act(async () => setCurrentSessionId("s"));
     expect(screen.queryByText(student.name)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
@@ -131,7 +131,6 @@ it("keeps the raw roster and actions hidden if a fallback edit read is slow or d
     const { result } = show();
     await waitFor(() => expect(requests()).toEqual([opening, edits]));
     expect(result.current.rosters).toEqual([]);
-    expect(result.current.localUploadReady).toBe(false);
     expect(result.current.canEditRosters).toBe(false);
     await act(async () => pending.release(textResponse("Forbidden", 403)));
     expect(result.current.opening).toBe("unavailable");
@@ -139,7 +138,7 @@ it("keeps the raw roster and actions hidden if a fallback edit read is slow or d
     expect(result.current.canViewContacts).toBe(false);
 });
 
-it("limits mixed coverage to supervised classes, including handoff and duplicate review details", async () => {
+it("limits mixed coverage to supervised classes, including duplicate review details", async () => {
     const linked = { ...student, id: "other", name: "Instructor only", class_id: "linked", code: "102" };
     const removed = { ...student, id: "retired", name: "Retired", class_id: "retired" };
     mocks.workspace.loadRoster.mockResolvedValue({
@@ -158,7 +157,6 @@ it("limits mixed coverage to supervised classes, including handoff and duplicate
     const { result } = show(seen);
     await waitFor(() => expect(result.current.opening).toBeUndefined());
     expect(result.current.rosters.flatMap(r => r.students.map(s => s.name))).toEqual([student.name]);
-    expect(result.current.handoffClasses.map(c => c.class_id)).toEqual(["class"]);
     expect(result.current.enrolmentReviewItems.map(i => i.classId)).toEqual(["class"]);
     expect(new Set(seen)).toEqual(new Set(["Swimmer 3"]));
     expect(requests()).toEqual([opening]);
@@ -179,7 +177,6 @@ it("masks the roster as soon as a covering supervisor's window ends, even with a
         expect(result.current.opening).toBe("unavailable");
         expect(result.current.canEditRosters).toBe(false);
         expect(result.current.rosters).toEqual([]);
-        expect(result.current.handoffClasses).toEqual([]);
     } finally {
         clock.mockRestore();
     }
@@ -238,7 +235,6 @@ it("treats empty arrays as loaded and never requests a missing section before au
     await act(async () => setCurrentSessionId("other"));
     expect(page.result.current.rosters).toEqual([]);
     expect(page.result.current.customRosters).toEqual([]);
-    expect(page.result.current.localUploadReady).toBe(false);
     expect(requests()).toEqual([opening, denied]);
 });
 
@@ -276,18 +272,6 @@ it("reads fresh levels and groups if a workspace unlocks under the same session"
     await waitFor(() => expect(result.current.rosters[0]?.students[0]?.level).toBe("Swimmer 6"));
     expect(result.current.customRosters[0]).toMatchObject({ serviceName: "After unlock", revision: 4 });
     expect(requests().sort()).toEqual([opening, groups, edits].sort());
-});
-
-it("keeps the private service and family link when preparing a mixed-level handoff", async () => {
-    const original = { ...student, service_name: "Private Lesson" };
-    const sibling = { ...original, id: "added", enrolment_id: "added", manual: true, booking_id: "enrolment" };
-    mocks.workspace.loadRoster.mockResolvedValue({ sessionId: "s", students: [original, sibling] });
-    backend.route(opening, () => jsonResponse({ ...snapshot, edits: levels("Splash 2A") }));
-    const { result } = show();
-    await waitFor(() => expect(result.current.handoffClasses).toMatchObject([{
-        level: "Private Lesson",
-        students: [{ level: "Splash 2A" }, { manual: true, booking_id: "enrolment" }],
-    }]));
 });
 
 it("reloads saved teaching levels when a refreshed CSV keeps the same family members", async () => {

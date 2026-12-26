@@ -61,7 +61,7 @@ import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { importSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { rosterEditsApi, sessionsApi, type SwimmingSessionDetail } from "../../../lib/serverApi";
+import { sessionsApi, type SwimmingSessionDetail } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -70,18 +70,11 @@ import { managesSwimming } from "../../../state/api/accounts/accountCapabilities
 import {
     parseRosterCsvLocal,
     validateRosterReplacement,
-    normalizeEventId,
 } from "../../../shared/csv/csvUtils";
 
 import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft } from "./fullTimeRosterItems";
 
-import type { HandoffPayload, HandoffRosterClass } from "./HandoffPanel";
-
-import {
-    loadRostersFromWorkspace,
-    applyLevelEditsToStudents,
-    commitCsvImport,
-} from "./rosterSync";
+import { commitCsvImport } from "./rosterSync";
 
 // Only the selected sessions need details. Overlap independent reads while
 // keeping validation, prompts, live key checks and writes in selection order.
@@ -133,8 +126,6 @@ export function useRostersLogic() {
     useEffect(() => () => activeUpload.current?.abort(),
         [currentTeamId, sessionId, locked, identity, importTerm, isFullTimeView]);
 
-    const [showHandoffPanel, setShowHandoffPanel] = useState(false);
-    const [localUploadBusy, setLocalUploadBusy] = useState(false);
     const [fullTimeDayFilter, setFullTimeDayFilter] = useState("");
     const [fullTimeLevelFilter, setFullTimeLevelFilter] = useState("");
     const [fullTimeSearchQuery, setFullTimeSearchQuery] = useState("");
@@ -171,13 +162,10 @@ export function useRostersLogic() {
         openingFailed,
         students,
         setStudents,
-        replaceImportedStudents,
         rosters,
         instructorOptions,
         reviewItems,
         setReviewItems,
-        serverClasses,
-        metadataSessionId,
         sessionInstructors,
         sessionAccess,
     } = useRosterData(
@@ -266,7 +254,7 @@ export function useRostersLogic() {
         setStudents,
         customRosters,
         hasPendingLevelChange,
-        canEdit: canEditRosters && !localUploadBusy && !isFullTimeView,
+        canEdit: canEditRosters && !isFullTimeView,
     });
     const {
         blockedPrintJob,
@@ -513,7 +501,6 @@ export function useRostersLogic() {
                 if (activeUpload.current !== controller) return;
                 activeUpload.current = null;
                 setFullTimeUploading(false);
-                setLocalUploadBusy(false);
             },
         };
     };
@@ -616,74 +603,6 @@ export function useRostersLogic() {
         } finally {
             finish();
         }
-    };
-
-    const handleLocalRosterUpload = async (file: File | null) => {
-        if (!file || !sessionId || !signedIn || !verified || metadataSessionId !== sessionId || locked) {
-            return;
-        }
-        setLocalUploadBusy(true);
-        const { signal, isCurrent, finish } = startRosterUpload();
-        try {
-            if (!isCurrent()) return;
-            const text = await file.text();
-            if (!isCurrent()) return;
-            const parsed = parseRosterCsvLocal(text, {
-                fallbackDay: selectedDay ?? undefined,
-            });
-            const classCodes = new Set(serverClasses.map(cls => normalizeEventId(cls.code)));
-            const candidates = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
-            if (!candidates.length) throw new Error("No classes in this file match the current session.");
-            const { sessions: schedules, centres } = await importSchedules(candidates, isCurrent, signal);
-            const snapshot = schedules.find(s => s.id === sessionId);
-            if (!snapshot) throw new Error("Check your access to the selected session and try again.");
-            const blocks = matchImportBlocks(candidates, schedules, centres)
-                .filter(c => c.matchedSession?.id === sessionId);
-            if (blocks.length > 1) throw new Error("Multiple CSV blocks match this session. Upload a single block.");
-            if (!blocks.length) {
-                showAppNotice("No classes in this file match the current session.", "error");
-                return;
-            }
-            const prepared = await prepareSessionImport(
-                sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], isCurrent,
-                { canSupervise: auth.workflowCapabilities?.supervisor, canTeach: auth.workflowCapabilities?.instructor,
-                    blocks, centres, snapshot, signal },
-            );
-            const reg = await commitCsvImport(prepared, workspace);
-            if (!isCurrent()) return;
-            replaceImportedStudents(reg.students);
-            setReviewItems(reg.reviewItems);
-            showAppNotice(
-                `Loaded ${reg.students.length} swimmers locally into your private workspace.`,
-                "success",
-            );
-        } catch (error) {
-            if (!isCurrent()) return;
-            showAppNotice(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to import roster CSV.",
-                "error",
-            );
-        } finally {
-            finish();
-        }
-    };
-
-    const handleHandoffClaimed = (payload: HandoffPayload) => {
-        const epoch = scopeRef.current.epoch;
-        if (!signedIn || !scopeIsCurrent(epoch) || payload.session_id !== scopeRef.current.sessionId) return;
-        void Promise.all([
-            loadRostersFromWorkspace({ sessionId: payload.session_id, workspace }),
-            rosterEditsApi.list(payload.session_id),
-        ]).then(([roster, edits]) => {
-            if (scopeIsCurrent(epoch) && payload.session_id === scopeRef.current.sessionId) {
-                setStudents(applyLevelEditsToStudents(roster?.students ?? [], edits.classes ?? [], edits.enrolments ?? []));
-                setReviewItems(roster?.reviewItems ?? []);
-            }
-        }).catch(() => {
-            if (scopeIsCurrent(epoch)) showAppNotice("Could not reload the claimed roster.", "error");
-        });
     };
 
     const dismissReviewItem = (matchKey: string) => {
@@ -1039,30 +958,6 @@ export function useRostersLogic() {
         });
     };
 
-    const handoffClasses = useMemo(() => {
-        const byClass = new Map<string, HandoffRosterClass>();
-        for (const s of students) {
-            if (!s.class_id) continue;
-            const existing = byClass.get(s.class_id) ?? {
-                class_id: s.class_id,
-                code: s.code,
-                level: s.service_name || s.level,
-                time: s.time,
-                day: s.day,
-                students: [],
-            };
-            existing.students.push({
-                enrolment_id: s.enrolment_id,
-                ...(s.manual ? { manual: true, booking_id: s.booking_id } : {}),
-                name: s.name,
-                level: s.level || s.service_name,
-                waitlist: s.waitlist,
-            });
-            byClass.set(s.class_id, existing);
-        }
-        return Array.from(byClass.values());
-    }, [students]);
-
     if (isFullTimeView) {
         return {
             view: "fullTime" as const,
@@ -1154,13 +1049,6 @@ export function useRostersLogic() {
         sessionId: sessionId ?? "",
         enrolmentReviewItems: reviewItems,
         dismissReviewItem,
-        showHandoffPanel,
-        setShowHandoffPanel,
-        handoffClasses,
-        handleHandoffClaimed,
-        handleLocalRosterUpload,
-        localUploadBusy,
-        localUploadReady: signedIn && verified && !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
         blockedPrintJob,
         retryBlockedPrint,
         clearBlockedPrintJob,

@@ -744,50 +744,6 @@ describe("Rosters privacy & FD-39 flows", () => {
         expect(storage.local.writes).toBe(0);
     });
 
-    it("rejects local CSV classes outside the active session without replacing the saved roster", async () => {
-        const roles = authState.capabilities.roles;
-        authState.capabilities.roles = [];
-        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
-        await waitFor(() => expect(result.current.view === "partTime" && result.current.localUploadReady).toBe(true));
-        vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
-            revisions: {},
-            classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1] }],
-        });
-        const csv = (code: string, centre = "Main Pool") => new File([
-            `EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\n${code},Swimmer 1,Saturday,9:00 AM - 9:30 AM,2026-09-12 to 2026-11-14,${centre},Secret Swimmer,5550100`,
-        ], "roster.csv");
-        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101")); });
-        expect(result.current.workspace.isLocked).toBe(false);
-        vi.mocked(enrolmentsApi.resolveBatch).mockClear();
-        vi.mocked(sessionsApi.saveCsvSchedule).mockClear();
-        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101", "Main Pool East")); });
-        expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
-        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        // A newer file cancels an outstanding options read. Only the new
-        // selection may update the page, even if that selection is invalid.
-        vi.mocked(showAppNotice).mockClear();
-        let pending!: Promise<void>;
-        let read: AbortSignal | undefined;
-        vi.mocked(sessionMatchApi.options).mockImplementationOnce((_, signal) => new Promise((_, reject) => {
-            read = signal;
-            signal?.addEventListener("abort", () => reject(new Error("superseded")));
-        }));
-        act(() => { if (result.current.view === "partTime") pending = result.current.handleLocalRosterUpload(csv("101")); });
-        await waitFor(() => expect(read?.aborted).toBe(false));
-        await act(async () => {
-            if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999"));
-            await pending;
-        });
-        expect(read?.aborted).toBe(true);
-        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        expect(showAppNotice).toHaveBeenCalledTimes(1);
-        expect(showAppNotice).toHaveBeenCalledWith(expect.stringMatching(/no classes.*match/i), "error");
-        const handles = await result.current.workspace.listRosterHandles();
-        const roster = await result.current.workspace.loadRoster<{ students: Array<{ code: string }> }>(handles[0]);
-        expect(roster.students.map((student) => student.code)).toEqual(["101"]);
-        authState.capabilities.roles = roles;
-    });
-
     it("clears request drafts and rejects stale imports across lock and unlock", async () => {
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
