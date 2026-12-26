@@ -1,15 +1,16 @@
-import type { SwimmingClass } from "../../../lib/serverApi";
+import type { ClassRoster } from "../../../types/app";
+import { normalizeEventId } from "../../../shared/csv/csvUtils";
 import type { SchematicSheet } from "./schematicFile";
 
 export type SheetMatch = {
     name: string;
-    columns: { name: string; classIds: string[] }[];
+    columns: { name: string; codes: string[] }[];
     matched: number;
     unmatchedCodes: string[];
     ambiguousCodes: string[];
 };
 
-type Course = Pick<SwimmingClass, "id" | "code" | "level" | "active">;
+type Course = Pick<ClassRoster, "code" | "serviceName">;
 
 const labels = /\b(instructors?|level|time|start|end|class|course|pool|lane|schedule|schematic|session|lessons?|swim(?:mer|ming)?|splash|private|preschool|parent|tots?|adult|youth|aquatics?|lifesaving|patrol|monday|tuesday|wednesday|thursday|friday|saturday|sunday|winter|spring|summer|fall|am|pm|tbd|vacant)\b/i;
 
@@ -24,14 +25,13 @@ function instructorName(rows: string[][], column: number, before: number, levels
     return "";
 }
 
-export function matchSchematic(sheets: SchematicSheet[], classes: Course[]): SheetMatch[] {
+export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): SheetMatch[] {
     const roster = new Map<string, string | null>();
     const levels = new Set<string>();
-    for (const course of classes) {
-        levels.add(course.level.trim().replace(/\s+/g, " ").toLowerCase());
-        if (!course.id || course.active === false) continue;
-        const code = course.code.trim();
-        roster.set(code, roster.has(code) ? null : course.id);
+    for (const course of rosters) {
+        levels.add(course.serviceName.trim().replace(/\s+/g, " ").toLowerCase());
+        const code = normalizeEventId(course.code);
+        roster.set(code, roster.has(code) ? null : course.code);
     }
 
     return sheets.map(({ name, rows }) => {
@@ -39,7 +39,8 @@ export function matchSchematic(sheets: SchematicSheet[], classes: Course[]): She
         const locations = new Map<string, number | null>();
         const firstRows = new Map<number, number>();
         rows.forEach((row, index) => row.forEach((cell, column) => {
-            for (const code of cell.match(/(?<!\d)\d{6,8}(?!\d)/g) ?? []) {
+            for (const token of cell.match(/(?<!\d)\d{6,8}(?!\d)/g) ?? []) {
+                const code = normalizeEventId(token);
                 if (!firstRows.has(column)) firstRows.set(column, index);
                 if (!locations.has(code)) locations.set(code, column);
                 else if (locations.get(code) !== column) locations.set(code, null);
@@ -49,21 +50,21 @@ export function matchSchematic(sheets: SchematicSheet[], classes: Course[]): She
         const unmatchedCodes: string[] = [];
         const ambiguousCodes: string[] = [];
         const assignments = new Map<number, string[]>();
-        const assigned = new Set<string>();
+        let matched = 0;
         for (const [code, column] of locations) {
-            const id = roster.get(code);
-            if (id === undefined) unmatchedCodes.push(code);
-            else if (id === null || column === null || assigned.has(id)) ambiguousCodes.push(code);
+            const rosterCode = roster.get(code);
+            if (rosterCode === undefined) unmatchedCodes.push(code);
+            else if (rosterCode === null || column === null) ambiguousCodes.push(code);
             else {
-                assigned.add(id);
+                matched++;
                 if (!assignments.has(column)) assignments.set(column, []);
-                assignments.get(column)!.push(id);
+                assignments.get(column)!.push(rosterCode);
             }
         }
-        const columns = [...assignments].sort(([a], [b]) => a - b).map(([column, classIds]) => ({
+        const columns = [...assignments].sort(([a], [b]) => a - b).map(([column, codes]) => ({
             name: instructorName(rows, column, firstRows.get(column)!, levels),
-            classIds,
+            codes,
         }));
-        return { name, columns, matched: assigned.size, unmatchedCodes, ambiguousCodes };
+        return { name, columns, matched, unmatchedCodes, ambiguousCodes };
     }).sort((a, b) => b.matched - a.matched);
 }
