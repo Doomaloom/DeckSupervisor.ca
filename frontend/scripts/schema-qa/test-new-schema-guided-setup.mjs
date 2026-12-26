@@ -1,6 +1,6 @@
 // Run with bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-guided-setup.mjs.
 import assert from 'node:assert/strict';
-import { seedSwimmingStaff, signInViaUi, launchBrowser, psql } from './new-schema-qa.mjs';
+import { api, browserWrite, seedSwimmingStaff, signInViaUi, launchBrowser, psql } from './new-schema-qa.mjs';
 
 const { supervisor } = await seedSwimmingStaff('guided');
 const browser = await launchBrowser();
@@ -66,6 +66,45 @@ try {
     assert.equal(await fields.count(), 2);
     assert.equal(await fields.nth(1).inputValue(), 'Coach Morgan');
     console.log('Guided CSV setup, editing during import, instructor removal and mobile sidebar passed.');
+    await checkSchematicImport();
 } finally {
     await browser.close();
+}
+
+async function checkSchematicImport() {
+    const { page, assertClean } = await signInViaUi(browser, supervisor.email);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const roster = [
+        'EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility',
+        ...[123456, 123457, 123458, 123459].map((code, i) => [
+            code, 'Swimmer 1', 'Mo', i < 2 ? '09:00 - 09:30' : '09:30 - 10:00',
+            '2033-09-05 to 2033-09-26', 1, 'Test Swimmer ' + i, 'Cedar Pool',
+        ].join(',')),
+    ].join('\n');
+    await button('Upload CSV').waitFor();
+    await page.locator('input[type=file]').first().setInputFiles({
+        name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(roster),
+    });
+    await page.getByLabel(/Schematic file/).setInputFiles({
+        name: 'pool.csv', mimeType: 'text/csv', buffer: Buffer.from('Jordan,Sam\n123457,123456\n123458,123459'),
+    });
+    const { session } = await browserWrite(page, 'POST', '/api/sessions', () => button('Use schematic').click());
+    await button('Save and continue').waitFor();
+    const names = await page.locator('main input:visible').evaluateAll(inputs => inputs.map(input => input.value));
+    assert.deepEqual(names, ['Jordan', 'Sam']);
+    await button('Save and continue').click();
+    await button('Save Schedule').first().click();
+    await page.waitForURL('**/print');
+    const { classes, instructors } = await api(supervisor, '/api/sessions/current/' + session.id);
+    assert.ok(instructors.every(i => !i.account_id));
+    const assignments = instructors.map(i => ({
+        name: i.display_name,
+        codes: classes.filter(c => c.session_instructor_id === i.id).map(c => c.code).sort(),
+    }));
+    assert.deepEqual(assignments, [
+        { name: 'Jordan', codes: ['123457', '123458'] },
+        { name: 'Sam', codes: ['123456', '123459'] },
+    ]);
+    assertClean();
+    console.log('Schematic import preserved instructor columns through schedule review without linking accounts.');
 }
