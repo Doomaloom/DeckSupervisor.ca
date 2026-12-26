@@ -25,8 +25,8 @@ vi.mock('../../../lib/api/results/results', async original => ({
     fetchCurrentResults: mocks.results,
     submitResults: mocks.submit,
 }));
-vi.mock('../../decksupervisor/DeviceExport/services/loadExportCourses', () => ({
-    loadExportCourses: mocks.roster,
+vi.mock('../../../shared/rosters/privateRoster', () => ({
+    loadRostersFromWorkspace: mocks.roster,
 }));
 vi.mock('../assessment/oddities', () => ({
     findOddities: mocks.find,
@@ -279,6 +279,49 @@ it.each([false, true])(
         await waitFor(() =>
             expect(mocks.submit.mock.calls.map(c => c[1][0].operationId)).toEqual(['fix-1', 'fix-2', 'fix-2']),
         );
+    },
+);
+
+it.each(['waitlisted', 'inactive', 'removed', 'dataset changed'])(
+    'forgets correction undo when the swimmer leaves the admitted roster (%s)',
+    async change => {
+        const user = userEvent.setup();
+        const edit = { ...attempt, operationId: 'edit', baseRevision: attempt.revision };
+        mocks.plan.mockReturnValue({
+            direction: 'tick', possible: true, operations: [edit], changes: [], warnings: [],
+        });
+        await openReview();
+        await user.click(button('Tick everywhere'));
+        const saved = { schemaVersion: 1, history: [], conflicts: [], records: [{ ...edit, revision: 4 }] };
+        mocks.results.mockResolvedValue(saved);
+        mocks.find.mockReturnValue([]);
+        await user.click(button('Apply correction'));
+        await waitFor(() => expect(button('Undo')).toBeEnabled());
+
+        const course = registry.courses[0];
+        if (change === 'waitlisted') {
+            mocks.roster.mockResolvedValueOnce({
+                students: [{ class_id: course.classId, enrolment_id: attempt.enrollmentId, waitlist: true }],
+            });
+        } else if (change === 'dataset changed') {
+            const datasetId = 'new-dataset';
+            mocks.registry.mockResolvedValueOnce({ ...registry, datasetId });
+            mocks.results.mockResolvedValueOnce({ ...saved, records: [{ ...saved.records[0], datasetId }] });
+        } else {
+            const swimmers = change === 'removed' ? [] : [{ ...course.swimmers[0], active: false }];
+            mocks.registry.mockResolvedValueOnce({ ...registry, courses: [{ ...course, swimmers }] });
+        }
+        await user.click(button('Refresh submissions'));
+        await waitFor(() => expect(button('Refresh submissions')).toBeEnabled());
+        expect(button('Undo')).toBeDisabled();
+        await user.click(button('Undo'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        // Reinstating the original roster must not bring the discarded preview back.
+        await user.click(button('Refresh submissions'));
+        await waitFor(() => expect(button('Refresh submissions')).toBeEnabled());
+        expect(button('Undo')).toBeDisabled();
+        expect(mocks.submit).toHaveBeenCalledOnce();
     },
 );
 

@@ -61,7 +61,7 @@ import {
 } from './assessment/oddities';
 import { ReportCardReview, type ReviewClass } from './components/ReportCardReview';
 import { ReviewCorrectionModal } from './modals/ReviewCorrectionModal';
-import { canUndoCorrection, planUndo, type ReviewUndo } from './assessment/reviewUndo';
+import { canUndoCorrection, correctionInRoster, planUndo, type ReviewUndo } from './assessment/reviewUndo';
 import { ReportCardOdditiesModal, type OdditiesInstructorGroup } from './modals/ReportCardOdditiesModal';
 import { PrintOptionsModal, defaultPrintChoices, type PrintChoices } from './modals/PrintOptionsModal';
 import { loadCardAlign } from './printing/cardAlign';
@@ -383,6 +383,9 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         const admitted = stillAssigned(visibleRegistry);
         setReview(current =>
             current?.operations.some(operation => !hasEnrollment(admitted, operation)) ? null : current,
+        );
+        setLastReview(current =>
+            current?.kind === 'correction' && !correctionInRoster(current, admitted) ? null : current,
         );
         setRegistry(admitted);
         setData(snapshotWithout(results, guard.revoked(ticket)));
@@ -1028,6 +1031,15 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         planOwners.current.set(plan, { oddity, name: nameFor(oddity.enrollmentId) });
         return plan;
     };
+    function canUndoLastCorrection() {
+        return (
+            lastReview?.kind === 'correction' &&
+            guard.admits(lastReview.oddity.classId) &&
+            !staleFixClasses.includes(lastReview.oddity.classId) &&
+            canUndoCorrection(lastReview, recordById, registryRef.current)
+        );
+    }
+
     function undoReview() {
         if (!lastReview) return;
         if (lastReview.kind === 'ignore') {
@@ -1044,6 +1056,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     async function applyFix(plan: FixPlan, undo = false) {
         const owner = planOwners.current.get(plan);
         if (!owner) throw new Error('Preview the fix again.');
+        if (undo && !canUndoLastCorrection()) throw new Error('This correction can no longer be undone.');
         const { classId } = owner.oddity;
         setLastReview(null);
         // A new preview generates fresh attempt IDs. Block it until the class is read again.
@@ -1199,10 +1212,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     const markLocal = marking ? localFor(marking.enrollmentId) : undefined,
         markLevel = marking ? levelFor(marking.enrollmentId) : undefined;
     const reviewing = supervisor && !attendanceOpen && !!registry;
-    const canUndo =
-        lastReview &&
-        (lastReview.kind === 'ignore' ||
-            (!staleFixClasses.includes(lastReview.oddity.classId) && canUndoCorrection(lastReview, recordById)));
+    const canUndo = lastReview?.kind === 'ignore' || canUndoLastCorrection();
     const behindPopup = !!marking || !!printFor || !!preview;
     const showPageMessages = !open && !oddityOpen && !behindPopup;
     const unresolvedConflicts = (data?.conflicts ?? []).filter(c => !c.resolved);
