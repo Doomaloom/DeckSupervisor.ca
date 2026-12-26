@@ -44,7 +44,7 @@ import { useRosterFilters } from "./hooks/useRosterFilters";
 
 import { useRosterPrint } from "./hooks/useRosterPrint";
 
-import { buildCustomRosterGroups, getEmptyMessage } from "./utils";
+import { getEmptyMessage } from "./utils";
 
 import type {
     EnrolmentReviewBannerItem,
@@ -132,7 +132,6 @@ export function useRostersLogic() {
     useEffect(() => () => activeUpload.current?.abort(),
         [currentTeamId, sessionId, locked, identity, importTerm, isFullTimeView]);
 
-    const [activeTab, setActiveTab] = useState<"default" | "custom">("default");
     const [showHandoffPanel, setShowHandoffPanel] = useState(false);
     const [localUploadBusy, setLocalUploadBusy] = useState(false);
     const [fullTimeDayFilter, setFullTimeDayFilter] = useState("");
@@ -198,25 +197,9 @@ export function useRostersLogic() {
                     ? null : detail?.groups,
             },
         );
-    const customRosterGroups = useMemo(() => {
-        const rosterByCode = new Map(
-            rosters.map((roster) => [roster.code, roster]),
-        );
-        const studentsById = new Map(
-            students.map((student) => [student.id, student]),
-        );
-        return buildCustomRosterGroups(
-            customRosters,
-            rosterByCode,
-            studentsById,
-        );
-    }, [customRosters, rosters, students]);
     const rosterItems = useMemo<RosterListItem[]>(
-        () => [
-            ...rosters.map((roster) => ({ roster, isCustom: false })),
-            ...customRosterGroups.map((roster) => ({ roster, isCustom: true })),
-        ],
-        [rosters, customRosterGroups],
+        () => rosters.map((roster) => ({ roster, isCustom: false })),
+        [rosters],
     );
     const sortedRosterItems = useMemo(() => {
         return [...rosterItems].sort((a, b) => {
@@ -1181,8 +1164,6 @@ export function useRostersLogic() {
         handleLocalRosterUpload,
         localUploadBusy,
         localUploadReady: signedIn && verified && !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
-        activeTab,
-        setActiveTab,
         blockedPrintJob,
         retryBlockedPrint,
         clearBlockedPrintJob,

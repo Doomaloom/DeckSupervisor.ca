@@ -72,8 +72,6 @@ function RosterContent() {
         handleLocalRosterUpload,
         localUploadBusy,
         localUploadReady,
-        activeTab,
-        setActiveTab,
         blockedPrintJob,
         retryBlockedPrint,
         clearBlockedPrintJob,
@@ -87,7 +85,7 @@ function RosterContent() {
         <div
             id="rosters-page"
             data-component="rosters-page"
-            className="mx-auto flex w-full max-w-6xl flex-col gap-6 max-lg:gap-2"
+            className="mx-auto flex w-full max-w-6xl flex-col self-start gap-6 max-lg:gap-2"
         >
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-semibold text-secondary">Rosters</h2>
@@ -157,16 +155,19 @@ function RosterContent() {
                 </>
             ) : null}
 
-            <RostersTabs activeTab={activeTab} onChange={setActiveTab} />
-            <div className="flex flex-col gap-6">
-                {blockedPrintJob ? (
-                    <PrintPopupBlockedNotice
-                        jobLabel={blockedPrintJob.jobLabel}
-                        onRetry={retryBlockedPrint}
-                        onDismiss={clearBlockedPrintJob}
-                    />
-                ) : null}
-                {activeTab === "custom" ? (
+            {blockedPrintJob ? (
+                <PrintPopupBlockedNotice
+                    jobLabel={blockedPrintJob.jobLabel}
+                    onRetry={retryBlockedPrint}
+                    onDismiss={clearBlockedPrintJob}
+                />
+            ) : null}
+            <RostersTabs
+                key={JSON.stringify([workspace.accountId, sessionId, selectedDay])}
+                classCount={rosters.length}
+                customCount={customRosters.length}
+                classes={mobile ? <MobileRosters model={viewModel} /> : <DesktopRosters model={viewModel} />}
+                custom={
                     <CustomRostersPanel
                         rosters={rosters}
                         instructorOptions={instructorOptions}
@@ -174,15 +175,8 @@ function RosterContent() {
                         onPrintRoster={handlePrintRoster}
                         onSave={saveCustomRosters}
                     />
-                ) : mobile ? (
-                    <MobileRosters
-                        key={JSON.stringify([workspace.accountId, sessionId, selectedDay])}
-                        model={viewModel}
-                    />
-                ) : (
-                    <DesktopRosters model={viewModel} />
-                )}
-            </div>
+                }
+            />
         </div>
     );
 }

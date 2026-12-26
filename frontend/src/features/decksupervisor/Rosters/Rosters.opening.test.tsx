@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -94,6 +95,8 @@ it("waits for the verified session and applies both projections from one request
     expect(result.current.customRosters).toMatchObject([{
         serviceName: "Opening", instructor: "Coach", sourceCodes: ["101"], studentIds: ["local"], revision: 1,
     }]);
+    expect(result.current.filteredRosters.map(item => item.roster.code)).toEqual(["101"]);
+    expect(result.current.sortedRosterItems.map(item => item.roster.code)).toEqual(["101"]);
     expect(new Set(seen)).toEqual(new Set(["Swimmer 3"]));
     expect(result.current.opening).toBeUndefined();
     expect(result.current.canEditRosters).toBe(true);
@@ -104,7 +107,7 @@ it("shows a loading status instead of an empty or interactive roster and masks a
     const pending = gate<Response>();
     const recheck = gate<Response>();
     backend.route(opening, () => pending.promise, () => recheck.promise);
-    render(<RostersPage />, { wrapper: supervisor });
+    render(<MemoryRouter><RostersPage /></MemoryRouter>, { wrapper: supervisor });
     expect(screen.getByText("Loading rosters…")).toBeVisible();
     expect(screen.queryByText(/No rosters loaded/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
