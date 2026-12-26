@@ -1,0 +1,35 @@
+.pane-view { align-items: start }
+.pane-list { display: grid; gap: 16px; min-width: 0; container-type: inline-size }
+.pane-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: left;
+  font-size: 15px;
+  color: var(--muted);
+}
+.pane-row strong { color: var(--ink); font-size: 16px; font-weight: 600 }
+.pane-row svg { grid-area: 1 / 2 / 3 / 3; color: var(--accent) }
+.pane-row + .pane-row { border-top: 1px solid var(--line) }
+.pane-row:last-child { border-radius: 0 0 var(--card) var(--card) }
+.pane-row:hover { background: var(--wash) }
+.pane-row[aria-pressed=true] { background: var(--wash); box-shadow: inset 4px 0 var(--accent) }
+.pane-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: clamp(12px, 2cqw, 22px);
+}
+.pane-detail > button { justify-self: start }
+.pane-detail h2 { font-size: 21px }
+.pane-detail h3 { margin-top: 16px; font-size: 17px }
+.pane-detail .comparison { font-size: 15px }
+.pane-detail .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.pane-detail .actions button { justify-content: center; min-height: 44px; white-space: normal }
+@media (min-width: 901px) {
+  .pane-view { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) }
+  .pane-detail { position: sticky; top: 12px; max-height: calc(100dvh - 130px); overflow: auto }
+}
