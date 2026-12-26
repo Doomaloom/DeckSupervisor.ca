@@ -14,7 +14,7 @@ Ask municipal IT to confirm the tenant ID, approve app registration, redirect UR
 
 Verify the [tenant and directory object IDs](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference) (`tid`, `oid`) together. Confirm Go can obtain both from trusted claims. Require an explicit, verified link to the correct staff record. Preserve existing app assignments and permissions. Neither employment nor an email match grants staff access.
 
-[Supabase can automatically link identities](https://supabase.com/docs/guides/auth/auth-identity-linking) sharing an email. Before rollout, resolve how to handle existing accounts, recycled addresses and conflicting links without exposing another person’s assignments.
+For Microsoft OAuth, [Supabase can automatically link identities](https://supabase.com/docs/guides/auth/auth-identity-linking) that share an email address. Before rollout, resolve how to handle existing accounts, recycled addresses and conflicting links without exposing another person’s assignments.
 
 ## What to test first
 
