@@ -25,6 +25,9 @@ const (
 // on it. Its text is written for the user.
 var ErrAuthUnavailable = errors.New("Sign-in service is unavailable right now. Try again in a moment.")
 
+// ErrConfirmationRequired means signup was accepted without a session.
+var ErrConfirmationRequired = errors.New("email confirmation required")
+
 // providerFailed reports a response status that is the provider's own trouble.
 func providerFailed(status int) bool {
 	return status >= 500 || status == http.StatusTooManyRequests
@@ -50,6 +53,8 @@ type Session struct {
 }
 
 type authResponse struct {
+	SignupID     string `json:"id"`
+	SignupEmail  string `json:"email"`
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int    `json:"expires_in"`
@@ -95,7 +100,12 @@ func (s *Service) SignUp(ctx context.Context, email, password string) (*Session,
 		return nil, "", err
 	}
 
-	// Registration succeeds only when the provider signs the new user in.
+	// With email confirmation enabled Supabase returns a top-level user.
+	// Never reflect provider identity details or issue cookies for this response.
+	if strings.TrimSpace(payload.SignupID) != "" && strings.EqualFold(payload.SignupEmail, strings.TrimSpace(email)) &&
+		payload.AccessToken == "" && payload.RefreshToken == "" && payload.User.ID == "" && payload.ExpiresAt == 0 && payload.ExpiresIn == 0 {
+		return nil, "", ErrConfirmationRequired
+	}
 	session := payload.toSession()
 	if strings.TrimSpace(session.AccessToken) == "" || strings.TrimSpace(session.User.ID) == "" || session.ExpiresAt <= time.Now().Unix() {
 		return nil, "", errors.New("signup did not establish a session")

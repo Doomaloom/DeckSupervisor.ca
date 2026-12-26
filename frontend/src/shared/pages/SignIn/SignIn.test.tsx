@@ -171,3 +171,17 @@ it("supports recovery, guest access and password visibility", async () => {
     await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
 });
+
+it("returns to sign-in without a session when email confirmation is required", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ confirmation_required: true }, { status: 202 })));
+    auth.signUp.mockImplementation(signUpWithPassword);
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByText("Create account"));
+    await user.type(screen.getByLabelText("Email address"), "alex@example.com");
+    await user.type(screen.getByLabelText("Create a password"), "password123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Check your email");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+    expect(auth.signIn).not.toHaveBeenCalled();
+});

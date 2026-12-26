@@ -13,6 +13,7 @@ export type BrowserSession = {
 };
 
 type AuthResponse = {
+    confirmation_required?: boolean;
     remainingMs?: number;
     session?: BrowserSession | null;
     account?: AccountDataResponse;
@@ -127,6 +128,7 @@ async function requestAuth(
     }
 
     const data = await response.json() as AuthResponse;
+    if (response.status !== 202) delete data.confirmation_required;
     if (remaining && /^\d+$/.test(remaining)) data.remainingMs = Number(remaining);
     return data;
 }
@@ -267,6 +269,7 @@ export async function signUpWithPassword(email: string, password: string) {
     });
     const next = data.session ?? null;
     if (invalidatedBySignOut(startVersion)) throw new Error("Sign-out in progress");
+    if (data.confirmation_required === true && !next) return "confirmation_required" as const;
     if (!next?.user?.id) throw new Error(signupRejected);
     setSession(next, undefined, data.remainingMs);
     return next;

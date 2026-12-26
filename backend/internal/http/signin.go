@@ -88,6 +88,11 @@ func (s *server) signUp(w http.ResponseWriter, r *http.Request) {
 	}
 	session, refresh, err := svc.SignUp(r.Context(), req.Email, req.Password)
 	switch {
+	case errors.Is(err, authsvc.ErrConfirmationRequired):
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(map[string]bool{"confirmation_required": true})
+		return
 	case errors.Is(err, authsvc.ErrAuthUnavailable):
 		failCode(w, http.StatusServiceUnavailable, "unavailable")
 		return

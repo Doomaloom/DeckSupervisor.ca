@@ -10,7 +10,7 @@ import (
 	"cob-aquatics/internal/http/handlers"
 )
 
-func TestSignUpRefusals(t *testing.T) {
+func TestSignUpWithoutSession(t *testing.T) {
 	const rejected = `{"error":"sign_up_rejected"}`
 	for _, tc := range []struct {
 		name       string
@@ -19,6 +19,9 @@ func TestSignUpRefusals(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
+		{"email confirmation", 200, `{"id":"new","email":"staff@example.invalid","identities":[]}`, 202, `{"confirmation_required":true}`},
+		{"wrong email", 200, `{"id":"new","email":"other@example.invalid"}`, 400, rejected},
+		{"partial session", 200, `{"id":"new","email":"staff@example.invalid","access_token":"partial"}`, 400, rejected},
 		{"pending", 200, `{"user":{"id":"new"}}`, 400, rejected},
 		{"missing user", 200, `{"access_token":"synthetic","expires_in":3600}`, 400, rejected},
 		{"blank user", 200, `{"access_token":"synthetic","expires_in":3600,"user":{"id":"  "}}`, 400, rejected},

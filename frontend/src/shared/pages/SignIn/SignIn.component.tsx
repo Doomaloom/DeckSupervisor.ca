@@ -1,17 +1,16 @@
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
 import "./SignIn.css";
 import { Link, Navigate } from "react-router-dom";
 
 import { useSignInLogic } from "./SignIn.logic";
 function SignInPage() {
     const viewModel = useSignInLogic();
-    const [visible, setVisible] = useState(false);
     if (viewModel.view === "signedIn") {
         return <Navigate to={viewModel.destination} replace state={{ afterSignIn: true }} />;
     }
     const {
         params, handleSubmit, signInAs, email, setEmail, password, setPassword,
+        visible, setVisible, confirmationRequired,
         errorMessage, isSubmitting, isSignUp, isTestSignup, toggleSignUp,
     } = viewModel;
     function changeMode() {
@@ -33,7 +32,8 @@ function SignInPage() {
                 <section className="guide-fields">
                     <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
                     <form onSubmit={handleSubmit}>
-                        {!isSignUp && params.get("reset") === "success" && (
+                        {confirmationRequired && <p role="status">Check your email for a confirmation link, then sign in.</p>}
+                        {!confirmationRequired && !isSignUp && params.get("reset") === "success" && (
                             <p role="status">Password reset. Sign in with your new password.</p>
                         )}
                         {isTestSignup && (
