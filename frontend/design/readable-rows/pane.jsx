@@ -17,6 +17,7 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
   const listPosition = useRef(null)
   const selected = useRef(null)
   const detail = useRef(null)
+  const focusedReview = useRef(null)
   const detailOnly = small && opened
 
   const classes = groups.map(group => ({ group, students: byStudent(group.items) }))
@@ -24,7 +25,6 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
     .students.get(current.enrollmentId)
 
   useLayoutEffect(() => {
-    if (detail.current) detail.current.scrollTop = 0
     if (detailOnly) {
       detail.current.focus({ preventScroll: true })
       detail.current.scrollIntoView({ block: 'start' })
@@ -33,10 +33,20 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
       listPosition.current = null
       selected.current.focus({ preventScroll: true })
       setOpened(false)
-    } else if (!small) {
-      selected.current.scrollIntoView({ block: 'nearest' })
     }
-  }, [current.id, detailOnly, small])
+  }, [detailOnly])
+
+  useLayoutEffect(() => {
+    if (detail.current) detail.current.scrollTop = 0
+    if (!small) selected.current.scrollIntoView({ block: 'nearest' })
+  }, [current.id, small])
+
+  useLayoutEffect(() => {
+    // An action can remove its own card without changing the selected issue.
+    if (!focusedReview.current || focusedReview.current.isConnected) return
+    focusedReview.current = null
+    if (document.activeElement === document.body) detail.current?.focus()
+  })
 
   return <div className="pane-view">
     {!detailOnly && <div className="pane-list">
@@ -77,7 +87,8 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
         <div className="muted">{current.level} #{current.code} · {current.time} · {current.instructor}</div>
       </header>
       {reviews.map(item => (
-        <article className="panel pane-review" key={item.id} data-review={item.id} aria-label={item.label}>
+        <article className="panel pane-review" key={item.id} data-review={item.id} aria-label={item.label}
+          onFocus={event => { focusedReview.current = event.currentTarget }}>
           <div className="pane-skills">
             {item.skills.map(skill => (
               <section key={skill.skillId}>
