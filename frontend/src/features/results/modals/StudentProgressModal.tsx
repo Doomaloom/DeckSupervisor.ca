@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActionButton, ModalShell, Select, TextInput } from '../../../general-components';
+import { ActionButton, Select, TextInput } from '../../../general-components';
 import type * as api from '../../../lib/api/results/results';
 import { criterionNameFor, skillNameFor } from '../../../workflows/swimming/curriculum/results/translate';
 import { describeOutcome } from '../assessment/outcomes';
+import { ResultsDialog } from './ResultsDialog';
 
 /** Labels come from the curriculum version the record was saved in (the current one when no version is given). */
 export const skillName = (id?: string, version?: string) => (id ? skillNameFor(version, id) : 'Unknown skill');
@@ -152,13 +153,6 @@ export function StudentProgressModal({
     onDelete,
 }: StudentProgressModalProps) {
     const [date, setDate] = useState('');
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
     const attendance = new Map(
         records
             .filter(r => r.kind === 'attendance' && !r.deleted)
@@ -170,7 +164,7 @@ export function StudentProgressModal({
     const skills = [...(progress ?? [])].sort(([a], [b]) => skillName(a).localeCompare(skillName(b)));
     const present = [...attendance.values()].filter(s => s === 'present').length;
     return (
-        <ModalShell
+        <ResultsDialog
             title={name}
             description={details}
             onClose={onClose}
@@ -298,6 +292,6 @@ export function StudentProgressModal({
                     </article>
                 ))}
             </section>
-        </ModalShell>
+        </ResultsDialog>
     );
 }

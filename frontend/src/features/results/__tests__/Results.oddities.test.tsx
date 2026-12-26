@@ -234,11 +234,29 @@ it('persists ignored oddities and excludes them from the count', async () => {
     expect(button('Ignored (0)')).toBeVisible();
     expect(mocks.submit).not.toHaveBeenCalled();
 });
-it('opens the swimmer progress from an oddity', async () => {
+it('keeps keyboard focus in swimmer progress until Escape returns to the review', async () => {
     const user = userEvent.setup();
     await openReview();
-    await user.click(button('View progress'));
+    const opener = button('View progress');
+    opener.focus();
+    await user.keyboard('{Enter}');
     expect(screen.getByText('Skill progress')).toBeVisible();
+    expect(opener.closest('[inert]')).not.toBeNull();
+    const close = button('Close skill progress');
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByText('Revision history')).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(button('Print report card')).toHaveFocus();
+    button('Tick everywhere').click();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(mocks.plan).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener.closest('[inert]')).toBeNull();
+    expect(opener).toHaveFocus();
 });
 it.each([false, true])(
     'replans only unsaved attempts after a partial refusal (reload fails = %s)',

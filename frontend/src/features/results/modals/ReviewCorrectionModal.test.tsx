@@ -6,7 +6,7 @@ import { ReviewCorrectionModal } from './ReviewCorrectionModal';
 
 const counts = { successfulMarks: 1, skillSuccesses: 1, skillComplete: false, attempts: 3 };
 const oddity: Oddity = {
-    id: 'o', classId: 'c', enrollmentId: 'e', level: 'Splash 2A', key: 'kick',
+    id: 'o', classId: 'c', enrollmentId: 'e', level: 'Splash2A', key: 'kick',
     label: 'Rhythmic kick', skills: [],
     criteria: [
         { ...counts, criterionId: '1', skillId: 'a', skillName: 'Front crawl', ticked: false },
@@ -32,7 +32,7 @@ function show(overrides: Partial<FixPlan> = {}, undo = false) {
 it('shows only affected skills, plan details and warnings before explicit confirmation', async () => {
     const user = userEvent.setup();
     const { onApply } = show();
-    expect(screen.getByRole('dialog', { name: 'Tick everywhere' })).toHaveTextContent('Jo Lee');
+    expect(screen.getByRole('dialog', { name: 'Tick everywhere' })).toHaveTextContent('Jo Lee · Splash 2A');
     for (const text of ['Rhythmic kick', 'Front crawl', 'Blank → Ticked', ...plan.changes, ...plan.warnings]) {
         expect(screen.getByText(text)).toBeVisible();
     }

@@ -1041,7 +1041,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
     }
 
     function undoReview() {
-        if (!lastReview) return;
+        if (behindPopup || !lastReview) return;
         if (lastReview.kind === 'ignore') {
             updateIgnored(lastReview.id, !lastReview.ignored);
             setLastReview(null);
@@ -1213,8 +1213,8 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
         markLevel = marking ? levelFor(marking.enrollmentId) : undefined;
     const reviewing = supervisor && !attendanceOpen && !!registry;
     const canUndo = lastReview?.kind === 'ignore' || canUndoLastCorrection();
-    const behindPopup = !!marking || !!printFor || !!preview;
-    const showPageMessages = !open && !oddityOpen && !behindPopup;
+    const behindPopup = !!marking || !!printFor || !!preview || !!openSwimmer;
+    const showPageMessages = !oddityOpen && !behindPopup;
     const unresolvedConflicts = (data?.conflicts ?? []).filter(c => !c.resolved);
     const codeFor = (classId: string) => classes.find(c => c.course.classId === classId)?.code ?? classId;
 
@@ -1266,7 +1266,7 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
 
     return (
         <Card variant="plain" className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
-            {/* Both popups render beside this wrapper so the background can be made inert. */}
+            {/* Dialogs render beside this wrapper so the background can be made inert. */}
             <div className="contents" {...(behindPopup ? { inert: '' } : {})}>
                 {!reviewing && <h2 className="text-2xl font-semibold">Attendance and results</h2>}
                 {workspace.pendingEditsSummary.items
@@ -1333,11 +1333,14 @@ function ResultsContent({ session, takeResults, supervisor = false, ownClassIds 
                         busy={busy}
                         onAttendance={() => setAttendanceOpen(true)}
                         onRefresh={() => void run(async () => {})}
-                        onPreview={(oddity, direction) => setPreview({ oddity, plan: planFix(oddity, direction) })}
+                        onPreview={(oddity, direction) => {
+                            if (!behindPopup) setPreview({ oddity, plan: planFix(oddity, direction) });
+                        }}
                         onUndo={canUndo ? undoReview : undefined}
                         onIgnore={id => updateIgnored(id, true)}
                         onRestore={id => updateIgnored(id, false)}
                         onOpenProgress={(classId, enrollmentId) => {
+                            if (behindPopup) return;
                             setError('');
                             setNotice('');
                             setOpen({ classId, enrollmentId });
