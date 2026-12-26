@@ -58,10 +58,14 @@ try {
     await remove.waitFor();
     await page.reload();
     await remove.waitFor();
-    const [refresh] = await Promise.all([page.waitForEvent('filechooser'), button('Import Roster CSV').click()]);
+    const rosterTools = page.getByRole('button', { name: /Import Roster CSV|Roster Handoff|Import & handoff/ });
+    assert.equal(await rosterTools.count(), 0);
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
+    const [refresh] = await Promise.all([page.waitForEvent('filechooser'), button('Upload CSV').click()]);
     await refresh.setFiles({ name: 'private-roster.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-    await page.getByText(/Loaded 2 swimmers locally/).waitFor();
-    await page.reload();
+    await page.getByRole('button', { name: /Load existing session/i }).click();
+    await page.getByRole('heading', { name: 'Edit Session Details' }).waitFor();
+    await page.getByRole('link', { name: 'Rosters', exact: true }).click();
     await remove.waitFor();
     await tab(/Custom Rosters/).click();
     await button('Create New Custom Roster').click();
@@ -70,6 +74,7 @@ try {
     await sibling.check();
     await page.setViewportSize({ width: 390, height: 844 });
     await tab(/^Classes/).click();
+    assert.equal(await rosterTools.count(), 0);
     await page.goBack();
     assert.equal(await sibling.isChecked(), true);
     await page.getByRole('tabpanel').locator('[data-component="level-select"]').selectOption('Splash 2A');
