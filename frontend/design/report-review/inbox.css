@@ -1,0 +1,84 @@
+.inbox-view {
+    display: grid;
+    grid-template-columns: minmax(235px, 34%) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+
+.inbox-view .inbox-list {
+    position: relative;
+    overflow-y: auto;
+    max-height: max(365px, calc(100dvh - 285px));
+}
+
+.inbox-view .inbox-list button {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    text-align: left;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: none;
+    color: var(--ink);
+    font: inherit;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.inbox-view .inbox-list button + button {
+    border-top: 1px solid var(--line);
+}
+
+.inbox-view .inbox-list button:hover {
+    background: var(--bg);
+}
+
+.inbox-view .inbox-list button[aria-current] {
+    background: var(--wash);
+    box-shadow: inset 4px 0 var(--accent);
+}
+
+.inbox-view .inbox-list button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+.inbox-view .inbox-list svg {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    align-self: center;
+    color: var(--accent);
+}
+
+.inbox-view .inbox-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 15px;
+}
+
+.inbox-view .inbox-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: clamp(14px, 1.6vw, 24px);
+}
+
+.inbox-view .inbox-detail > button {
+    justify-self: start;
+}
+
+.inbox-view .inbox-detail header {
+    display: grid;
+    gap: 5px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+    .inbox-view { grid-template-columns: minmax(0, 1fr); }
+    .inbox-view .inbox-list { max-height: none; }
+}
