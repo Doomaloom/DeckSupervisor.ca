@@ -29,9 +29,11 @@ and backups for each environment.
    or `SUPABASE_SERVICE_KEY`. Prefer modern keys. The helper accepts these aliases and legacy JWT keys with matching project and role claims. Supply one name per setting.
 4. Set `DATABASE_URL` to
    `postgresql://postgres.<ref>:<encoded-password>@<session-pooler>:5432/postgres?sslmode=verify-full`.
-   Percent-encode reserved characters in the database password. This credential
-   stays on the migration host. The runner enforces hostname verification
-   with system roots. Transaction pooling on port 6543 cannot hold the lock.
+   Replace the entire password placeholder, including any brackets, with
+   the password after percent-encoding reserved characters. This credential
+   stays on the migration host. The runner verifies the pooler hostname and
+   certificate using the tracked [Supabase public CA](../scripts/hosted/prod-ca-2021.crt).
+   Transaction pooling on port 6543 cannot hold the lock.
 5. Generate three independent 32-byte random values with a password manager,
    standard base64 encoded, for `CUSTOM_ROSTER_PEPPER`, `SESSION_ENVELOPE_KEY`
    and `AUTH_RECOVERY_KEY`. Preserve existing values across releases. Changing
@@ -88,8 +90,10 @@ and its SHA-256 ledger entry commit together under the existing migration locks.
 
 On failure, stop and inspect the failed stage. Subprocess output is limited
 to avoid disclosing secrets. Reproduce test failures with `cd backend && go test ./...`.
-For connection failures check the project, password encoding, session pooler
-and system trust store. Never disable TLS. Restore missing or changed migration
+For connection failures check the project, password encoding and session
+pooler. If the database certificate changes, check the project's CA against
+[Supabase's SSL guidance](https://supabase.com/docs/guides/platform/ssl-enforcement)
+and review any required CA update. Never disable TLS. Restore missing or changed migration
 files from release history. Never edit applied checksums or clear the ledger.
 Earlier migrations remain committed after a failed file. Fix the cause and
 repeat the dry run before retrying. For a failed Fly rollout check app status,

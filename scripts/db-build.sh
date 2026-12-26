@@ -95,7 +95,8 @@ if [ -n "$hosted" ]; then
   fi
   [[ "$dbname" = postgres && "$host" = "$pooler" && "$port" = 5432 && "$user" = "postgres.$ref" ]] || die "hosted database target mismatch"
   [[ "$with_auth_stub" = 0 && -z "$to_version" && "$migrations_dir" = "$repo_root/backend/migrations" ]] || die "test options forbidden on hosted targets"
-  export PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=10
+  export PGSSLMODE=verify-full PGSSLROOTCERT="$repo_root/scripts/hosted/prod-ca-2021.crt" PGCONNECT_TIMEOUT=10
+  [[ -s "$PGSSLROOTCERT" ]] || die "missing Supabase root certificate"
   allow_non_disposable=1
   allow_port_5432=1
   allow_tcp=1

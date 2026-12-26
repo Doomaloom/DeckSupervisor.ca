@@ -40,7 +40,8 @@ case "$*" in
   *) echo '{"status":"ok"}' ;;
 esac''')
         self.mock("psql", '''
-[[ "$PGPASSWORD" = 'synthetic@db' && "$PGSSLMODE" = verify-full && "$PGSSLROOTCERT" = system ]] || exit 1
+[[ "$PGPASSWORD" = 'synthetic@db' && "$PGSSLMODE" = verify-full &&
+   "$PGSSLROOTCERT" = "$HOME/scripts/hosted/prod-ca-2021.crt" ]] || exit 1
 case "$*" in
   *current_database*) echo t ;;
   *to_regclass*) echo f ;;
@@ -74,6 +75,7 @@ esac''')
                                 env={"HOME": str(self.root), "PATH": f"{self.root}:/usr/bin:/bin",
                                      "PGHOSTADDR": "ignored", "SUPABASE_SECRET_KEY": "ignored"})
         calls = self.log.read_text()
+        self.result = result
         self.assertNotIn("synthetic", calls + result.stdout + result.stderr)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return calls
@@ -103,6 +105,17 @@ esac''')
         self.settings["DATABASE_URL"] = url
         self.settings["SUPABASE_URL"] = "https://other.supabase.co"
         self.assertNotIn("psql", self.deploy("develop"))
+
+    def test_bracketed_password_placeholder(self):
+        self.settings["DATABASE_URL"] = self.settings["DATABASE_URL"].replace("synthetic%40db", "[YOUR-DATABASE-PASSWORD]")
+        self.assertNotIn("curl", self.deploy("develop", "--dry-run"))
+        self.assertIn("invalid DATABASE_URL. Replace the password placeholder", self.result.stderr)
+        self.assertNotIn("[YOUR-DATABASE-PASSWORD]", self.result.stdout + self.result.stderr)
+
+    def test_missing_pooler_certificate(self):
+        (self.root / "scripts/hosted/prod-ca-2021.crt").unlink()
+        self.assertNotIn("psql", self.deploy("develop", "--dry-run"))
+        self.assertIn("missing Supabase root certificate", self.result.stderr)
 
     def test_production_unconfigured_then_unconfirmed(self):
         self.branch.write_text("main")

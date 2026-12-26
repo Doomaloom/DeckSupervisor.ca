@@ -56,9 +56,16 @@ def validate(target, config):
     if target == "production":
         require(ref != (pins / "develop").read_text().split()[0], "production cannot reuse development")
     require(config["SUPABASE_URL"] == f"https://{ref}.supabase.co", "SUPABASE_URL target mismatch")
-    url = urlsplit(config["DATABASE_URL"])
+    try:
+        url = urlsplit(config["DATABASE_URL"])
+        port = url.port
+    except ValueError:
+        # Dashboard URLs may include a bracketed password placeholder. Never echo
+        # the URL or the parser's exception, which can contain credentials.
+        raise SystemExit("deploy: invalid DATABASE_URL. Replace the password placeholder "
+                         "and percent-encode reserved characters.") from None
     require(url.scheme in ("postgres", "postgresql") and url.username == "postgres." + ref
-            and url.hostname == pooler and url.port == 5432 and url.path == "/postgres"
+            and url.hostname == pooler and port == 5432 and url.path == "/postgres"
             and url.query in ("", "sslmode=verify-full") and not url.fragment, "DATABASE_URL target mismatch")
     require(re.fullmatch(r"(?:[a-zA-Z0-9._~-]|%[a-fA-F0-9]{2})+", url.password or ""),
             "missing or improperly encoded database password")
