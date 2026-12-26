@@ -1,0 +1,36 @@
+.classes-entry + .classes-entry { border-top: 1px solid var(--line) }
+.classes-entry > button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 20px;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 56px;
+    padding: 18px;
+    font-size: 16px;
+    line-height: 1.45;
+    text-align: left;
+    color: var(--ink);
+}
+.classes-entry > button strong { font-weight: 600 }
+.classes-entry > button b { color: var(--muted); font-weight: 500 }
+.classes-entry > button svg,
+.classes-entry > button[aria-expanded=true] strong { color: var(--accent) }
+.classes-entry > button:hover { background: var(--wash) }
+.classes-evidence {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 0 18px 20px;
+}
+.classes-evidence .comparison { font-size: 15px }
+@container (max-width: 540px) {
+    .classes-entry > button {
+        grid-template-columns: minmax(0, 1fr) 20px;
+        gap: 4px 12px;
+        padding: 16px 12px;
+    }
+    .classes-entry > button span { font-size: 15px }
+    .classes-entry > button svg { grid-area: 1 / 2 / 3 / 3 }
+    .classes-evidence { padding: 0 12px 16px }
+}
