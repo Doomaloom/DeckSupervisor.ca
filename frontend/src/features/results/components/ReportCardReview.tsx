@@ -336,12 +336,13 @@ export function ReportCardReview({
                                     </h2>
                                     <ActionButton
                                         variant="outline"
-                                        onClick={() =>
-                                            onOpenProgress(
-                                                current.group.classId,
-                                                current.student.enrollmentId,
-                                            )
-                                        }
+                                        aria-disabled={busy}
+                                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                                        onClick={() => {
+                                            // Keep the opener focusable if progress closes during its history read.
+                                            if (busy) return;
+                                            onOpenProgress(current.group.classId, current.student.enrollmentId);
+                                        }}
                                     >
                                         View progress
                                     </ActionButton>

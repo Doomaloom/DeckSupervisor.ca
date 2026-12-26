@@ -1,17 +1,18 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ModalShell, type ModalShellProps } from '../../../general-components';
 
 /** Keep keyboard navigation inside the dialog while the results page is inert. */
 export function ResultsDialog(props: ModalShellProps) {
     const root = useRef<HTMLDivElement>(null);
+    // Capture before React makes the page inert. StrictMode may replay the focus effect.
+    const [opener] = useState(() => document.activeElement);
     useEffect(() => {
-        const opener = document.activeElement;
         root.current?.querySelector('button')?.focus();
         return () => {
             // The opener can receive focus again after React removes inert.
             if (opener instanceof HTMLElement) opener.focus();
         };
-    }, []);
+    }, [opener]);
 
     function handleKey(event: KeyboardEvent<HTMLDivElement>) {
         if (event.key === 'Escape') {

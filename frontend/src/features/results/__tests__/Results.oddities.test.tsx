@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
@@ -236,8 +237,8 @@ it('persists ignored oddities and excludes them from the count', async () => {
 });
 it('keeps keyboard focus in swimmer progress until Escape returns to the review', async () => {
     const user = userEvent.setup();
-    await openReview();
-    const opener = button('View progress');
+    render(<StrictMode><ResultsView session={session} supervisor /></StrictMode>);
+    const opener = await screen.findByRole('button', { name: 'View progress' });
     opener.focus();
     await user.keyboard('{Enter}');
     expect(screen.getByText('Skill progress')).toBeVisible();
@@ -256,6 +257,48 @@ it('keeps keyboard focus in swimmer progress until Escape returns to the review'
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(opener.closest('[inert]')).toBeNull();
+    expect(opener).toHaveFocus();
+});
+it('waits for refresh before opening progress and fetching class history', async () => {
+    const user = userEvent.setup();
+    await openReview();
+    let finishRefresh!: () => void;
+    const pending = new Promise<void>(resolve => { finishRefresh = resolve; });
+    mocks.results.mockImplementationOnce(async () => {
+        await pending;
+        return { schemaVersion: 1, records: [attempt], history: [], conflicts: [] };
+    });
+    await user.click(button('Refresh submissions'));
+    const opener = button('View progress');
+    expect(opener).toHaveAttribute('aria-disabled', 'true');
+    await user.click(opener);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => finishRefresh());
+    await waitFor(() => expect(opener).toHaveAttribute('aria-disabled', 'false'));
+    mocks.results.mockResolvedValueOnce({
+        schemaVersion: 1, records: [attempt], conflicts: [],
+        history: [{ recordId: attempt.recordId, revision: attempt.revision, record: attempt }],
+    });
+    await user.click(opener);
+    expect(await screen.findByText('Revision 3 · 2026-09-04')).toBeInTheDocument();
+    expect(mocks.results).toHaveBeenLastCalledWith(session.id, 'class-one');
+});
+it('returns focus to the opener even while the history read is pending', async () => {
+    const user = userEvent.setup();
+    await openReview();
+    let finishRead!: () => void;
+    const pending = new Promise<void>(resolve => { finishRead = resolve; });
+    mocks.results.mockImplementationOnce(async () => {
+        await pending;
+        return { schemaVersion: 1, records: [attempt], history: [], conflicts: [] };
+    });
+    const opener = button('View progress');
+    await user.click(opener);
+    await user.keyboard('{Escape}');
+    expect(opener).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => finishRead());
     expect(opener).toHaveFocus();
 });
 it.each([false, true])(
