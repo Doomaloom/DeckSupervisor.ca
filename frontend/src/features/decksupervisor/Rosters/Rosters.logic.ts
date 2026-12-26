@@ -38,6 +38,7 @@ import { useCustomRosters } from "./hooks/useCustomRosters";
 
 import { useRosterData } from "./hooks/useRosterData";
 
+import { usePrivateStudents } from "./hooks/usePrivateStudents";
 import { useRosterEdits } from "./hooks/useRosterEdits";
 
 import { useRosterFilters } from "./hooks/useRosterFilters";
@@ -256,6 +257,13 @@ export function useRostersLogic() {
         sessionId: sessionId ?? undefined,
         currentUserId: accountId ?? undefined,
         canEdit: canEditRosters,
+    });
+    const privateStudents = usePrivateStudents({
+        selectedDay: selectedDay ?? "",
+        sessionId: sessionId ?? undefined,
+        setStudents,
+        customRosters,
+        canEdit: canEditRosters && !localUploadBusy && !isFullTimeView,
     });
     const {
         blockedPrintJob,
@@ -1186,6 +1194,7 @@ export function useRostersLogic() {
         updateCustomRosterLevel,
         handleStudentLevelChange,
         canEditRosters,
+        privateStudents,
         saveStates,
         retrySave,
     };

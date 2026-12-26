@@ -1,0 +1,124 @@
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { enrolmentsApi, rosterEditsApi } from "../../../../lib/serverApi";
+import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
+import { deriveStudentMatchKey } from "../../../../shared/csv/localRosterCsv";
+import { hasIncompleteRosterImport, loadClassRosterRecord } from "../../../../shared/rosters/privateRoster";
+import { useSessionGeneration } from "../../../../state/api/sessions/sessionsScope";
+import { isPrivateLesson, type PrivateStudentActions } from "../privateStudents";
+import type { RosterGroup, RosterStudent, SessionCustomRoster } from "../types";
+import { useRosterIdentity } from "./useRosterIdentity";
+
+type Options = {
+    selectedDay: string;
+    sessionId?: string;
+    canEdit: boolean;
+    customRosters: SessionCustomRoster[];
+    setStudents: Dispatch<SetStateAction<RosterStudent[]>>;
+};
+
+type Change = { name: string; level: string } | { removeId: string };
+
+class RosterError extends Error {}
+
+function makeMember(original: RosterStudent, name: string, level: string, id: string): RosterStudent {
+    const { code, service_name, class_id, class_level, day, time, location, schedule, instructor } = original;
+    return {
+        id, name, level, code, service_name, class_id, class_level, day, time, location, schedule, instructor,
+        phone: "", waitlist: false, manual: true, registered_level: service_name,
+    };
+}
+
+export function usePrivateStudents(options: Options): PrivateStudentActions {
+    const { selectedDay, sessionId, canEdit, customRosters, setStudents } = options;
+    const { isGuest, locked, workspace, accountId } = useRosterIdentity();
+    const generation = useSessionGeneration();
+    const scope = useRef(0);
+    const saving = useRef(false);
+    const [busy, setBusy] = useState(false);
+    useLayoutEffect(() => () => { scope.current++; },
+        [generation, sessionId, selectedDay, accountId, locked, canEdit, isGuest, workspace.workspace]);
+
+    async function save(roster: RosterGroup, change: Change) {
+        const epoch = scope.current;
+        function checkScope() {
+            if (epoch !== scope.current || !canEdit || locked ||
+                (!isGuest && (!sessionId || !accountId || hasIncompleteRosterImport(sessionId)))) {
+                throw new RosterError("Reopen this roster and try again.");
+            }
+        }
+        checkScope();
+        const original: RosterStudent | undefined = roster.students.find(s => !s.waitlist && !s.manual);
+        const classId = original?.class_id;
+        if (!original || roster.customRosterId || !isPrivateLesson(original.service_name) ||
+            (isGuest ? !selectedDay : !classId) || saving.current) {
+            throw new RosterError("This class cannot be edited right now.");
+        }
+
+        saving.current = true;
+        setBusy(true);
+        try {
+            const record = !isGuest && sessionId && classId
+                ? await loadClassRosterRecord(workspace, sessionId, classId) : undefined;
+            checkScope();
+            const stored: RosterStudent[] | undefined = isGuest ? getStudentsForDay(selectedDay, sessionId) : record?.payload.students;
+            const inClass = (s: RosterStudent) => s.code === original.code && s.class_id === classId;
+            const members = stored?.filter(inClass);
+            if (!stored || !members?.some(s => s.id === original.id && !s.manual && !s.waitlist)) {
+                throw new RosterError("The roster changed. Reload it and try again.");
+            }
+
+            let apply: (students: RosterStudent[]) => RosterStudent[];
+            if ("removeId" in change) {
+                const student = members.find(s => s.id === change.removeId && s.manual);
+                if (!student) throw new RosterError("Only manually added students can be removed.");
+                const group = customRosters.find(g => g.studentIds.includes(student.id));
+                if (group) throw new RosterError("Remove this student from " + group.serviceName + " in Custom Rosters first.");
+                apply = rows => rows.filter(s => !(inClass(s) && s.manual && s.id === student.id));
+            } else {
+                const { name, level } = change;
+                if (!name.trim() || !level.trim()) throw new RosterError("Enter a name and teaching level.");
+                if (members.some(s => s.name.replace(/"/g, "").trim().toLowerCase() === name.toLowerCase())) {
+                    throw new RosterError("This student is already in the class.");
+                }
+                let member: RosterStudent;
+                if (!isGuest && classId) {
+                    // Keep these aliases separate from official CSV enrolments, even for identical names.
+                    const key = await deriveStudentMatchKey({ name: "manual " + (original.enrolment_id ?? original.id) + " " + name });
+                    checkScope();
+                    const result = await enrolmentsApi.registerStudent(classId, key);
+                    const id = result.enrolments?.find(row => row.match_key === key)?.enrolment_id;
+                    if (!id || members.some(s => s.enrolment_id === id)) {
+                        throw new RosterError("Could not match this student to a new roster entry.");
+                    }
+                    checkScope();
+                    if (level === roster.level) await rosterEditsApi.clearStudent(classId, id);
+                    else await rosterEditsApi.setStudentLevel(classId, id, level);
+                    member = { ...makeMember(original, name, level, id), enrolment_id: id, match_key: key };
+                } else {
+                    member = makeMember(original, name, level, crypto.randomUUID());
+                }
+                apply = rows => [...rows, member];
+            }
+            checkScope();
+            if (record) {
+                await workspace.updateRecord(record.handle, { ...record.payload, students: apply(stored) });
+                checkScope();
+                setStudents(apply);
+            } else if (isGuest) {
+                setStudentsForDay(selectedDay, apply(stored), sessionId);
+            }
+        } catch (error) {
+            if (error instanceof RosterError) throw error;
+            throw new RosterError("Could not save this student. Check your connection and try again.");
+        } finally {
+            saving.current = false;
+            setBusy(false);
+        }
+    }
+
+    return {
+        busy,
+        add: (roster, name, level) => save(roster, { name, level }),
+        remove: (roster, student) => save(roster, { removeId: student.id }),
+    };
+}

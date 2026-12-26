@@ -98,6 +98,12 @@ export type RosterImportCommit = {
 };
 
 export const enrolmentsApi = {
+    registerStudent: (classId: string, matchKey: string) =>
+        request<{ enrolments: { match_key: string; enrolment_id: string }[] }>(
+            `/api/classes/${encodeURIComponent(classId)}/enrolments`,
+            { method: "POST", body: { match_keys: [matchKey] } },
+        ),
+
     resolveBatch: (
         sessionId: string,
         classes: SessionKeys[],

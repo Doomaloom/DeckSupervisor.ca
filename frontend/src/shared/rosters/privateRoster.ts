@@ -120,16 +120,12 @@ async function readRoster(workspace: WorkspaceReader, sessionId: string, handle:
     }
 }
 
-export async function loadRostersFromWorkspace(params: {
-    sessionId: string;
-    requireSessionRecord?: boolean;
-    workspace: WorkspaceReader;
-}): Promise<StoredRosterPayload | null> {
-    const { sessionId, workspace, requireSessionRecord } = params;
+async function latestRosterRecords(workspace: WorkspaceReader, sessionId: string, classId?: string) {
     if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
 
-    const handles = await workspace.listRosterHandles(sessionId);
-    const latestById = new Map<string, StoredRosterPayload>();
+    const handles = (await workspace.listRosterHandles(sessionId)).filter(handle =>
+        !classId || handle.workId === sessionId || handle.workId === classId);
+    const latestById = new Map<string, { handle: RecordHandle; payload: StoredRosterPayload }>();
     for (let start = 0; start < handles.length; start += ROSTERS_PER_READ) {
         const batch = handles.slice(start, start + ROSTERS_PER_READ);
         const payloads = await Promise.all(batch.map(handle => readRoster(workspace, sessionId, handle)));
@@ -142,11 +138,33 @@ export async function loadRostersFromWorkspace(params: {
             if (!payload) continue;
             const { workId } = batch[index];
             const previous = latestById.get(workId);
-            if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) {
-                latestById.set(workId, payload);
+            if (!previous || (payload.updatedAt ?? 0) >= (previous.payload.updatedAt ?? 0)) {
+                latestById.set(workId, { handle: batch[index], payload });
             }
         }
     }
+
+    return latestById;
+}
+
+// Edit the record that supplied this class. Preserve its timestamp so an
+// unrelated handoff cannot be superseded by a change to the session roster.
+export async function loadClassRosterRecord(workspace: WorkspaceReader, sessionId: string, classId: string) {
+    const records = await latestRosterRecords(workspace, sessionId, classId);
+    const session = records?.get(sessionId);
+    const handoff = records?.get(classId);
+    return handoff && (!session || handoff.payload.updatedAt > session.payload.updatedAt) ? handoff : session;
+}
+
+export async function loadRostersFromWorkspace(params: {
+    sessionId: string;
+    requireSessionRecord?: boolean;
+    workspace: WorkspaceReader;
+}): Promise<StoredRosterPayload | null> {
+    const { sessionId, workspace, requireSessionRecord } = params;
+    const records = await latestRosterRecords(workspace, sessionId);
+    if (!records) return null;
+    const latestById = new Map([...records].map(([id, record]) => [id, record.payload]));
 
     // A supervisor import is keyed by session. Individual handoffs and
     // instructor imports are keyed by class and cannot prove a full import.
