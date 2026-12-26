@@ -1,0 +1,33 @@
+.register-view { min-width: 0; overflow: hidden; }
+.register-view .register-toolbar, .register-view .register-summary { justify-content: space-between; padding: 14px 16px; }
+.register-view .register-toolbar { align-items: flex-end; border-bottom: 1px solid var(--line); }
+.register-view .field { min-width: 0; max-width: 100%; flex: 1 1 335px; }
+.register-view select { width: 100%; min-width: 0; }
+.register-date { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 0 216px; max-width: 255px; color: var(--accent); }
+.register-date .demo-btn { padding: 0; width: 42px; height: 42px; display: grid; place-items: center; }
+.register-view .register-summary { padding-bottom: 8px; }
+.register-summary span { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; font-weight: 500; }
+.register-view .register-help { margin: 0; padding: 0 16px 14px; line-height: 1.45; }
+.register-view svg { width: 19px; height: 19px; stroke-width: 2.4; }
+.register-view .register-present { color: var(--success); }
+.register-view .register-absent { color: var(--danger); }
+.register-view .register-unmarked { color: var(--muted); }
+.register-grid { overflow: auto; max-height: 68vh; }
+.register-grid table { width: 100%; border-spacing: 0; table-layout: fixed; border-collapse: separate; }
+.register-grid th, .register-grid td { padding: 0; text-align: left; font-size: 14px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--surface); }
+.register-grid th { font-weight: 500; }
+.register-grid tr > :first-child { position: sticky; left: 0; z-index: 1; padding: 6px 10px; overflow-wrap: anywhere; }
+.register-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--wash); }
+.register-grid thead tr > :first-child { z-index: 3; }
+.register-grid .register-results { width: 164px; box-sizing: border-box; padding: 4px 8px; border-right: 0; }
+.register-grid .register-column { width: 54px; }
+.register-grid :is(td:not(.register-results), .register-column) button { display: grid; place-content: center; width: 100%; min-height: 48px; height: 100%; font-weight: 500; }
+.register-grid .register-column button { min-height: 54px; }
+.register-grid :is(td:not(.register-results), .register-column) button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+.register-grid td:not(.register-results) svg { width: 22px; height: 22px; }
+.register-grid td:not(.register-results) :disabled svg { width: 15px; }
+.register-grid td[data-selected=true] { background: var(--wash); box-shadow: inset 1px 0 var(--accent), inset -1px 0 var(--accent); }
+.register-grid th[data-selected=true] { background: var(--accent); color: white; }
+.register-grid th[data-selected=true] button { color: white; }
+.register-grid td:not(.register-results) button:enabled:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.register-grid .register-review { display: block; text-align: left; min-height: 38px; }
