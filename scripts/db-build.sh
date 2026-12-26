@@ -135,6 +135,15 @@ psql_args=(-X -q -v ON_ERROR_STOP=1 -h "$host" -p "$port" -d "$dbname")
 # Explicit flags win over PGHOST/PGPORT/PGUSER/PGDATABASE, so what was validated is what is used.
 run_psql() { psql "${psql_args[@]}" "$@"; }
 
+# Hosted SQL may return private rows. Only the runner writes release progress.
+apply_sql() {
+  if [ -n "$hosted" ]; then
+    run_psql "$@" >/dev/null
+  else
+    run_psql "$@"
+  fi
+}
+
 if [ -n "$hosted" ]; then
   identity=$(run_psql -w -At -c "select current_database() = 'postgres' and current_user = 'postgres' and to_regclass('auth.users') is not null")
   [ "$identity" = t ] || die "expected hosted postgres database, owner and Supabase auth schema"
@@ -242,7 +251,7 @@ if [ "$ledger_exists" != "t" ]; then
       alter default privileges in schema public, app_private revoke all on functions from public, anon, authenticated, service_role;"
   fi
   # The ledger lives where the contract puts it; migration 0001 completes its constraints.
-  run_psql -1 "${bootstrap_args[@]}" -c "
+  apply_sql -1 "${bootstrap_args[@]}" -c "
     create schema app_private;
     $seal
     create table app_private.schema_migrations (
@@ -269,10 +278,20 @@ for i in "${plan[@]+"${plan[@]}"}"; do
     "${versions[$i]}" "${versions[$i]}" >"$tmp_lock"
   # (the migration psql does not inherit the lock session's pipe: when the runner is killed the lock
   # session ends and only the in-transaction lock remains)
-  if ! run_psql -1 -f "$tmp_lock" -f "${files[$i]}" -f "$tmp_ledger" {lock_in}>&- {lock_out}<&-; then
+  if ! apply_sql -1 -f "$tmp_lock" -f "${files[$i]}" -f "$tmp_ledger" {lock_in}>&- {lock_out}<&-; then
     die "migration ${versions[$i]} (${names[$i]}) failed; its transaction was rolled back"
   fi
   printf 'applied %s %s\n' "${versions[$i]}" "${names[$i]}"
   count=$((count + 1))
 done
+if [ -n "$hosted" ]; then
+  # Keep the session lock until the deployed schema passes all four checks.
+  audits=$(run_psql -w -At -c "
+    select (select count(*) from app_private.grants_audit()),
+           (select count(*) from app_private.policy_audit()),
+           (select count(*) from app_private.migration_order_check()),
+           (select count(*) from app_private.definer_exposure_audit())") \
+    || die "could not run hosted schema audits"
+  [[ "$audits" = '0|0|0|0' ]] || die "hosted schema audits failed. Review the four schema checks before retrying."
+fi
 printf 'db-build: %d applied, %d already applied\n' "$count" "${#applied_sum[@]}"

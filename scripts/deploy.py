@@ -139,6 +139,14 @@ def check_machines(fly, *, allow_empty=False):
     require(len(machines) == 1, "expected one Fly Machine. Check the app's scale before retrying.")
 
 
+def report_migrations(output):
+    for line in output.splitlines():
+        if re.fullmatch(r"(?:would apply|applied) [0-9]{4} [a-z0-9_]+"
+                        r"|dry run: [0-9]+ to apply, [0-9]+ already applied, nothing changed"
+                        r"|db-build: [0-9]+ applied, [0-9]+ already applied", line):
+            print(line)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("target", choices=TARGETS)
@@ -162,7 +170,7 @@ def main():
     run("Backend tests", ["go", "test", "./..."], cwd=ROOT / "backend")
     verify_keys(config)
     db = ["scripts/db-build.sh", "--hosted", target]
-    print(run("Check hosted migration ledger", db + ["--dry-run"], env=pg))
+    report_migrations(run("Check hosted migration ledger", db + ["--dry-run"], env=pg))
     if args.dry_run:
         print("Dry run complete. Would migrate, stage runtime secrets, deploy backend and check health.")
         return
@@ -170,7 +178,7 @@ def main():
     fly = ["--app", app, "--config", "fly.toml"]
     run("Validate Fly configuration", ["fly", "config", "validate", *fly])
     check_machines(fly, allow_empty=True)
-    print(run("Apply pending migrations", db, env=pg))
+    report_migrations(run("Apply pending migrations", db, env=pg))
     secrets = "".join(f"{k}={v}\n" for k, v in config.items() if k != "DATABASE_URL")
     run("Stage Fly runtime secrets", ["fly", "secrets", "import", "--stage", *fly], data=secrets)
     run("Deploy backend", ["fly", "deploy", "--ha=false", *fly])

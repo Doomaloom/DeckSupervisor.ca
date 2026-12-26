@@ -93,6 +93,12 @@ previous server runs during migration. The first run requires no application
 objects in public or app_private, a real auth.users table and no synthetic data.
 The runner seals API defaults before creating application objects. Every file
 and its SHA-256 ledger entry commit together under the existing migration locks.
+Successful release logs show migration versions, names and counts. SQL query
+results stay private. Before staging Fly secrets, the runner requires zero rows
+from `app_private.grants_audit()`, `app_private.policy_audit()`,
+`app_private.migration_order_check()` and `app_private.definer_exposure_audit()`.
+This check also runs when there are no pending migrations. If it fails, review
+the four checks privately and resolve the cause before retrying.
 
 On failure, stop and inspect the failed stage. Subprocess output is limited
 to avoid disclosing secrets. Reproduce test failures with `cd backend && go test ./...`.

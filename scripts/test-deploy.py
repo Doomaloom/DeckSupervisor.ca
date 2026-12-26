@@ -48,8 +48,10 @@ esac''')
 case "$*" in
   *current_database*) echo t ;;
   *to_regclass*) echo f ;;
+  *grants_audit*) if [[ -e "$HOME/audits" ]]; then cat "$HOME/audits"; else echo '0|0|0|0'; fi ;;
   *count*) echo 0 ;;
   *-At*) read -r query; echo locked; cat >/dev/null ;;
+  *-1*) echo 'synthetic private query result'; echo 'applied 9999 synthetic_secret' ;;
 esac''')
         ref, host = (scripts / "hosted/develop").read_text().split()
         self.settings = {
@@ -91,9 +93,30 @@ esac''')
         self.assertGreater(calls.rindex(count), calls.index("fly deploy"))
         self.assertIn("alter default privileges", calls)
         self.assertIn("0001_test.sql", calls)
+        self.assertIn("would apply 0001 test", self.result.stdout)
+        self.assertIn("applied 0001 test", self.result.stdout)
+        self.assertIn("db-build: 1 applied, 0 already applied", self.result.stdout)
+        for name in ("grants_audit", "policy_audit", "migration_order_check", "definer_exposure_audit"):
+            self.assertLess(calls.index("0001_test.sql"), calls.index("app_private." + name + "()"))
+            self.assertLess(calls.index("app_private." + name + "()"), calls.index("fly secrets"))
         self.assertIn("fly secrets import --stage --app decksupervisor-develop", calls)
         self.assertIn("fly deploy --ha=false --app decksupervisor-develop", calls)
         self.assertIn("https://decksupervisor-develop.fly.dev/api/health", calls)
+
+    def test_failed_or_incomplete_audits_stop_rollout(self):
+        for result in ("0|1|0|0", "", "0|0|0", "synthetic private output"):
+            with self.subTest(result=result):
+                (self.root / "audits").write_text(result)
+                calls = self.deploy("develop")
+                self.assertIn("hosted schema audits failed", self.result.stderr)
+                self.assertNotIn("fly secrets", calls)
+                self.assertNotIn("fly deploy", calls)
+
+    def test_migration_log_ignores_unexpected_output(self):
+        runner = self.root / "scripts/db-build.sh"
+        runner.write_text("#!/bin/bash\necho 'synthetic private output'\necho 'would apply 0001 test'\n")
+        self.deploy("develop", "--dry-run", success=True)
+        self.assertIn("would apply 0001 test", self.result.stdout)
 
     def test_no_machines_before_first_deploy(self):
         self.mock("fly", '''
