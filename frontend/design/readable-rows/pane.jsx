@@ -3,7 +3,7 @@ import { ArrowLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline'
 import { ClassBand } from './shared'
 import './pane.css'
 
-export default function Pane({ groups, current, choose, small, Compare, Actions }) {
+export default function Pane({ groups, current, choose, small, inspect, Compare, Actions }) {
   const [opened, setOpened] = useState(false)
   const listPosition = useRef(null)
   const selected = useRef(null)
@@ -55,12 +55,21 @@ export default function Pane({ groups, current, choose, small, Compare, Actions 
         <ArrowLeftIcon width={18} aria-hidden="true" /> Back to list
       </button>}
       <header aria-live="polite">
-        <h2>{current.name}{current.ignored && ' · Ignored'}</h2>
+        <div className="pane-student">
+          <h2>{current.name}{current.ignored && ' · Ignored'}</h2>
+          <button className="link-btn" data-inspect onClick={() => inspect(current)}>View progress</button>
+        </div>
         <div className="muted">{current.level} #{current.code} · {current.time} · {current.instructor}</div>
-        <h3>{current.label}</h3>
       </header>
-      <Compare item={current} />
-      <Actions item={current} />
+      <div className="pane-skills">
+        {current.skills.map(skill => (
+          <section key={skill.skillId}>
+            <h3>{skill.skillName}</h3>
+            <Compare skill={skill} />
+          </section>
+        ))}
+      </div>
+      <Actions item={current} showDetails={false} />
     </section>}
   </div>
 }

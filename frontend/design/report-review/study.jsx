@@ -17,18 +17,19 @@ function route(variants) {
   return Object.hasOwn(variants,slug) ? slug : Object.keys(variants)[0]
 }
 
-function Compare({item}) {
+function Compare({item, skill}) {
+  const criteria = skill ? skill.criteria.filter(c => c.matched) : item.criteria
   return <div className="comparison">
-    {item.criteria.map(c => <div key={c.criterionId}>
-      <span>{c.skillName}</span>
+    {criteria.map(c => <div key={c.criterionId}>
+      <span>{skill ? c.label : c.skillName}</span>
       <strong data-tick={c.ticked}><span>{c.ticked && <CheckIcon width={16}/>}</span>
         {c.ticked ? 'Ticked' : 'Blank'}</strong>
-      <span className="muted">{c.successfulMarks}/{c.attempts} marks</span>
+      <span className="muted">{c.successfulMarks}/{skill ? skill.attempts : c.attempts} marks</span>
     </div>)}
   </div>
 }
 
-function Actions({item}) {
+function Actions({item, showDetails = true}) {
   const {preview,inspect,ignore} = useContext(Tools)
   return <div className="actions row">
     {!item.ignored && <>
@@ -36,7 +37,7 @@ function Actions({item}) {
       <button className="demo-btn" data-fix="untick" onClick={() => preview(item,'untick')}>Untick everywhere</button>
     </>}
     <button className="link-btn" data-ignore onClick={() => ignore(item)}>{item.ignored ? 'Restore' : 'Ignore'}</button>
-    <button className="link-btn" data-inspect onClick={() => inspect(item)}>Details</button>
+    {showDetails && <button className="link-btn" data-inspect onClick={() => inspect(item)}>Details</button>}
   </div>
 }
 

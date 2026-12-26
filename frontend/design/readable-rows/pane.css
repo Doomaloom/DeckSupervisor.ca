@@ -25,10 +25,19 @@
 }
 .pane-detail > button { justify-self: start }
 .pane-detail h2 { font-size: 21px }
-.pane-detail h3 { margin-top: 16px; font-size: 17px }
+.pane-student { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 8px }
+.pane-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+}
+.pane-skills section { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 8px }
+.pane-detail h3 { font-size: 17px }
 .pane-detail .comparison { font-size: 15px }
-.pane-detail .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.pane-detail .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 6px }
 .pane-detail .actions button { justify-content: center; min-height: 44px; white-space: normal }
+.pane-detail .actions .demo-btn { padding-inline: 4px; overflow-wrap: anywhere }
+.pane-detail .actions button:only-child { grid-column: 1 / -1; justify-self: start }
 @media (min-width: 901px) {
   .pane-view { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) }
   .pane-detail { position: sticky; top: 12px; max-height: calc(100dvh - 130px); overflow: auto }
