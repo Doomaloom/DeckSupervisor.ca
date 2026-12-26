@@ -1,0 +1,64 @@
+.swimmer-view {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.swimmer-view .sw-nav {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  max-width: 500px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.swimmer-view .sw-nav svg { width: 18px; }
+.swimmer-view .sw-nav select { width: 100%; text-overflow: ellipsis; }
+.swimmer-view .sw-nav button:disabled { opacity: .45; cursor: default; }
+.swimmer-view .sw-heading {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+}
+.swimmer-view .sw-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--skills), minmax(0, 1fr));
+}
+.swimmer-view .sw-columns > * { padding: 10px 16px; }
+.swimmer-view .sw-columns > * + * { border-left: 1px solid var(--line); }
+.swimmer-view .sw-headings {
+  background: var(--wash);
+  border-block: 1px solid var(--line);
+}
+.swimmer-view .sw-issue { padding: 14px 16px; }
+.swimmer-view .sw-issue + .sw-issue { border-top: 1px solid var(--line); }
+.swimmer-view .sw-issue .sw-columns { margin: 8px -16px 12px; }
+.swimmer-view .sw-mark { display: grid; gap: 4px; }
+.swimmer-view .sw-mark strong { display: flex; align-items: center; gap: 7px; }
+.swimmer-view .sw-mark strong span {
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.swimmer-view .sw-mark .sw-ticked span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.swimmer-view .sw-mark svg { width: 100%; stroke-width: 3; }
+@container (min-width: 620px) {
+  .swimmer-view .sw-skill { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@container (max-width: 619px) {
+  .swimmer-view .sw-headings { display: none; }
+  .swimmer-view .sw-issue { border-top: 1px solid var(--line); padding: 12px; }
+  .swimmer-view .sw-issue .sw-columns { margin: 10px 0; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .swimmer-view .sw-issue .sw-columns > * {
+    display: grid;
+    align-content: space-between;
+    gap: 8px;
+    padding: 8px;
+    border: 0;
+    background: var(--wash);
+    border-radius: var(--control);
+    font-size: 14px;
+  }
+}
