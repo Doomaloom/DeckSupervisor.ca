@@ -2,6 +2,7 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import "./SignIn.css";
 import { Link, Navigate } from "react-router-dom";
 
+import brandIcon from "../../../../decksupervisor_logo_512.ico";
 import { useSignInLogic } from "./SignIn.logic";
 function SignInPage() {
     const viewModel = useSignInLogic();
@@ -21,10 +22,7 @@ function SignInPage() {
     return (
         <div id="sign-in-page" data-component="sign-in-page" className="guide-wrap">
             <div className="guide-brand">
-                <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <rect width="28" height="28" rx="6" fill="currentColor" />
-                    <path d="M5 10h13m0-3v6M23 18H10m0-3v6" stroke="var(--on-action)" strokeWidth="2.4" strokeLinecap="round" />
-                </svg>
+                <img src={brandIcon} width="28" height="28" alt="" />
                 DeckSupervisor.ca
             </div>
             <div className="guide-card">
@@ -97,13 +95,6 @@ function GuidePanel({ onCreate, disabled, showConfirmationHint }: {
 }) {
     return (
         <aside className="guide-panel">
-            <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-[.22] pointer-events-none"
-                viewBox="0 0 300 400" preserveAspectRatio="none">
-                <g fill="none" stroke="#8ce5ff">
-                    <path strokeWidth="5" strokeDasharray="10 4" d="M-8 69L308 -42 M-8 106L308 -5 M-8 442L308 331 M-8 405L308 294" />
-                    <path strokeWidth="4" d="M-8 87L96 51M91 37L101 65M308 313L204 349M199 335L209 363" />
-                </g>
-            </svg>
             {onCreate ? (
                 <>
                     <h2>Need an account?</h2>

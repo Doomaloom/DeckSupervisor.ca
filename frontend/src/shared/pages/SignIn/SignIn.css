@@ -18,7 +18,6 @@
     font-weight: 600;
     letter-spacing: -.45px;
 }
-.guide-brand svg { color: var(--accent) }
 .guide-wrap :is(button, a) { cursor: pointer; font-weight: 500 }
 .guide-wrap button:disabled { opacity: .6; cursor: wait }
 .guide-guest, .guide-wrap a, .guide-return button {
@@ -77,10 +76,8 @@
 .guide-return { text-align: center; color: var(--muted); margin: 8px 0 -10px; font-size: 14px }
 .guide-return button { padding: 0 4px }
 .guide-panel {
-    background: linear-gradient(145deg, #00679b, #004873);
+    background: var(--rail);
     color: white;
-    position: relative;
-    overflow: hidden;
     width: 40%;
     display: grid;
     place-items: center;
@@ -88,7 +85,6 @@
     padding: 32px 16px;
     gap: 18px;
 }
-.guide-panel :is(h2, button, ol) { position: relative }
 .guide-panel h2 { font-size: 21px; font-weight: 700; line-height: 1.25 }
 .guide-panel button { min-width: min(190px, 100%); border: 1px solid #cdefff }
 .guide-panel button:hover { background: #ffffff20 }
