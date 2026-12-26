@@ -11,7 +11,7 @@ import HandoffPanel, {
     decryptHandoffPayload,
     encryptHandoffPayload,
 } from "./HandoffPanel";
-import { loadRostersFromWorkspace } from "./rosterSync";
+import { handoffClassesToStudents, loadRostersFromWorkspace } from "./rosterSync";
 
 vi.mock("../../../lib/serverApi", () => ({
     fetchAccountData: vi.fn(),
@@ -130,8 +130,12 @@ describe("HandoffPanel", () => {
                         {
                             class_id: CLASS_ID,
                             code: "101",
-                            level: "Swimmer 1",
-                            students: [{ name: "Secret Swimmer", level: "Swimmer 1", phone: "private contact", medical: "private medical" }, { name: "Waitlisted", level: "Swimmer 1", waitlist: true }] as unknown as import("./HandoffPanel").HandoffRosterClass["students"],
+                            level: "Private Lesson",
+                            students: [
+                                { enrolment_id: "e1", name: "Secret Swimmer", level: "Splash 2A", phone: "private contact", medical: "private medical" },
+                                { enrolment_id: "e2", name: "Sibling", level: "Splash 1", manual: true, booking_id: "e1", phone: "private" },
+                                { name: "Waitlisted", level: "Swimmer 1", waitlist: true },
+                            ] as unknown as import("./HandoffPanel").HandoffRosterClass["students"],
                         },
                     ]}
                 />
@@ -167,7 +171,14 @@ describe("HandoffPanel", () => {
         const uploadedCiphertext = vi.mocked(handoffsApi.storeContent).mock.calls[0][1];
         expect(uploadedCiphertext).not.toContain("Secret Swimmer");
         const decrypted = await decryptHandoffPayload(contentKey, HANDOFF_ID, uploadedCiphertext);
-        expect(decrypted.classes[0].students).toEqual([{ name: "Secret Swimmer", level: "Swimmer 1" }]);
+        expect(decrypted.classes[0].students).toEqual([
+            { enrolment_id: "e1", name: "Secret Swimmer", level: "Splash 2A" },
+            { enrolment_id: "e2", name: "Sibling", level: "Splash 1", manual: true, booking_id: "e1" },
+        ]);
+        expect(handoffClassesToStudents(decrypted.classes)).toMatchObject([
+            { id: "e1", service_name: "Private Lesson", level: "Splash 2A" },
+            { id: "e2", service_name: "Private Lesson", level: "Splash 1", manual: true, booking_id: "e1" },
+        ]);
 
         // Lock clears the displayed one-time ref immediately
         act(() => {

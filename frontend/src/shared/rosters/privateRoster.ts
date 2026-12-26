@@ -19,6 +19,8 @@ export type HandoffClassSnapshot = {
     day?: string;
     students: Array<{
         enrolment_id?: string;
+        manual?: boolean;
+        booking_id?: string;
         name: string;
         level: string;
         waitlist?: boolean;
@@ -63,7 +65,8 @@ export function handoffClassesToStudents(
             phone: "",
             instructor: "",
             level: student.level || cls.level,
-            registered_level: student.level || cls.level,
+            registered_level: student.manual ? cls.level : student.level || cls.level,
+            ...(student.manual ? { manual: true, booking_id: student.booking_id } : {}),
             waitlist: Boolean(student.waitlist),
             class_id: cls.class_id,
             enrolment_id: student.enrolment_id,

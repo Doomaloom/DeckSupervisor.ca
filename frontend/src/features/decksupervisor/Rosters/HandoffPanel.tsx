@@ -1,23 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { registerWorkspaceClass, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
-import { handoffClassesToStudents } from "./rosterSync";
+import { handoffClassesToStudents, type HandoffClassSnapshot } from "./rosterSync";
 
-export type HandoffRosterStudent = {
-    enrolment_id?: string;
-    name: string;
-    level: string;
-    waitlist?: boolean;
-};
-
-export type HandoffRosterClass = {
-    class_id: string;
-    code: string;
-    level: string;
-    time?: string;
-    day?: string;
-    students: HandoffRosterStudent[];
-};
+export type HandoffRosterClass = HandoffClassSnapshot;
+export type HandoffRosterStudent = HandoffRosterClass["students"][number];
 
 export type HandoffPayload = {
     version: 1;
@@ -263,6 +250,7 @@ export default function HandoffPanel({
             ...(cls.day ? { day: cls.day } : {}),
             students: cls.students.filter((student) => !student.waitlist).map((student) => ({
                 ...(student.enrolment_id ? { enrolment_id: student.enrolment_id } : {}),
+                ...(student.manual ? { manual: true, booking_id: student.booking_id } : {}),
                 name: student.name, level: student.level,
             })),
         }));

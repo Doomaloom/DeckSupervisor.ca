@@ -75,7 +75,7 @@ import {
 
 import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft } from "./fullTimeRosterItems";
 
-import type { HandoffPayload } from "./HandoffPanel";
+import type { HandoffPayload, HandoffRosterClass } from "./HandoffPanel";
 
 import {
     loadRostersFromWorkspace,
@@ -1037,34 +1037,20 @@ export function useRostersLogic() {
     };
 
     const handoffClasses = useMemo(() => {
-        const byClass = new Map<
-            string,
-            {
-                class_id: string;
-                code: string;
-                level: string;
-                time: string;
-                day: string;
-                students: Array<{
-                    enrolment_id?: string;
-                    name: string;
-                    level: string;
-                    waitlist?: boolean;
-                }>;
-            }
-        >();
+        const byClass = new Map<string, HandoffRosterClass>();
         for (const s of students) {
             if (!s.class_id) continue;
             const existing = byClass.get(s.class_id) ?? {
                 class_id: s.class_id,
                 code: s.code,
-                level: s.level || s.service_name,
+                level: s.service_name || s.level,
                 time: s.time,
                 day: s.day,
                 students: [],
             };
             existing.students.push({
                 enrolment_id: s.enrolment_id,
+                ...(s.manual ? { manual: true, booking_id: s.booking_id } : {}),
                 name: s.name,
                 level: s.level || s.service_name,
                 waitlist: s.waitlist,

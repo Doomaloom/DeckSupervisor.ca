@@ -277,3 +277,15 @@ it("reads fresh levels and groups if a workspace unlocks under the same session"
     expect(result.current.customRosters[0]).toMatchObject({ serviceName: "After unlock", revision: 4 });
     expect(requests().sort()).toEqual([opening, groups, edits].sort());
 });
+
+it("keeps the private service and family link when preparing a mixed-level handoff", async () => {
+    const original = { ...student, service_name: "Private Lesson" };
+    const sibling = { ...original, id: "added", enrolment_id: "added", manual: true, booking_id: "enrolment" };
+    mocks.workspace.loadRoster.mockResolvedValue({ sessionId: "s", students: [original, sibling] });
+    backend.route(opening, () => jsonResponse({ ...snapshot, edits: levels("Splash 2A") }));
+    const { result } = show();
+    await waitFor(() => expect(result.current.handoffClasses).toMatchObject([{
+        level: "Private Lesson",
+        students: [{ level: "Splash 2A" }, { manual: true, booking_id: "enrolment" }],
+    }]));
+});
