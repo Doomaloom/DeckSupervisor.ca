@@ -5,7 +5,7 @@ import { deriveStudentMatchKey } from "../../../../shared/csv/localRosterCsv";
 import { hasIncompleteRosterImport, loadClassRosterRecord } from "../../../../shared/rosters/privateRoster";
 import { useSessionGeneration } from "../../../../state/api/sessions/sessionsScope";
 import { makeFamilyMember } from "../../../../shared/rosters/privateStudents";
-import { type PrivateStudentActions, isPrivateLesson } from "../privateStudents";
+import { type PrivateStudentActions, isPrivateLesson, withRosterWrite } from "../privateStudents";
 import type { RosterGroup, RosterStudent, SessionCustomRoster } from "../types";
 import { useRosterIdentity } from "./useRosterIdentity";
 
@@ -47,16 +47,15 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             throw new RosterError("This class cannot be edited right now.");
         }
 
-        saving.current = true;
-        setBusy(true);
-        try {
+        const write = async () => {
+            checkScope();
             const record = !isGuest && sessionId && classId
                 ? await loadClassRosterRecord(workspace, sessionId, classId) : undefined;
             checkScope();
             const stored: RosterStudent[] | undefined = isGuest ? getStudentsForDay(selectedDay, sessionId) : record?.payload.students;
             const inClass = (s: RosterStudent) => s.code === original.code && s.class_id === classId;
             const members = stored?.filter(inClass);
-            if (!stored || !members?.some(s => s.id === original.id && !s.manual && !s.waitlist)) {
+            if (!stored || !members?.some(s => s.id === original.id && !s.manual && !s.waitlist && isPrivateLesson(s.service_name))) {
                 throw new RosterError("The roster changed. Reload it and try again.");
             }
 
@@ -100,6 +99,13 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             } else if (isGuest) {
                 setStudentsForDay(selectedDay, apply(stored), sessionId);
             }
+        };
+
+        saving.current = true;
+        setBusy(true);
+        try {
+            if (isGuest || !sessionId) await write();
+            else await withRosterWrite(sessionId, write);
         } catch (error) {
             if (error instanceof RosterError) throw error;
             throw new RosterError("Could not save this student. Check your connection and try again.");

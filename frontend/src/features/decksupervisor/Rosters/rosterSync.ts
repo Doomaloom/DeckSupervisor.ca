@@ -3,6 +3,7 @@ import { enrolmentsApi } from "../../../lib/serverApi";
 import { isTransportFailure } from "../../../lib/http/request";
 import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
 import { normalizeEventId, validateRosterReplacement } from "../../../shared/csv/csvUtils";
+import { withRosterWrite } from "./privateStudents";
 import { isPrivateLesson, retainFamilyMembers } from "../../../shared/rosters/privateStudents";
 import { beginRosterImport, type StoredRosterPayload } from "../../../shared/rosters/privateRoster";
 import { registerWorkspaceClass, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
@@ -131,32 +132,35 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
     const reviewItems = rows.flatMap(row => row.reviewItems);
     options.onStep?.("saving the private workspace");
     if (keys.status === "rejected") throw keys.reason;
-    if (options.previousMembers && options.rosters.some(roster => isPrivateLesson(roster.serviceName))) {
-        const previous = await options.previousMembers();
+    return withRosterWrite(sessionId, async () => {
         assertCurrent();
-        for (const row of rows) {
-            row.students = retainFamilyMembers(row.students, previous.filter(member => member.class_id === row.id));
+        if (options.previousMembers && options.rosters.some(roster => isPrivateLesson(roster.serviceName))) {
+            const previous = await options.previousMembers();
+            assertCurrent();
+            for (const row of rows) {
+                row.students = retainFamilyMembers(row.students, previous.filter(member => member.class_id === row.id));
+            }
         }
-    }
-    const students = rows.flatMap(row => row.students);
-    let handle: RecordHandle | null = null;
-    if (matchOnly) {
-        handle = await saveAssignedClasses(sessionId, rows, workspace, assertCurrent);
-    } else if (!workspace.isLocked) {
-        handle = await workspace.putRoster(sessionId, {
-            sessionId,
-            updatedAt: Date.now(),
-            printRevisions: response.revisions,
-            loadedClassIds: rows.map(row => row.id),
-            students,
-            reviewItems,
-        } satisfies StoredRosterPayload);
-    }
+        const students = rows.flatMap(row => row.students);
+        let handle: RecordHandle | null = null;
+        if (matchOnly) {
+            handle = await saveAssignedClasses(sessionId, rows, workspace, assertCurrent);
+        } else if (!workspace.isLocked) {
+            handle = await workspace.putRoster(sessionId, {
+                sessionId,
+                updatedAt: Date.now(),
+                printRevisions: response.revisions,
+                loadedClassIds: rows.map(row => row.id),
+                students,
+                reviewItems,
+            } satisfies StoredRosterPayload);
+        }
 
-    const setup = includeSetup && !matchOnly && handle
-        ? verifiedSetup(response.setup, sessionId, sessionRevision)
-        : undefined;
-    return { students, reviewItems, handle, setup };
+        const setup = includeSetup && !matchOnly && handle
+            ? verifiedSetup(response.setup, sessionId, sessionRevision)
+            : undefined;
+        return { students, reviewItems, handle, setup };
+    });
 }
 
 function prepareClasses(options: RegistrationOptions, matchOnly: boolean, assertCurrent: () => void) {
