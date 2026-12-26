@@ -4,7 +4,8 @@ import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/st
 import { deriveStudentMatchKey } from "../../../../shared/csv/localRosterCsv";
 import { hasIncompleteRosterImport, loadClassRosterRecord } from "../../../../shared/rosters/privateRoster";
 import { useSessionGeneration } from "../../../../state/api/sessions/sessionsScope";
-import { isPrivateLesson, type PrivateStudentActions } from "../privateStudents";
+import { makeFamilyMember } from "../../../../shared/rosters/privateStudents";
+import { type PrivateStudentActions, isPrivateLesson } from "../privateStudents";
 import type { RosterGroup, RosterStudent, SessionCustomRoster } from "../types";
 import { useRosterIdentity } from "./useRosterIdentity";
 
@@ -19,14 +20,6 @@ type Options = {
 type Change = { name: string; level: string } | { removeId: string };
 
 class RosterError extends Error {}
-
-function makeMember(original: RosterStudent, name: string, level: string, id: string): RosterStudent {
-    const { code, service_name, class_id, class_level, day, time, location, schedule, instructor } = original;
-    return {
-        id, name, level, code, service_name, class_id, class_level, day, time, location, schedule, instructor,
-        phone: "", waitlist: false, manual: true, registered_level: service_name,
-    };
-}
 
 export function usePrivateStudents(options: Options): PrivateStudentActions {
     const { selectedDay, sessionId, canEdit, customRosters, setStudents } = options;
@@ -93,9 +86,9 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
                     checkScope();
                     if (level === roster.level) await rosterEditsApi.clearStudent(classId, id);
                     else await rosterEditsApi.setStudentLevel(classId, id, level);
-                    member = { ...makeMember(original, name, level, id), enrolment_id: id, match_key: key };
+                    member = { ...makeFamilyMember(original, name, level, id), enrolment_id: id, match_key: key };
                 } else {
-                    member = makeMember(original, name, level, crypto.randomUUID());
+                    member = makeFamilyMember(original, name, level, crypto.randomUUID());
                 }
                 apply = rows => [...rows, member];
             }

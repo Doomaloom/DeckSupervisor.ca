@@ -91,6 +91,12 @@ export function beginRosterImport(sessionId: string) {
     const token = Date.now() + "-" + ++sequence;
     setStoredItem(key, token);
     return {
+        // An interrupted import cannot certify readiness. Its linked family
+        // members can still be reconciled against a successful replacement.
+        async previousMembers(workspace: WorkspaceReader) {
+            const previous = await readSessionRosters({ sessionId, workspace }, token);
+            return previous?.students.filter(student => student.manual) ?? [];
+        },
         finish() {
             if (getStoredItem(key) !== token) throw new Error("Another import started. Reload the latest roster.");
             removeStoredItem(key);
@@ -120,8 +126,9 @@ async function readRoster(workspace: WorkspaceReader, sessionId: string, handle:
     }
 }
 
-async function latestRosterRecords(workspace: WorkspaceReader, sessionId: string, classId?: string) {
-    if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
+async function latestRosterRecords(workspace: WorkspaceReader, sessionId: string, classId?: string, importToken: string | null = null) {
+    const canRead = () => !workspace.isLocked && getStoredItem(importKey(sessionId)) === importToken;
+    if (!canRead()) return null;
 
     const handles = (await workspace.listRosterHandles(sessionId)).filter(handle =>
         !classId || handle.workId === sessionId || handle.workId === classId);
@@ -129,7 +136,7 @@ async function latestRosterRecords(workspace: WorkspaceReader, sessionId: string
     for (let start = 0; start < handles.length; start += ROSTERS_PER_READ) {
         const batch = handles.slice(start, start + ROSTERS_PER_READ);
         const payloads = await Promise.all(batch.map(handle => readRoster(workspace, sessionId, handle)));
-        if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
+        if (!canRead()) return null;
 
         // For versions of the same record, a timestamp tie goes to the last
         // handle listed, regardless of which read finished first.
@@ -156,13 +163,19 @@ export async function loadClassRosterRecord(workspace: WorkspaceReader, sessionI
     return handoff && (!session || handoff.payload.updatedAt > session.payload.updatedAt) ? handoff : session;
 }
 
-export async function loadRostersFromWorkspace(params: {
+type ReadSessionOptions = {
     sessionId: string;
     requireSessionRecord?: boolean;
     workspace: WorkspaceReader;
-}): Promise<StoredRosterPayload | null> {
+};
+
+export function loadRostersFromWorkspace(params: ReadSessionOptions) {
+    return readSessionRosters(params);
+}
+
+async function readSessionRosters(params: ReadSessionOptions, importToken?: string): Promise<StoredRosterPayload | null> {
     const { sessionId, workspace, requireSessionRecord } = params;
-    const records = await latestRosterRecords(workspace, sessionId);
+    const records = await latestRosterRecords(workspace, sessionId, undefined, importToken);
     if (!records) return null;
     const latestById = new Map([...records].map(([id, record]) => [id, record.payload]));
 

@@ -7,6 +7,4 @@ export type PrivateStudentActions = {
     remove: (roster: RosterGroup, student: Student) => Promise<void>;
 };
 
-export function isPrivateLesson(serviceName: string) {
-    return /\b(splash)?private\b/i.test(serviceName) && !/\b(semi|group)\b/i.test(serviceName);
-}
+export { isPrivateLesson } from "../../../shared/rosters/privateStudents";

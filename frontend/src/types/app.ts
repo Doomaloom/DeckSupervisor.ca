@@ -42,6 +42,7 @@ export type InstructorCourseConfig = {
 export type Student = {
     id: string;
     manual?: boolean;
+    booking_id?: string;
     service_name: string;
     code: string;
     day: string;

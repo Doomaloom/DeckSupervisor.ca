@@ -3,6 +3,7 @@ import { enrolmentsApi } from "../../../lib/serverApi";
 import { isTransportFailure } from "../../../lib/http/request";
 import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
 import { normalizeEventId, validateRosterReplacement } from "../../../shared/csv/csvUtils";
+import { isPrivateLesson, retainFamilyMembers } from "../../../shared/rosters/privateStudents";
 import { beginRosterImport, type StoredRosterPayload } from "../../../shared/rosters/privateRoster";
 import { registerWorkspaceClass, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
 import type { RecordHandle } from "../../../platform/private-workspace";
@@ -50,6 +51,7 @@ export async function commitCsvImport(
                 prepareRosterKeys: workspace.prepareRosterKeys,
                 isLocked: false,
             },
+            previousMembers: () => marker.previousMembers({ ...workspace, isLocked: false }),
             shouldContinue: () => { prepared.check(); return true; },
             onStep: value => { step = value; },
         });
@@ -80,6 +82,7 @@ type RegistrationOptions = {
     includeSetup?: boolean;
     onStep?: (step: string) => void;
     shouldContinue?: () => boolean;
+    previousMembers?: () => Promise<RosterStudent[]>;
 };
 
 type RegistrationResult = {
@@ -125,10 +128,17 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
     if (!matchOnly && !response.revisions) throw new Error("Missing print revisions.");
 
     assertCurrent();
-    const students = rows.flatMap(row => row.students);
     const reviewItems = rows.flatMap(row => row.reviewItems);
     options.onStep?.("saving the private workspace");
     if (keys.status === "rejected") throw keys.reason;
+    if (options.previousMembers && options.rosters.some(roster => isPrivateLesson(roster.serviceName))) {
+        const previous = await options.previousMembers();
+        assertCurrent();
+        for (const row of rows) {
+            row.students = retainFamilyMembers(row.students, previous.filter(member => member.class_id === row.id));
+        }
+    }
+    const students = rows.flatMap(row => row.students);
     let handle: RecordHandle | null = null;
     if (matchOnly) {
         handle = await saveAssignedClasses(sessionId, rows, workspace, assertCurrent);
