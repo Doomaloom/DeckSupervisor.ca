@@ -136,6 +136,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("supervisor results", () => {
     it("requests all authorized classes in one read and joins private names locally", async () => {
         render(<SupervisorResults />);
+        fireEvent.click(await screen.findByRole("button", { name: "Attendance and skills" }));
         expect(await screen.findByText("First swimmer")).toBeVisible();
         expect(screen.getByText("Second swimmer")).toBeVisible();
         expectOpening(["c1", "c2"]);
@@ -146,6 +147,7 @@ describe("supervisor results", () => {
         const takeResults = vi.fn(() => ({ registry: registry("s1"), current: page }));
         mocks.current.detail = { takeResults };
         render(<SupervisorResults />);
+        fireEvent.click(await screen.findByRole("button", { name: "Attendance and skills" }));
         expect(await screen.findByText("First swimmer")).toBeVisible();
         expect(takeResults).toHaveBeenCalledTimes(1);
         expect(backend.calls).toEqual([]);
@@ -273,7 +275,7 @@ describe("instructor attendance and results", () => {
 describe.each([
     ["instructor", InstructorResults],
     ["supervisor", SupervisorResults],
-] as const)("%s workspace identity", (_role, Entry) => {
+] as const)("%s workspace identity", (role, Entry) => {
     it("reuses the same identity, reloads after account or session changes and drops a late private roster", async () => {
         const delayed = gate<{ students: ReturnType<typeof localStudent>[] }>();
         mocks.roster.mockReturnValueOnce(delayed.promise);
@@ -285,6 +287,9 @@ describe.each([
         mocks.auth.user = { id: "user-b" };
         mocks.workspace.accountId = "user-b";
         rerender(<Entry />);
+        if (role === "supervisor") {
+            fireEvent.click(await screen.findByRole("button", { name: "Attendance and skills" }));
+        }
         expect(await screen.findByText("First swimmer")).toBeVisible();
         expect(backend.callsTo(identities("s1"))).toHaveLength(2);
         await act(async () => delayed.release({ students: [localStudent("c1", "Old account swimmer")] }));

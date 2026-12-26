@@ -62,7 +62,9 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
                 </DayProvider>
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
-        const title = device ? "Device Exports" : "Attendance and results";
+        const title = device ? "Device Exports" : path === "/results"
+            ? "Report card inconsistencies"
+            : "Attendance and results";
         expect(await screen.findByRole("heading", { name: title })).toBeVisible();
         expect(screen.queryByLabelText("Account password")).toBeNull();
         expect(screen.queryByRole("button", { name: /lock workspace/i })).toBeNull();
