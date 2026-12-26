@@ -1,0 +1,72 @@
+.roll-filters,.roll-layout {
+  display:grid;
+  gap:16px;
+  align-items:start;
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.roll-filters {
+  grid-template-columns:minmax(0, 1fr) minmax(135px, 24%);
+  margin-bottom:16px;
+}
+.roll-filters .field,.roll-filters select { min-width:0; width:100% }
+.roll-mobile { grid-template-columns:minmax(0, 1fr) }
+.roll-view .roll-between { justify-content:space-between }
+.roll-card { padding:18px }
+.roll-card progress {
+  width:100%;
+  height:10px;
+  margin:16px 0 6px;
+  accent-color:var(--accent);
+}
+.roll-summary { font-size:14px }
+.roll-person { text-align:center; padding:28px 0 }
+.roll-person h3 { font-size:26px; margin:6px 0 12px; overflow-wrap:anywhere }
+.roll-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+.roll-actions button {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  min-height:52px;
+  font-weight:500;
+  border-radius:var(--control);
+  border:1px solid var(--border);
+}
+.roll-actions svg { width:22px; stroke-width:2 }
+.roll-actions [data-mark] { min-height:80px; flex-direction:column; border-color:currentColor }
+.roll-actions [data-mark=present],.roll-present { color:var(--success) }
+.roll-actions [data-mark=absent],.roll-absent { color:var(--danger) }
+.roll-actions [aria-pressed=true] { box-shadow:inset 0 0 0 2px currentColor; background:var(--wash) }
+.roll-actions button:last-child { grid-column:1/-1 }
+.roll-actions button:hover,.roll-line:hover { background:var(--wash) }
+.roll-footer { margin-top:8px }
+.roll-footer button,.roll-review button,.roll-mobile .roll-line button { min-height:44px }
+.roll-review { display:grid; gap:10px }
+.roll-review h3 { margin:16px 0 2px }
+.roll-list > .row { padding:16px }
+.roll-line {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  border-top:1px solid var(--line);
+  padding:0 12px;
+  border-left:3px solid transparent;
+}
+.roll-current { border-left-color:var(--accent); background:var(--wash) }
+.roll-name {
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+  text-align:left;
+  padding:9px 0;
+  font-size:14px;
+  font-weight:500;
+}
+.roll-name:hover { text-decoration:underline }
+.roll-name span { display:block; text-transform:capitalize; font-size:13px; margin-top:2px }
+.roll-unmarked { color:var(--muted) }
+@media(max-width:560px) {
+  .roll-filters { grid-template-columns:minmax(0,1fr); gap:10px }
+  .roll-card { padding:14px }
+  .roll-person { padding:18px 0 }
+}
