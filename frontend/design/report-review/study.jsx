@@ -102,7 +102,8 @@ export function Study({variants, rowsOnly = false, studyName = "Supervisor previ
   }
   function advance(item, next, message) {
     const index = items.findIndex(i => i.id === item.id)
-    const sibling = active === 'swimmer' && items.find(i => i.enrollmentId === item.enrollmentId && i.id !== item.id)
+    const reviewByStudent = active === 'swimmer' || active === 'pane'
+    const sibling = reviewByStudent && items.find(i => i.enrollmentId === item.enrollmentId && i.id !== item.id)
     choose(sibling?.id ?? items[index+1]?.id ?? items[index-1]?.id)
     setEdits({...edits,[active]:[...history,{...next, previousId:item.id, wasIgnored:item.ignored}]})
     notify({message})

@@ -19,7 +19,7 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
   const detail = useRef(null)
   const detailOnly = small && opened
 
-  const classes = classes.map(({ group, students }) => ({ group, students: byStudent(group.items) }))
+  const classes = groups.map(group => ({ group, students: byStudent(group.items) }))
   const reviews = classes.find(({ group }) => group.classId === current.classId)
     .students.get(current.enrollmentId)
 

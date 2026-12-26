@@ -10,4 +10,4 @@ Each design keeps the same instructor selection and shows issues by class in sch
 | Pairs | See the checked and blank skills on consecutive lines before opening actions. |
 | Names | Read each swimmer’s name once, then expand any of their flagged criteria. |
 | Classes | Open one class at a time while keeping the other class totals visible. |
-| Pane | Keep the list in place while reviewing a selected issue beside it. On a phone, return to the list with Back. |
+| Pane | Select a swimmer once to see a card for each inconsistency. Resolve or ignore cards individually. On a phone, return to the list with Back. |
