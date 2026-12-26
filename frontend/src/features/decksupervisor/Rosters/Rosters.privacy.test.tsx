@@ -181,7 +181,6 @@ describe("Rosters privacy & FD-39 flows", () => {
     it("applies session assignments when local swimmers arrive after metadata", async () => {
         const { result } = renderHook(() => useRosterData("Sa", SESSION_ID, authState.detail), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.verified).toBe(true));
-        expect(result.current.metadataSessionId).toBe(SESSION_ID);
         const swimmer: RosterStudent = {
             id: "late", code: "00101", service_name: "Swimmer 1", level: "Swimmer 1",
             day: "Sa", time: "09:00-09:30", location: "Pool", schedule: "Sa",

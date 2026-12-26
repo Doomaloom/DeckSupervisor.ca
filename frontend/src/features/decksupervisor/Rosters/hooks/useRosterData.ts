@@ -120,13 +120,12 @@ export function useRosterData(
             .map((cls) => ({ ...cls, id: cls.id! }));
         return {
             instructors,
-            classes,
             names: new Map(instructors.map((i) => [i.id, i.display_name.trim()])),
             byId: new Map(classes.map((cls) => [cls.id, cls])),
             byCode: new Map(classes.map((cls) => [normalizeEventId(cls.code), cls])),
         };
     }, [verifiedDetail, sessionId, coveringSupervisor]);
-    const { instructors: sessionInstructors, classes: serverClasses } = metadata;
+    const { instructors: sessionInstructors } = metadata;
     // Resolve assignments before applying enrolment edits. A local record can
     // outlive a class. A subsequent authorized CSV can also add new classes.
     const restrictClasses = opening || coveringSupervisor;
@@ -169,15 +168,7 @@ export function useRosterData(
 
     const studentsRef = useRef(students);
     studentsRef.current = students;
-    // Reimporting the same bookings can replace saved working levels with
-    // raw CSV values even when every swimmer ID, including additions, survives.
-    const [importVersion, setImportVersion] = useState(0);
-    const replaceImportedStudents = (rows: RosterStudent[]) => {
-        setStudents(rows);
-        setImportVersion(version => version + 1);
-    };
-    const rosterKey = useMemo(() => students.length
-        ? importVersion + ":" + students.map(student => student.id).join("|") : "", [students, importVersion]);
+    const rosterKey = useMemo(() => students.map(student => student.id).join("|"), [students]);
     useEffect(() => {
         appliedEditsKey.current = "";
     }, [generation, guest, accountId]);
@@ -260,13 +251,10 @@ export function useRosterData(
         openingFailed,
         students: verified ? students : [],
         setStudents,
-        replaceImportedStudents,
         rosters,
         instructorOptions,
         reviewItems: verified ? reviewItems : [],
         setReviewItems,
-        serverClasses: metadataSessionId === sessionId ? serverClasses : [],
-        metadataSessionId,
         sessionInstructors: metadataSessionId === sessionId ? sessionInstructors : [],
         sessionAccess: metadataSessionId === sessionId ? sessionAccess : null,
     };
