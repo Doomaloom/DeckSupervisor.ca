@@ -7,7 +7,7 @@ The supervisor opens directly to discrepancies between repeated criteria on a sw
 | Design | Review workflow |
 | --- | --- |
 | Inbox | Select an issue and compare marks beside the list. On a phone, return to the list from the detail screen. |
-| Rows | Group by instructor (`#rows`) or class in schedule order (`#rows/class`). Switching groups keeps filters and corrections. Expand a row for actions. |
+| Rows | Filter by instructor. Issues always appear by class in schedule order. Expand a row for actions. Both `#rows` and `#rows/class` open this view. |
 | Swimmer | Finish the flagged sections of one swimmer’s card before moving to the next. |
 | Patterns | Find repeated discrepancies by level and wording, then decide each swimmer’s case individually. |
 | Focus | Compare the effects of the two possible corrections for one discrepancy at a time. |

@@ -72,13 +72,11 @@
     color: var(--accent);
 }
 
-.rows-view .rows-swimmer,
 .rows-view .rows-skills {
     display: grid;
     gap: 3px;
 }
 
-.rows-view .rows-swimmer span,
 .rows-view .rows-skill span:last-child {
     color: var(--muted);
     font-size: 13px;
@@ -135,11 +133,7 @@
     }
 
     .rows-view .rows-swimmer {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 3px 10px;
         padding-right: 26px;
-        align-items: baseline;
     }
 
     .rows-view .rows-skills strong {

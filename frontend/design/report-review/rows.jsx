@@ -19,7 +19,7 @@ function SkillColumn({ criteria, ticked }) {
     )
 }
 
-function ReviewRow({ item, selected, choose, Actions, byClass }) {
+function ReviewRow({ item, selected, choose, Actions }) {
     const [collapsed, setCollapsed] = useState(false)
     useEffect(() => {
         if (!selected) setCollapsed(false)
@@ -34,13 +34,7 @@ function ReviewRow({ item, selected, choose, Actions, byClass }) {
                     setCollapsed(open)
                     if (!selected) choose(item.id)
                 }}>
-                <span className="rows-swimmer">
-                    <strong>{item.name}</strong>
-                    {!byClass && <>
-                        <span>{item.level} · {item.code}</span>
-                        <span>{item.time}</span>
-                    </>}
-                </span>
+                <strong className="rows-swimmer">{item.name}</strong>
                 <span className="rows-criterion">
                     {item.ignored && <strong>Ignored</strong>}
                     {item.label}
@@ -54,10 +48,10 @@ function ReviewRow({ item, selected, choose, Actions, byClass }) {
     )
 }
 
-export default function Concept({ items, choose, current, Actions, byClass = false }) {
+export default function Concept({ items, choose, current, Actions }) {
     const groups = new Map()
     for (const item of items) {
-        const key = byClass ? item.classId : item.instructor
+        const key = item.classId
         if (!groups.has(key)) groups.set(key, [])
         groups.get(key).push(item)
     }
@@ -67,22 +61,20 @@ export default function Concept({ items, choose, current, Actions, byClass = fal
             {Array.from(groups, ([key, cases]) => (
                 <section className="panel" key={key}>
                     <h2>
-                        {byClass ? (
-                            <strong className="rows-class">
-                                {cases[0].level} #{cases[0].code}
-                                <span>{cases[0].time} · {cases[0].instructor}</span>
-                            </strong>
-                        ) : key}
+                        <strong className="rows-class">
+                            {cases[0].level} #{cases[0].code}
+                            <span>{cases[0].time} · {cases[0].instructor}</span>
+                        </strong>
                         <span>{cases.length} {cases.length === 1 ? 'issue' : 'issues'}</span>
                     </h2>
                     <div className="rows-grid rows-head" aria-hidden="true">
-                        <span>{byClass ? 'Swimmer' : 'Swimmer / class'}</span>
+                        <span>Swimmer</span>
                         <span>Repeated criterion</span>
                         <span>Checked skills</span>
                         <span>Blank skills</span>
                     </div>
                     {cases.map(item => (
-                        <ReviewRow key={item.id} byClass={byClass}
+                        <ReviewRow key={item.id}
                             item={item} selected={current.id === item.id} choose={choose} Actions={Actions} />
                     ))}
                 </section>

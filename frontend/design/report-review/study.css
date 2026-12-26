@@ -3,15 +3,7 @@
 .demo-header .muted { margin-top:4px }
 .demo-header b { color:var(--ink);font-weight:600 }
 .demo-btn { min-height:38px;padding:6px 12px }
-.review-toolbar { display:flex;flex-wrap:wrap;gap:12px }
-.grouping { display:flex;align-items:center;font-size:14px }
-.grouping span { margin-right:10px;color:var(--muted) }
-.grouping a { display:grid;place-items:center;min-height:40px;padding:6px 12px;background:white;border:1px solid var(--border);font-weight:500;color:var(--accent) }
-.grouping a:first-of-type { border-radius:var(--control) 0 0 var(--control) }
-.grouping a:last-of-type { border-radius:0 var(--control) var(--control) 0;border-left:0 }
-.grouping a:hover { background:var(--wash) }
-.grouping a[aria-current] { color:white;background:var(--accent);border-color:var(--accent) }
-.filters { flex:1 1 500px;min-width:0;display:grid;grid-template-columns:minmax(150px,1fr) minmax(200px,2fr) auto;gap:12px }
+.filters { display:grid;grid-template-columns:minmax(150px,1fr) minmax(200px,2fr) auto;gap:12px }
 .filters label { position:relative;display:flex;align-items:center;min-width:0 }
 .filters svg { position:absolute;left:12px;color:var(--muted) }
 .filters select,.lookup select,input[type=search] { background:white;border:1px solid var(--border);color:var(--ink);font-size:14px;border-radius:var(--control);padding:7px 10px;min-width:0;width:100%;height:40px }
@@ -42,15 +34,12 @@
   .comparison>div>span:first-child { grid-column:1/-1;font-weight:500 }
 }
 @media(max-width:900px){
-  .demo-btn,.filters select,.filters input[type=search],.lookup select,.grouping a { min-height:44px }
+  .demo-btn,.filters select,.filters input[type=search],.lookup select { min-height:44px }
   .demo-paper { gap:12px }
 }
 @media(max-width:660px){
   .demo-header { display:flex;gap:3px }
   .demo-header>.row { width:100%;justify-content:space-between }
-  .review-toolbar { gap:8px }
-  .grouping { width:100% }
-  .grouping a { flex:1 }
   .filters { grid-template-columns:1fr auto;gap:8px }
   .filters label { grid-row:2;grid-column:1/-1 }
   .actions { gap:6px }

@@ -23,8 +23,8 @@ const start = {people:makeSession(), ignored:[]}
 const instructors = [...new Set(start.people.map(p => p.instructor))]
 function route() {
   const slug = location.hash.slice(1)
-  if (slug === 'rows/class') return {active:'rows', byClass:true}
-  return {active:Object.hasOwn(variants,slug) ? slug : 'inbox', byClass:false}
+  if (slug === 'rows/class') return 'rows'
+  return Object.hasOwn(variants,slug) ? slug : 'inbox'
 }
 
 function Compare({item}) {
@@ -51,7 +51,7 @@ function Actions({item}) {
 }
 
 function Study() {
-  const [{active,byClass},setRoute] = useState(route)
+  const [active,setActive] = useState(route)
   const [small,setSmall] = useState(narrow.matches)
   const [version,refresh] = useState(0)
   const [edits, setEdits] = useState(() => Object.fromEntries(Object.keys(variants).map(k => [k,[start]])))
@@ -67,8 +67,6 @@ function Study() {
   const matches = cases.filter(c => (!teacher || c.instructor === teacher) &&
     [c.name,c.code,c.level,c.label,c.instructor].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const items = matches.filter(c => c.ignored === ignoredOnly)
-  // Cases already follow the class schedule. Advance in band order in either view.
-  if (active === 'rows' && !byClass) items.sort((a,b) => instructors.indexOf(a.instructor) - instructors.indexOf(b.instructor))
   const pending = matches.filter(c => !c.ignored)
   const current = items.find(c => c.id === selected) ?? items[0]
   const Concept = variants[active][1]
@@ -76,9 +74,9 @@ function Study() {
     const resize = () => setSmall(narrow.matches)
     const change = () => {
       const next = route()
-      setRoute(next)
+      setActive(next)
       open(null)
-      if (next.active !== active) {
+      if (next !== active) {
         clearFilters()
         notify(null)
       }
@@ -90,7 +88,7 @@ function Study() {
       window.removeEventListener('hashchange',change)
     }
   },[active])
-  useLayoutEffect(() => {document.getElementById('main').scrollTop = 0}, [active,byClass,version])
+  useLayoutEffect(() => {document.getElementById('main').scrollTop = 0}, [active,version])
   useEffect(() => {
     if (!notice) return
     const timeout = setTimeout(() => notify(null), 2100)
@@ -146,27 +144,20 @@ function Study() {
       </div>}
       actions={<button className="link-btn" onClick={() => tools.inspect()}>Attendance and skills</button>}
       undo={history.length > 1 ? undo : null} feedback={notice?.message}>
-      <div className="review-toolbar">
-        {active === 'rows' && <nav className="grouping" aria-label="Group issues by">
-          <span>Group by</span>
-          <a href="#rows" aria-current={!byClass ? 'true' : undefined}>Instructor</a>
-          <a href="#rows/class" aria-current={byClass ? 'true' : undefined}>Class</a>
-        </nav>}
-        <div className="filters">
-          <select aria-label="Instructor" value={teacher} onChange={e => filter(e.target.value)}>
-            <option value="">All instructors</option>
-            {instructors.map(t => <option key={t}>{t}</option>)}
-          </select>
-          <label><MagnifyingGlassIcon aria-hidden width={18}/>
-            <input type="search" aria-label="Search inconsistencies" placeholder="Swimmer, class or criterion"
-              value={query} onChange={e => search(e.target.value)}/>
-          </label>
-          <button className="demo-btn" aria-pressed={ignoredOnly} onClick={() => toggle(!ignoredOnly)}>
-            {ignoredOnly ? 'Back to review' : 'Ignored ('+(matches.length-pending.length)+')'}
-          </button>
-        </div>
+      <div className="filters">
+        <select aria-label="Instructor" value={teacher} onChange={e => filter(e.target.value)}>
+          <option value="">All instructors</option>
+          {instructors.map(t => <option key={t}>{t}</option>)}
+        </select>
+        <label><MagnifyingGlassIcon aria-hidden width={18}/>
+          <input type="search" aria-label="Search inconsistencies" placeholder="Swimmer, class or criterion"
+            value={query} onChange={e => search(e.target.value)}/>
+        </label>
+        <button className="demo-btn" aria-pressed={ignoredOnly} onClick={() => toggle(!ignoredOnly)}>
+          {ignoredOnly ? 'Back to review' : 'Ignored ('+(matches.length-pending.length)+')'}
+        </button>
       </div>
-      {current ? <Concept key={active+version} {...{items,current,choose,small,Compare,Actions,byClass}} {...tools}/>
+      {current ? <Concept key={active+version} {...{items,current,choose,small,Compare,Actions}} {...tools}/>
         : <section className="panel no-items">
             <h2>{ignoredOnly ? 'No ignored items' : teacher || query ? 'No matching inconsistencies' : 'Review complete'}</h2>
             {ignoredOnly || teacher || query ? <button className="link-btn" onClick={clearFilters}>Show all pending items</button>
