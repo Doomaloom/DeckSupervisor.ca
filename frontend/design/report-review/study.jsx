@@ -64,8 +64,10 @@ function Study() {
   const history = edits[active]
   const snapshot = history.at(-1)
   const cases = useMemo(() => casesFor(snapshot), [snapshot])
+  const canSearch = active !== 'rows'
+  const term = canSearch ? query.trim().toLowerCase() : ''
   const matches = cases.filter(c => (!teacher || c.instructor === teacher) &&
-    [c.name,c.code,c.level,c.label,c.instructor].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    (!term || [c.name,c.code,c.level,c.label,c.instructor].join(' ').toLowerCase().includes(term)))
   const items = matches.filter(c => c.ignored === ignoredOnly)
   const pending = matches.filter(c => !c.ignored)
   const current = items.find(c => c.id === selected) ?? items[0]
@@ -144,23 +146,23 @@ function Study() {
       </div>}
       actions={<button className="link-btn" onClick={() => tools.inspect()}>Attendance and skills</button>}
       undo={history.length > 1 ? undo : null} feedback={notice?.message}>
-      <div className="filters">
+      <div className={canSearch ? 'filters' : 'filters instructor-only'}>
         <select aria-label="Instructor" value={teacher} onChange={e => filter(e.target.value)}>
           <option value="">All instructors</option>
           {instructors.map(t => <option key={t}>{t}</option>)}
         </select>
-        <label><MagnifyingGlassIcon aria-hidden width={18}/>
+        {canSearch && <label><MagnifyingGlassIcon aria-hidden width={18}/>
           <input type="search" aria-label="Search inconsistencies" placeholder="Swimmer, class or criterion"
             value={query} onChange={e => search(e.target.value)}/>
-        </label>
+        </label>}
         <button className="demo-btn" aria-pressed={ignoredOnly} onClick={() => toggle(!ignoredOnly)}>
           {ignoredOnly ? 'Back to review' : 'Ignored ('+(matches.length-pending.length)+')'}
         </button>
       </div>
       {current ? <Concept key={active+version} {...{items,current,choose,small,Compare,Actions}} {...tools}/>
         : <section className="panel no-items">
-            <h2>{ignoredOnly ? 'No ignored items' : teacher || query ? 'No matching inconsistencies' : 'Review complete'}</h2>
-            {ignoredOnly || teacher || query ? <button className="link-btn" onClick={clearFilters}>Show all pending items</button>
+            <h2>{ignoredOnly ? 'No ignored items' : teacher || term ? 'No matching inconsistencies' : 'Review complete'}</h2>
+            {ignoredOnly || teacher || term ? <button className="link-btn" onClick={clearFilters}>Show all pending items</button>
               : <p>All flagged report cards have been reviewed. Ignored items stay unchanged.</p>}
           </section>}
     </Shell>

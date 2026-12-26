@@ -14,4 +14,4 @@ The supervisor opens directly to discrepancies between repeated criteria on a sw
 
 All designs start with separate copies of the same fictional session. The app’s `findOddities` and `planOddityFix` functions calculate discrepancies and propose corrections. Applying a correction recalculates the swimmer’s report card from simulated attempts in memory. Ignore leaves the marks intact. Reset restores the current design. Reloading restores every design.
 
-Try Avery Chen’s rhythmic kick, Clara Scott’s two mismatches or a search for class 3044. Use **Attendance and skills** for read-only lookup across all 72 swimmers, including cards with no flags. The app sidebar supplies context only.
+Try Avery Chen’s rhythmic kick, Clara Scott’s two mismatches or a search for class 3044 in Inbox. Use **Attendance and skills** for read-only lookup across all 72 swimmers, including cards with no flags. The app sidebar supplies context only.
