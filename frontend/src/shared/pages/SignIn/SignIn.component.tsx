@@ -22,7 +22,21 @@ function SignInPage() {
     return (
         <div id="sign-in-page" data-component="sign-in-page" className="guide-wrap">
             <div className="guide-brand">
-                <img src={brandIcon} width="28" height="28" alt="" />
+                <svg width="34" height="34" aria-hidden="true">
+                    <defs>
+                        <filter id="sign-in-logo" colorInterpolationFilters="sRGB">
+                            {/* Map the favicon's blue background (red below 51) to transparent and white to opaque. */}
+                            <feColorMatrix type="matrix" values="
+                                0 0 0 0 0
+                                0 0 0 0 0
+                                0 0 0 0 0
+                                1.25 0 0 0 -0.25" result="lines" />
+                            <feFlood floodColor="var(--accent)" />
+                            <feComposite in2="lines" operator="in" />
+                        </filter>
+                    </defs>
+                    <image href={brandIcon} width="100%" height="100%" filter="url(#sign-in-logo)" />
+                </svg>
                 DeckSupervisor.ca
             </div>
             <div className="guide-card">
