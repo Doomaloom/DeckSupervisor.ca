@@ -6,6 +6,7 @@ import { FakeLocks } from "../../../../platform/private-workspace/testing/fakeBr
 import { makeFamilyMember } from "../../../../shared/rosters/privateStudents";
 import { gate } from "../../../../test/fakeBackend";
 import type { RosterStudent } from "../types";
+import { useRosterEdits } from "./useRosterEdits";
 import { usePrivateStudents } from "./usePrivateStudents";
 
 const workspace = vi.hoisted(() => ({
@@ -38,8 +39,9 @@ function setup() {
     return renderHook(() => {
         const [students, setStudents] = useState(stored);
         const options = { sessionId: "session", selectedDay: "Sa", canEdit: true, setStudents };
-        const actions = usePrivateStudents({ ...options, customRosters: [] });
-        return { actions, students };
+        const edits = useRosterEdits({ ...options, students, currentUserId: "user" });
+        const actions = usePrivateStudents({ ...options, customRosters: [], hasPendingLevelChange: edits.hasPendingLevelChange });
+        return { actions, students, edits };
     });
 }
 
@@ -63,4 +65,24 @@ it.each([true, false])("preserves simultaneous saves to different classes (Web L
     });
     expect(stored.map(s => s.id)).toEqual(["one", "two", "sibling", "first-added", "second-added"]);
     if (locks) expect(locks.requests).toEqual(["roster-write:session", "roster-write:session"]);
+});
+
+it("protects a swimmer through an in-flight edit and failure until Retry succeeds", async () => {
+    const { result } = setup();
+    const wait = gate<void>();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const save = vi.spyOn(rosterEditsApi, "setStudentLevel").mockReturnValueOnce(wait.promise).mockResolvedValue(undefined);
+    const remove = () => result.current.actions.remove(roster(original), member);
+    act(() => result.current.edits.handleStudentLevelChange(member.id, "Splash 3"));
+    await act(async () => { await expect(remove()).rejects.toThrow("level changes"); });
+    await act(async () => wait.fail(new Error("offline")));
+    expect(result.current.edits.saveStates[original.code].failures).toHaveLength(1);
+    await act(async () => { await expect(remove()).rejects.toThrow("retry failed changes"); });
+    expect(workspace.updateRecord).not.toHaveBeenCalled();
+
+    await act(async () => result.current.edits.retrySave(original.code, member.id));
+    await act(async () => { await remove(); });
+    expect(stored).toEqual([original, other]);
+    act(() => result.current.edits.retrySave(original.code, member.id));
+    expect(save).toHaveBeenCalledTimes(2);
 });

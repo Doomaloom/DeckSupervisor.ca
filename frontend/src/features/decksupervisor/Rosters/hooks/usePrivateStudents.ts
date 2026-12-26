@@ -14,6 +14,7 @@ type Options = {
     sessionId?: string;
     canEdit: boolean;
     customRosters: SessionCustomRoster[];
+    hasPendingLevelChange: (code: string, studentId: string) => boolean;
     setStudents: Dispatch<SetStateAction<RosterStudent[]>>;
 };
 
@@ -63,6 +64,9 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             if ("removeId" in change) {
                 const student = members.find(s => s.id === change.removeId && s.manual);
                 if (!student) throw new RosterError("Only manually added students can be removed.");
+                if (options.hasPendingLevelChange(original.code, student.id)) {
+                    throw new RosterError("Wait for level changes to save or retry failed changes before removing this student.");
+                }
                 const group = customRosters.find(g => g.studentIds.includes(student.id));
                 if (group) throw new RosterError("Remove this student from " + group.serviceName + " in Custom Rosters first.");
                 apply = rows => rows.filter(s => !(inClass(s) && s.manual && s.id === student.id));

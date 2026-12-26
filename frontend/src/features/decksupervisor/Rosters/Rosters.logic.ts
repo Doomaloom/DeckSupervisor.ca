@@ -250,6 +250,7 @@ export function useRostersLogic() {
         handleStudentLevelChange,
         saveStates,
         retrySave,
+        hasPendingLevelChange,
     } = useRosterEdits({
         selectedDay: selectedDay ?? "",
         students,
@@ -263,6 +264,7 @@ export function useRostersLogic() {
         sessionId: sessionId ?? undefined,
         setStudents,
         customRosters,
+        hasPendingLevelChange,
         canEdit: canEditRosters && !localUploadBusy && !isFullTimeView,
     });
     const {

@@ -373,7 +373,13 @@ export function useRosterEdits({
         retries.current.get(keyOf(code, target))?.();
     }, []);
 
+    // Consult the live queue even if a removal waited on another tab's write.
+    const hasPendingLevelChange = (code: string, studentId: string) =>
+        Boolean(inFlight.current.get(code)) || retries.current.has(keyOf(code, "class")) ||
+        retries.current.has(keyOf(code, studentId));
+
     return {
+        hasPendingLevelChange,
         handleClassLevelChange,
         handleSetAllToLevel,
         handleStudentLevelChange,
