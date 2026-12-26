@@ -11,3 +11,12 @@ backend/.DS_Store
 htmlsample.html
 
 /archive/
+
+.env
+.env.*
+**/.env
+**/.env.*
+.tmp
+tmp
+.aws
+.codex

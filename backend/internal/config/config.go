@@ -28,6 +28,8 @@ import (
 const (
 	EnvPort                = "PORT"
 	EnvSupabaseURL         = "SUPABASE_URL"
+	EnvPublishableKey      = "SUPABASE_PUBLISHABLE_KEY"
+	EnvSecretKey           = "SUPABASE_SECRET_KEY"
 	EnvSupabaseAnonKey     = "SUPABASE_ANON_KEY"
 	EnvSupabaseAnonKeyVite = "VITE_SUPABASE_ANON_KEY"
 	EnvServiceRoleKey      = "SUPABASE_SERVICE_ROLE_KEY"
@@ -55,8 +57,7 @@ type Config struct {
 	// SupabaseURL is SUPABASE_URL with surrounding space trimmed. A trailing
 	// slash is NOT removed here; consumers remove it after their emptiness check.
 	SupabaseURL string
-	// SupabaseAnonKey is SUPABASE_ANON_KEY, or VITE_SUPABASE_ANON_KEY when the
-	// first is empty after trimming.
+	// SupabaseAnonKey prefers the publishable key, then legacy anon aliases.
 	SupabaseAnonKey string
 	// CustomRosterPepper is CUSTOM_ROSTER_PEPPER, trimmed.
 	CustomRosterPepper string
@@ -80,9 +81,10 @@ func Load(lookup Lookup) Config {
 	cfg := Config{
 		Port:               DefaultPort,
 		SupabaseURL:        get(EnvSupabaseURL),
-		SupabaseAnonKey:    get(EnvSupabaseAnonKey),
+		SupabaseAnonKey:    get(EnvPublishableKey),
 		CustomRosterPepper: get(EnvCustomRosterPepper),
 		serviceKeyCandidates: []string{
+			get(EnvSecretKey),
 			get(EnvServiceRoleKey),
 			get(EnvServiceKeyLegacy),
 		},
@@ -92,6 +94,9 @@ func Load(lookup Lookup) Config {
 	}
 	if port, _ := lookup(EnvPort); port != "" {
 		cfg.Port = port
+	}
+	if cfg.SupabaseAnonKey == "" {
+		cfg.SupabaseAnonKey = get(EnvSupabaseAnonKey)
 	}
 	if cfg.SupabaseAnonKey == "" {
 		cfg.SupabaseAnonKey = get(EnvSupabaseAnonKeyVite)

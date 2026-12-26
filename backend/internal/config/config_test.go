@@ -166,3 +166,14 @@ func TestFromOSSeesLaterEnvironmentChanges(t *testing.T) {
 		t.Fatal("OS-backed source must re-read the environment on each Load")
 	}
 }
+
+func TestHostedKeyPrecedence(t *testing.T) {
+	cfg := Load(mapLookup(map[string]string{
+		EnvPublishableKey: " sb_publishable_modern ", EnvSupabaseAnonKey: "legacy",
+		EnvSecretKey: " sb_secret_modern ", EnvServiceRoleKey: "sb_secret_legacy",
+	}))
+	key, err := cfg.ServiceRoleKey()
+	if err != nil || key != "sb_secret_modern" || cfg.SupabaseAnonKey != "sb_publishable_modern" {
+		t.Fatal("modern keys must take precedence")
+	}
+}
