@@ -30,14 +30,14 @@ function Compare({item, skill}) {
 }
 
 function Actions({item, showDetails = true}) {
-  const {preview,inspect,ignore} = useContext(Tools)
+  const {preview,inspect,ignore,actionClass} = useContext(Tools)
   return <div className="actions row">
     {!item.ignored && <>
       <button className="demo-btn" data-fix="tick" onClick={() => preview(item,'tick')}>Tick everywhere</button>
       <button className="demo-btn" data-fix="untick" onClick={() => preview(item,'untick')}>Untick everywhere</button>
     </>}
-    <button className="link-btn" data-ignore onClick={() => ignore(item)}>{item.ignored ? 'Restore' : 'Ignore'}</button>
-    {showDetails && <button className="link-btn" data-inspect onClick={() => inspect(item)}>Details</button>}
+    <button className={actionClass} data-ignore onClick={() => ignore(item)}>{item.ignored ? 'Restore' : 'Ignore'}</button>
+    {showDetails && <button className={actionClass} data-inspect onClick={() => inspect(item)}>Details</button>}
   </div>
 }
 
@@ -123,8 +123,9 @@ export function Study({variants, rowsOnly = false, studyName = "Supervisor previ
     choose(snapshot.previousId)
     notify({message:'Last change undone'})
   }
+  const actionClass = active === 'pane' ? 'demo-btn' : 'link-btn'
   const tools = {
-    ignore, plan,
+    ignore, plan, actionClass,
     inspect:item => open({initial:item?.enrollmentId}),
     preview:(item,direction) => open({item,direction}),
   }
@@ -135,7 +136,7 @@ export function Study({variants, rowsOnly = false, studyName = "Supervisor previ
         <h1>Report card inconsistencies</h1>
         <p className="muted" aria-live="polite">Cedar Pool · <b>{pending.length} to review</b> · {total} {total === 1 ? 'swimmer' : 'swimmers'}</p>
       </div>}
-      actions={<button className="link-btn" onClick={() => tools.inspect()}>Attendance and skills</button>}
+      actions={<button className={actionClass} onClick={() => tools.inspect()}>Attendance and skills</button>}
       undo={history.length > 1 ? undo : null} feedback={notice?.message}>
       <div className={canSearch ? 'filters' : 'filters instructor-only'}>
         <select aria-label="Instructor" value={teacher} onChange={e => filter(e.target.value)}>
@@ -153,7 +154,7 @@ export function Study({variants, rowsOnly = false, studyName = "Supervisor previ
       {current ? <Concept key={active+version} {...{items,current,choose,small,Compare,Actions}} {...tools}/>
         : <section className="panel no-items">
             <h2>{ignoredOnly ? 'No ignored items' : teacher || term ? 'No matching inconsistencies' : 'Review complete'}</h2>
-            {ignoredOnly || teacher || term ? <button className="link-btn" onClick={() => clearFilters()}>Show all pending items</button>
+            {ignoredOnly || teacher || term ? <button className={actionClass} onClick={() => clearFilters()}>Show all pending items</button>
               : <p>All flagged report cards have been reviewed. Ignored items stay unchanged.</p>}
           </section>}
     </Shell>

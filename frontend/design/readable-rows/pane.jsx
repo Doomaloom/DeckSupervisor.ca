@@ -57,7 +57,7 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
       <header aria-live="polite">
         <div className="pane-student">
           <h2>{current.name}{current.ignored && ' · Ignored'}</h2>
-          <button className="link-btn" data-inspect onClick={() => inspect(current)}>View progress</button>
+          <button className="demo-btn" data-inspect onClick={() => inspect(current)}>View progress</button>
         </div>
         <div className="muted">{current.level} #{current.code} · {current.time} · {current.instructor}</div>
       </header>
