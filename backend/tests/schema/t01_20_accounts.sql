@@ -100,6 +100,12 @@ select t_support.denies($$insert into public.staff_roles (staff_id, role_code, p
   values (gen_random_uuid(), 'instructor', '00000000-0000-0000-0000-000000005001', t_support.uid(13))$$, '23514',
   't01 staff_roles never holds instructor rows');
 
+-- Hosted Auth permits NULL timestamps. Model that shape inside this rolled-back test.
+insert into auth.users (id, email, email_confirmed_at, created_at)
+  values (t_support.uid(99), 'missing-time@example.test', now(), null);
+select t_support.denies($$select public.provision_central_admin(t_support.uid(99), now())$$,
+  '42501', 'missing creation time cannot bypass the setup cutoff', 'creation time is required');
+
 -- ---- t01_first_admin_once_and_closed ------------------------------------------------------------
 select t_support.mk_user(20, false);                -- unconfirmed
 select t_support.mk_user(21);                       -- confirmed, will be disabled

@@ -25,9 +25,9 @@ $$ select v from t_support.ids where k = p_key $$;
 create function t_support.mk_user(n integer, p_confirmed boolean default true, p_meta jsonb default '{}'::jsonb)
 returns uuid language plpgsql as $$
 begin
-  insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+  insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, created_at)
   values (t_support.uid(n), 'user' || lpad(n::text, 2, '0') || '@example.test',
-          case when p_confirmed then now() end, p_meta);
+          case when p_confirmed then now() end, p_meta, now());
   return t_support.uid(n);
 end $$;
 

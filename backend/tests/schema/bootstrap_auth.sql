@@ -33,7 +33,7 @@ create table auth.users (
   email_confirmed_at timestamptz,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   banned_until timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz default now()
 );
 
 create function auth.uid() returns uuid language sql stable as $$
