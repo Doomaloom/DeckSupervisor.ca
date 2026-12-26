@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ const (
 // on it. Its text is written for the user.
 var ErrAuthUnavailable = errors.New("Sign-in service is unavailable right now. Try again in a moment.")
 
-// ErrConfirmationRequired means signup was accepted without a session.
+// ErrConfirmationRequired prompts the same next step for pending and existing accounts.
 var ErrConfirmationRequired = errors.New("email confirmation required")
 
 // providerFailed reports a response status that is the provider's own trouble.
@@ -212,6 +213,18 @@ func (s *Service) authRequest(ctx context.Context, path string, payload map[stri
 
 	if providerFailed(resp.StatusCode) {
 		return nil, ErrAuthUnavailable
+	}
+	// Supabase can return an explicit duplicate instead of an obfuscated user.
+	// Match only the structured signup code, never provider message text.
+	if path == "/auth/v1/signup" && (resp.StatusCode == http.StatusUnprocessableEntity || resp.StatusCode == http.StatusBadRequest) {
+		const limit = 8 << 10
+		data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		var failure struct {
+			Code string `json:"error_code"`
+		}
+		if err == nil && len(data) <= limit && json.Unmarshal(data, &failure) == nil && failure.Code == "user_already_exists" {
+			return nil, ErrConfirmationRequired
+		}
 	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("auth request failed: %s", resp.Status)
