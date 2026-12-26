@@ -1,0 +1,73 @@
+.cards-view {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-size: 14px;
+}
+.cards-view .cards-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.cards-view .cards-tabs button {
+  min-height: 46px;
+  padding: 6px 18px;
+  border-bottom: 3px solid transparent;
+  font-weight: 500;
+  color: var(--muted);
+}
+.cards-view .cards-tabs button[aria-pressed=true] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cards-view .cards-tabs button:hover { background: var(--wash); }
+.cards-view .cards-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.cards-view .field { flex: 1 1 150px; min-width: 0; }
+.cards-view select { width: 100%; }
+.cards-view .cards-heading {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--wash);
+  border-radius: var(--card) var(--card) 0 0;
+}
+.cards-view h2 { margin: 0 0 4px; }
+.cards-view .cards-tally, .cards-view .cards-name {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+.cards-view .cards-tally { justify-items: end; }
+.cards-view .cards-swimmer {
+  display: grid;
+  grid-template-columns: 1fr auto 160px;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+}
+.cards-view .cards-name { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.cards-view .cards-name .muted { font-weight: 400; }
+.cards-view .cards-review { justify-self: end; }
+.cards-view .cards-conflict { color: var(--danger); }
+.cards-view .cards-complete { color: var(--success); }
+@container (max-width: 560px) {
+  .cards-view .cards-tabs button { flex: 1 1 auto; padding-inline: 5px; }
+  .cards-view .cards-heading, .cards-view .cards-filters { padding: 12px; }
+  .cards-view .cards-tally { justify-items: start; gap: 8px; }
+  .cards-view .cards-swimmer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .cards-view .cards-action { grid-row: 2; grid-column: 1 / -1; }
+  .cards-view button, .cards-view select { min-height: 44px; }
+}
