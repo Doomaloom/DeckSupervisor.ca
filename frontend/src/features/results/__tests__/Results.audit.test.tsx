@@ -176,6 +176,10 @@ beforeEach(async () => {
     mocks.print.mockReset().mockResolvedValue({ status: 'printed' });
 });
 const show = (supervisor = true) => render(<ResultsView session={session} supervisor={supervisor} />);
+async function showAttendance() {
+    show();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
+}
 /** Opens the print popup from a page button, optionally switches tab and toggles boxes, and clicks the popup's Print. The page disables its buttons until the first load has finished. */
 async function printVia(
     user: ReturnType<typeof userEvent.setup>,
@@ -207,7 +211,7 @@ it('never uses a matching name from a different class or sends private data to r
     const roster = privateRoster(course);
     roster.students[1].class_id = 'unassigned';
     mocks.roster.mockResolvedValue(roster);
-    show();
+    await showAttendance();
     expect(await screen.findByText('Harrold', { selector: 'strong' })).toBeVisible();
     expect(screen.getByText('Unresolved student (enrollme)', { selector: 'strong' })).toBeVisible();
     expect(screen.queryByText('Johnny')).toBeNull();
@@ -237,7 +241,7 @@ it('shows server-derived success rather than recomputing it from criteria, and d
     server.results = results([allCriteria, timed]);
     const skills = curriculum.skills as Record<string, string>;
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.click(await screen.findByRole('button', { name: 'Open skill progress for Harrold' }));
     expect(await screen.findByText(`${skills['LittleSplash1:1']}: 0 / 3 successful attempts`)).toBeVisible();
     expect(screen.getByText(`${skills['Splash7:10']}: 1 / 3 successful attempts`)).toBeVisible();
@@ -296,7 +300,7 @@ it('retains the reviewer’s unsaved correction and reports the reason when the 
         },
     });
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.click(await screen.findByRole('button', { name: 'Open skill progress for Harrold' }));
     await user.click(await screen.findByText('Correct submitted assessment'));
     const select = () =>
@@ -354,7 +358,7 @@ it('sends the displayed revision when resolving a conflict and surfaces a stale-
     });
     server.resolve = () => ({ status: 409, text: 'expected revision is stale' });
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     expect(await screen.findAllByRole('button', { name: 'Accept incoming' })).toHaveLength(2);
     await user.click(screen.getAllByRole('button', { name: 'Accept incoming' })[0]);
     expect(await screen.findByRole('alert')).toHaveTextContent('expected revision is stale');
@@ -403,7 +407,7 @@ it('cuts heat times to a tenth of a second like the tablet instead of rounding t
         });
     server.results = results([heat('heat-a', 7784), heat('heat-b', 4665)]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.click(await screen.findByRole('button', { name: 'Open skill progress for Harrold' }));
     expect(await screen.findByText('4 of 4 laps in 7.7 seconds')).toBeVisible();
     expect(screen.getByText('4 of 4 laps in 4.6 seconds')).toBeVisible();
@@ -463,7 +467,7 @@ it('displays tombstones as deleted, keeps them out of progress, and deletes thro
         },
     );
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.click(await screen.findByRole('button', { name: 'Open skill progress for Harrold' }));
     const tombstone = (await screen.findByText(/revision 5 · deleted/)).closest('article')!;
     expect(within(tombstone).getByText('Deleted')).toBeVisible();
@@ -487,7 +491,7 @@ it('displays tombstones as deleted, keeps them out of progress, and deletes thro
 it('marks attendance with the contract record ID and first-revision base, then corrects against the accepted revision', async () => {
     server.results = results([]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.selectOptions(await screen.findByLabelText('Lesson date for 004201'), DATE);
     await user.selectOptions(screen.getByLabelText('Attendance for Johnny'), 'absent');
     await waitFor(() => expect(sent('POST', '/results')).toHaveLength(1));
@@ -754,7 +758,7 @@ describe('per-student popup: who is in it', () => {
     it('gives no Mark button to a swimmer who left the class, and no class-level Mark with nobody active', async () => {
         server.registry!.courses[0].swimmers[0].active = false;
         server.results = results([]);
-        show(true);
+        await showAttendance();
         await screen.findByRole('region', { name: /004201/ });
         expect(screen.queryByRole('button', { name: 'Mark Harrold' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Mark Johnny' })).toBeVisible();
@@ -881,7 +885,7 @@ it('builds completed sheets from accepted server-successful records only and ign
         ],
     });
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await screen.findByRole('button', { name: 'Open skill progress for Harrold' });
     await printVia(user, 'Print for 004201', 'attendance');
     await waitFor(() => expect(mocks.print).toHaveBeenCalledTimes(1));
@@ -917,7 +921,7 @@ it('lists swimmers in blank-sheet name order on the completed sheet and the clas
     server.registry!.courses[0].swimmers.reverse();
     server.results = results([attempt({ recordId: 'attempt-j', enrollmentId: 'enrollment-j' }), attempt()]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     const card = await screen.findByRole('region', { name: /\(004201\)/ });
     await within(card).findByRole('button', { name: 'Open skill progress for Johnny' });
     expect(
@@ -942,7 +946,7 @@ it('batches registered classes and only reads history for the opened class', asy
     });
     server.results = results([attempt(), attempt({ recordId: 'other-attempt', classId: 'class-two' })]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await user.click(await screen.findByRole('button', { name: 'Open skill progress for Harrold' }));
     await screen.findByText('Submitted records and revision history');
     await waitFor(() => expect(sent('GET', '/results?classId=class-one')).toHaveLength(1));
@@ -962,7 +966,7 @@ it('prints one instructor or every instructor in one job from the page-level Pri
         attempt({ payload: { ...attempt().payload, skillId: 'Splash1:2' }, success: true }),
     ]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     // One page-level Print button replaces the per-instructor and all-instructors buttons.
     await screen.findByRole('button', { name: 'Print' });
     expect(
@@ -1018,7 +1022,7 @@ it('prints filled report cards for a class, one swimmer, or every instructor, on
     );
     mocks.cards.mockReset().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await printVia(user, 'Print for 004201', 'report');
     await waitFor(() => expect(mocks.cards).toHaveBeenCalledTimes(1));
     const doc = new DOMParser().parseFromString(mocks.cards.mock.calls[0][0], 'text/html');
@@ -1073,7 +1077,7 @@ it('leaves out the check marks and the front page, and prints a single swimmer f
     );
     mocks.cards.mockReset().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await printVia(user, 'Print for 004201', 'report', ['Check marks', 'Front page']);
     await waitFor(() => expect(mocks.cards).toHaveBeenCalledTimes(1));
     const doc = new DOMParser().parseFromString(mocks.cards.mock.calls[0][0], 'text/html');
@@ -1097,7 +1101,7 @@ it('prints the attendance sheet with the chosen options', async () => {
         attempt({ payload: { ...attempt().payload, skillId: 'Splash1:2' }, success: true }),
     ]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await printVia(user, 'Print for 004201', 'attendance', [
         'Highlights for skills not fully complete',
         'Skill checks',
@@ -1142,7 +1146,7 @@ it('prints the report cards of everyone who can be printed, lists who was skippe
     mocks.roster.mockResolvedValue(privateRoster(course, false));
     server.results = results([]);
     const user = userEvent.setup();
-    show();
+    await showAttendance();
     await printVia(user, 'Print for 004201', 'report');
     await waitFor(() => expect(mocks.cards).toHaveBeenCalledTimes(1));
     const doc = new DOMParser().parseFromString(mocks.cards.mock.calls[0][0], 'text/html');
@@ -1536,7 +1540,7 @@ it.each(['accepted', 'already_accepted'])(
             return { status: 200, body: { receipts: [{ ...receipt, status }] } };
         };
         const user = userEvent.setup();
-        show(true);
+        await showAttendance();
         const dialog = await openMark(user);
         await user.click(dayBtn(dialog, 1, 'Fri Sep 4', 'absent'));
         await within(dialog).findByText('Saved');

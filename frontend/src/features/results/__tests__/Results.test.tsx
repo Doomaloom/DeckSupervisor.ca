@@ -100,6 +100,7 @@ beforeEach(() => {
 it('resolves local names and submits audited corrections with accepted base revision', async () => {
     const user = userEvent.setup();
     render(<ResultsView session={session} supervisor />);
+    await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     await screen.findByText('Synthetic swimmer', { selector: 'strong' });
     await user.click(screen.getByRole('button', { name: 'Open skill progress for Synthetic swimmer' }));
     await user.click(screen.getByText('Correct submitted assessment'));
@@ -124,6 +125,7 @@ it('blocks completed printing while identities or conflicts remain unresolved', 
     mocks.roster.mockResolvedValue(null);
     const user = userEvent.setup();
     render(<ResultsView session={session} supervisor />);
+    await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     await screen.findByText('Conflicts requiring review');
     const printSheet = async () => {
         await user.click(screen.getByRole('button', { name: 'Print for 004201' }));
@@ -155,6 +157,7 @@ it('shows named historical results after a transfer while excluding inactive enr
     });
     const user = userEvent.setup();
     render(<ResultsView session={session} supervisor />);
+    await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     await screen.findByText('Synthetic swimmer', { selector: 'strong' });
     await user.selectOptions(screen.getByLabelText('Lesson date for 004201'), '2026-09-04');
     expect(screen.getByText('Synthetic swimmer', { selector: 'strong' })).toBeVisible();

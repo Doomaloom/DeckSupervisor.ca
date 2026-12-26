@@ -69,6 +69,7 @@ describe.each([
 ])("%s view", (_role, props) => {
     const loaded = async () => {
         render(<ResultsView session={{ ...session, instructors: [{ id: "instructor-one", name: "Linked Teacher" }] }} {...props} />);
+        if (props.supervisor) await userEvent.setup().click(await screen.findByRole("button", { name: "Attendance and skills" }));
         const open = await screen.findByRole("button", { name: "Print for 004201" });
         await waitFor(() => expect(open).toBeEnabled());
         await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());

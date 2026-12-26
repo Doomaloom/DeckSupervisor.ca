@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/react';
 import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -116,6 +117,7 @@ describe('Results page storage', () => {
         const raw = JSON.stringify(pkg('Old name'));
         local.values.set(DISPLAY_KEY, raw);
         render(<ResultsView session={exportSession} supervisor />);
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
         await screen.findAllByText(/Unresolved student/);
         expect(screen.queryByText('Old name')).toBeNull();
         expect(local.calls.some(call => call.key === DISPLAY_KEY)).toBe(false);
@@ -128,6 +130,7 @@ describe('Results page storage', () => {
         );
         render(<ResultsView session={exportSession} supervisor />);
         await waitFor(() => expect(mocks.registry).toHaveBeenCalled());
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
         await screen.findAllByText(/Unresolved student/);
         expect(screen.queryByText('Hidden Fake')).not.toBeInTheDocument();
     });

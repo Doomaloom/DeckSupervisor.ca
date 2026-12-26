@@ -69,10 +69,12 @@ async function show({ supervisor = false, phone = false, save = Promise.resolve(
             ownClassIds={supervisor ? undefined : ['class-0', 'class-1']}
         />,
     );
+    const user = userEvent.setup();
+    if (supervisor) await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     await screen.findByRole('button', { name: 'Mark Ada' });
     expect(request).toHaveBeenCalledTimes(2);
     return {
-        user: userEvent.setup(),
+        user,
         request,
         resize: (phone: boolean) =>
             act(() => {

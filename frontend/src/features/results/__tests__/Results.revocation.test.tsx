@@ -113,6 +113,7 @@ it('loads twelve classes and the roster concurrently, requesting revision histor
         datasetId:'dataset',classIds:['class-one',...otherCourses.map(c=>c.classId)],
     });
     await act(async()=>{release();await gate});
+    await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     expect(await screen.findByText(/Present 1 · Absent 0/)).toBeVisible();
     expect(request).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole('button',{name:'Open skill progress for Ada'}));
@@ -323,6 +324,7 @@ it('takes one supervisor snapshot after the StrictMode remount, then refreshes b
     vi.mocked(fetch).mockClear();
     mocks.roster.mockResolvedValue({ students: [student] });
     render(<StrictMode><ResultsView session={session} supervisor takeResults={takeResults} /></StrictMode>);
+    await user.click(await screen.findByRole('button', { name: 'Attendance and skills' }));
     expect(await screen.findByText(/Present 1 · Absent 0/)).toBeVisible();
     expect(takeResults).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();

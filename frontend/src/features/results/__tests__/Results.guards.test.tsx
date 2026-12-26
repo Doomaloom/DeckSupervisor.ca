@@ -170,6 +170,7 @@ describe('account', () => {
         await waitFor(() => expect(batches()).toHaveLength(1));
         registryFor = () => registryOf('class-two');
         first.rerender(view({ key: 'user-b' } as never));
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
         await waitFor(() => expect(cardIds()).toEqual(['class-two']));
         await act(async () => {
             g.open();
@@ -259,6 +260,7 @@ describe('role', () => {
         registryFor = () => registryOf('class-one', 'class-two');
         resultsFor = id => ({ ...empty(), conflicts: [conflictOf(id)] });
         const sup = render(view());
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
         await waitFor(() => expect(cardIds()).toEqual(['class-one', 'class-two']));
         expect(grantGets()).toHaveLength(0);
         sup.unmount();
@@ -391,6 +393,7 @@ describe('request counts', () => {
     it.each([false, true])('reads the registry and all three classes once, StrictMode %s', async strict => {
         registryFor = () => registryOf('class-one', 'class-two', 'class-three');
         render(strict ? <StrictMode>{view()}</StrictMode> : view());
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Attendance and skills' }));
         await screen.findByText('Harrold', { selector: 'strong' });
         expect(calls.map(c => c.method)).toEqual(['GET', 'POST']);
         expect(registryGets()).toHaveLength(1);

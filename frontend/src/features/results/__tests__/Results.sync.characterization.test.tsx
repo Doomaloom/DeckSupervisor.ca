@@ -248,6 +248,12 @@ const openMark = async (user: ReturnType<typeof userEvent.setup>, name = 'Harrol
     return screen.findByRole('dialog', { name: `Mark student: ${name}` });
 };
 
+async function openAttendance() {
+    const button = await screen.findByRole('button', { name: 'Attendance and skills' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.setup().click(button);
+}
+
 describe('reads: which classes, in what order, how many at once', () => {
     it('loads three classes in one batch after reading the registry', async () => {
         server.registry!.courses = classRegistry(3);
@@ -305,8 +311,9 @@ describe('reads: which classes, in what order, how many at once', () => {
         show(true);
         expect(await screen.findByRole('alert')).toHaveTextContent(UNAVAILABLE);
         await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh submissions' })).toBeEnabled());
+        await openAttendance();
         expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Review report card oddities (0)' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Report card inconsistencies (0)' })).toBeDisabled();
         expect(document.querySelectorAll('[data-component="results-class-card"]')).toHaveLength(3);
     });
 
@@ -322,6 +329,7 @@ describe('reads: which classes, in what order, how many at once', () => {
         server.classReply = () => undefined;
         await user.click(screen.getByRole('button', { name: 'Refresh submissions' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        await openAttendance();
         await waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
         expect(loads()).toBe(2);
     });
@@ -403,6 +411,7 @@ describe('reads: late and out-of-order responses', () => {
             ],
         } as never;
         view.rerender(<ResultsView session={other} supervisor />);
+        await openAttendance();
         await waitFor(() => expect(document.querySelector('[data-class-id="other-class"]')).not.toBeNull());
         await act(async () => {
             g.open();
@@ -429,6 +438,7 @@ describe('reads: late and out-of-order responses', () => {
             ],
         } as never;
         view.rerender(<ResultsView key="u:b" session={other} supervisor />);
+        await openAttendance();
         await waitFor(() => expect(document.querySelector('[data-class-id="other-class"]')).not.toBeNull());
         await act(async () => {
             g.open();
@@ -442,6 +452,7 @@ describe('reads: late and out-of-order responses', () => {
 describe('attendance writes from the class card', () => {
     const pick = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
         show(true);
+        await openAttendance();
         await lessonDate(user);
         await waitFor(() => expect(cardSelect()).toBeEnabled());
         await user.selectOptions(cardSelect(), value);
@@ -1024,6 +1035,7 @@ describe('refusal for another account (403) and what is retained', () => {
             }),
         ]);
         const view = render(<ResultsView key="a:s" session={session} supervisor />);
+        await openAttendance();
         expect(await screen.findByText(LOCAL_A, { selector: 'strong' })).toBeVisible();
 
         // Account B signs in: the scope changes, the page is remounted, and the server refuses B.
@@ -1057,6 +1069,7 @@ describe('refusal for another account (403) and what is retained', () => {
         ]);
         const user = userEvent.setup();
         show(true);
+        await openAttendance();
         await lessonDate(user);
         await waitFor(() => expect(cardSelect().value).toBe('present'));
         server.registryReply = { status: 403, text: 'revoked' };
@@ -1135,6 +1148,7 @@ describe('a simulated server restart', () => {
         server.registryReply = undefined;
         await user.click(screen.getByRole('button', { name: 'Refresh submissions' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        await openAttendance();
         expect(document.querySelector('[data-class-id="class-one"]')).not.toBeNull();
         expect(loads()).toBe(2);
         expect(sent('POST', '/results')).toHaveLength(0);

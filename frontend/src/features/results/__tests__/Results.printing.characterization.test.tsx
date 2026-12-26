@@ -76,6 +76,7 @@ beforeEach(async () => {
 
 const show = () => render(<ResultsView session={session} supervisor />);
 async function openDialog(user: ReturnType<typeof userEvent.setup>, open: string, tab: "report" | "attendance") {
+    await user.click(await screen.findByRole("button", { name: "Attendance and skills" }));
     const button = await screen.findByRole("button", { name: open });
     await waitFor(() => expect(button).toBeEnabled());
     await user.click(button);
