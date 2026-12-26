@@ -1,0 +1,44 @@
+.focus-view.panel {
+    container-type: inline-size;
+    padding: clamp(10px, 2vw, 22px);
+    overflow-wrap: anywhere;
+}
+.focus-view > nav.row, .focus-view > footer.row {
+    justify-content: space-between;
+    gap: 4px;
+}
+.focus-view > nav {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+}
+.focus-view > header { margin: 14px 0 8px; }
+.focus-view > header h2 { margin: 0 0 4px; }
+.focus-view > header h3 { margin: 16px 0 0; }
+.focus-view > footer { margin-top: 12px; }
+.focus-view .focus-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+.focus-view .focus-option {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    background: var(--wash);
+    border-radius: var(--card);
+    font-size: 14px;
+    line-height: 1.4;
+}
+.focus-view .focus-option h3 { margin: 0; }
+.focus-view .focus-warning { color: var(--warning); }
+.focus-view .focus-option .demo-btn {
+    margin-top: auto;
+    color: var(--accent);
+}
+@container (max-width: 540px) {
+    .focus-view .focus-options { grid-template-columns: minmax(0, 1fr); }
+    .focus-view > nav .demo-btn { padding-inline: 6px; }
+    .focus-view > nav strong { font-size: 14px; }
+}
