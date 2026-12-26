@@ -19,7 +19,7 @@ const instructorLinks = [
   ['Attendance and Results', CalendarDaysIcon], ['Account', UserCircleIcon],
 ]
 
-export function Shell({small, active, variants, role, setRole, undo, reset, feedback, children}) {
+export function Shell({small, active, variants, role, setRole, undo, reset, feedback, children, heading, actions, studyName = "Design preview"}) {
   const menu = useRef(null)
   const brand = <strong className="demo-brand">DeckSupervisor.ca</strong>
   const rail = <div className="demo-rail">
@@ -31,14 +31,14 @@ export function Shell({small, active, variants, role, setRole, undo, reset, feed
   </div>
   return <>
     <header className="study-bar">
-      <strong>DEC-90 <span>Design preview</span></strong>
+      <strong>DEC-90 <span>{studyName}</span></strong>
       <nav aria-label="Compare designs">{Object.entries(variants).map(([key,[label]]) =>
         <a key={key} aria-current={active === key ? 'page' : undefined} href={'#' + key}>{label}</a>
       )}</nav>
       <div className="study-settings">
-        <select aria-label="Preview role" value={role} onChange={e => setRole(e.target.value)}>
+        {setRole && <select aria-label="Preview role" value={role} onChange={e => setRole(e.target.value)}>
           <option>Supervisor</option><option>Instructor</option>
-        </select>
+        </select>}
         <button onClick={reset}><ArrowPathIcon width={16}/>Reset</button>
       </div>
     </header>
@@ -52,11 +52,14 @@ export function Shell({small, active, variants, role, setRole, undo, reset, feed
       <main id="main">
         <div className="demo-paper">
           <div className="demo-header">
-            <div>
+            {heading ?? <div>
               <h1>Attendance and Results</h1>
               <p className="muted">Cedar Pool · Saturday · Winter 2026{role === 'Instructor' && ' · Jordan Lee'}</p>
+            </div>}
+            <div className="row">
+              {actions}
+              <button className="demo-btn" onClick={undo} disabled={!undo}><ArrowUturnLeftIcon width={17}/>Undo</button>
             </div>
-            <button className="demo-btn" onClick={undo} disabled={!undo}><ArrowUturnLeftIcon width={17}/>Undo</button>
           </div>
           {children}
         </div>

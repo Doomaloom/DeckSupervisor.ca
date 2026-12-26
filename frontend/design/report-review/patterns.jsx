@@ -14,7 +14,7 @@ function byCriterion(items) {
 
 export default function Concept({ items, choose, Compare, Actions }) {
   const groups = byCriterion(items)
-  const [selected, setSelected] = useState()
+  const [selected, setSelected] = useState(() => groups[0].key)
   const open = groups.find(group => group.key === selected) ?? groups[0]
 
   function select(group, button) {
@@ -26,7 +26,7 @@ export default function Concept({ items, choose, Compare, Actions }) {
   return (
     <div className="patterns-view">
       <nav className="panel" aria-label="Criteria by number of swimmers">
-        <h2>Most swimmers first</h2>
+        <h2>Shared criteria</h2>
         {groups.map(group => (
           <button key={group.key} type="button" aria-pressed={group === open}
             onClick={event => select(group, event.currentTarget)}>
