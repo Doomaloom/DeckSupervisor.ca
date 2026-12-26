@@ -17,10 +17,12 @@
 .pane-row:last-child { border-radius: 0 0 var(--card) var(--card) }
 .pane-row:hover { background: var(--wash) }
 .pane-row[aria-pressed=true] { background: var(--wash); box-shadow: inset 4px 0 var(--accent) }
-.pane-detail {
+.pane-detail, .pane-review {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+.pane-detail > .panel {
   padding: clamp(12px, 2cqw, 22px);
 }
 .pane-detail > button { justify-self: start }

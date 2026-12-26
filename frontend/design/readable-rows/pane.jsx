@@ -3,12 +3,25 @@ import { ArrowLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline'
 import { ClassBand } from './shared'
 import './pane.css'
 
+function byStudent(items) {
+  const students = new Map()
+  for (const item of items) {
+    if (!students.has(item.enrollmentId)) students.set(item.enrollmentId, [])
+    students.get(item.enrollmentId).push(item)
+  }
+  return students
+}
+
 export default function Pane({ groups, current, choose, small, inspect, Compare, Actions }) {
   const [opened, setOpened] = useState(false)
   const listPosition = useRef(null)
   const selected = useRef(null)
   const detail = useRef(null)
   const detailOnly = small && opened
+
+  const classes = classes.map(({ group, students }) => ({ group, students: byStudent(group.items) }))
+  const reviews = classes.find(({ group }) => group.classId === current.classId)
+    .students.get(current.enrollmentId)
 
   useLayoutEffect(() => {
     if (detail.current) detail.current.scrollTop = 0
@@ -27,12 +40,14 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
 
   return <div className="pane-view">
     {!detailOnly && <div className="pane-list">
-      {groups.map(group => (
+      {classes.map(({ group, students }) => (
         <section className="panel" data-class={group.classId} key={group.classId}>
           <ClassBand group={group} />
-          {group.items.map(item => {
-            const active = item.id === current.id
-            return <button type="button" className="pane-row" key={item.id} data-issue={item.id}
+          {[...students.values()].map(issues => {
+            const [item] = issues
+            const active = issues === reviews
+            return <button type="button" className="pane-row" key={item.enrollmentId}
+              data-student={item.enrollmentId} data-issue={item.id}
               ref={active ? selected : null} aria-pressed={!small && active}
               onClick={() => {
                 if (small) {
@@ -42,34 +57,38 @@ export default function Pane({ groups, current, choose, small, inspect, Compare,
                 choose(item.id)
               }}>
               <strong>{item.name}</strong>
-              <span>{item.label}</span>
+              <span>{issues.length} {issues.length === 1 ? 'issue' : 'issues'}</span>
               <ChevronRightIcon width={18} aria-hidden="true" />
             </button>
           })}
         </section>
       ))}
     </div>}
-    {(!small || opened) && <section className="panel pane-detail" ref={detail}
-      tabIndex={-1} aria-label="Selected discrepancy">
+    {(!small || opened) && <section className="pane-detail" ref={detail}
+      tabIndex={-1} aria-label="Selected swimmer">
       {small && <button type="button" className="demo-btn" onClick={() => setOpened(false)}>
         <ArrowLeftIcon width={18} aria-hidden="true" /> Back to list
       </button>}
-      <header aria-live="polite">
+      <header className="panel" aria-live="polite">
         <div className="pane-student">
           <h2>{current.name}{current.ignored && ' · Ignored'}</h2>
           <button className="demo-btn" data-inspect onClick={() => inspect(current)}>View progress</button>
         </div>
         <div className="muted">{current.level} #{current.code} · {current.time} · {current.instructor}</div>
       </header>
-      <div className="pane-skills">
-        {current.skills.map(skill => (
-          <section key={skill.skillId}>
-            <h3>{skill.skillName}</h3>
-            <Compare skill={skill} />
-          </section>
-        ))}
-      </div>
-      <Actions item={current} showDetails={false} />
+      {reviews.map(item => (
+        <article className="panel pane-review" key={item.id} data-review={item.id} aria-label={item.label}>
+          <div className="pane-skills">
+            {item.skills.map(skill => (
+              <section key={skill.skillId}>
+                <h3>{skill.skillName}</h3>
+                <Compare skill={skill} />
+              </section>
+            ))}
+          </div>
+          <Actions item={item} showDetails={false} />
+        </article>
+      ))}
     </section>}
   </div>
 }
