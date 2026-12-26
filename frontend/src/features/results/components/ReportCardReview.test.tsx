@@ -80,6 +80,20 @@ it('groups by enrollment within class and keeps the swimmer selected until all t
     rerender(<ReportCardReview {...props} ignored={new Set(['Drive', 'Rhythm'])} />);
     expect(button(/Avery/)).toHaveAttribute('aria-pressed', 'true');
 });
+it('advances from a cleared middle swimmer to the next row, then back at the end', async () => {
+    const { props, user, rerender } = setup();
+    const classes = [...props.classes, group('Tess', 'Morgan', ['Float'])];
+    rerender(<ReportCardReview {...props} classes={classes} />);
+    await user.click(button(/Clara/));
+    rerender(<ReportCardReview {...props} classes={classes} ignored={new Set(['Drive', 'Rhythm'])} />);
+    expect(button(/Morgan/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('article')).toHaveAccessibleName('Float');
+    await user.click(button('Ignore'));
+    rerender(
+        <ReportCardReview {...props} classes={classes} ignored={new Set(['Drive', 'Rhythm', 'Float'])} />,
+    );
+    expect(button(/Avery/)).toHaveAttribute('aria-pressed', 'true');
+});
 it('scopes ignored counts and restore actions to the instructor', async () => {
     const { props, user, rerender } = setup();
     rerender(<ReportCardReview {...props} ignored={new Set(['Kick', 'Drive'])} />);

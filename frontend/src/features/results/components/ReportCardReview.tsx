@@ -121,6 +121,7 @@ export function ReportCardReview({
     const [instructor, setInstructor] = useState('');
     const [ignoredOnly, setIgnoredOnly] = useState(false);
     const [selection, select] = useState<string>();
+    const [lastIndex, setLastIndex] = useState(0);
     const [opened, setOpened] = useState(false);
     const { groups, pending, swimmers, ignoredCount } = reviewGroups(
         classes,
@@ -129,7 +130,11 @@ export function ReportCardReview({
         ignoredOnly,
     );
     const rows = groups.flatMap((group) => group.rows);
-    const current = rows.find((row) => row.key === selection) ?? rows[0];
+    // Stay on the same swimmer while any issues remain. When their row disappears,
+    // the next swimmer occupies the same position, or the previous one at the end.
+    const selectedIndex = rows.findIndex((row) => row.key === selection);
+    const index = selectedIndex >= 0 ? selectedIndex : Math.min(lastIndex, Math.max(0, rows.length - 1));
+    const current = rows[index];
     const key = current?.key;
     const detailOnly = small && opened && !!current;
     const selected = useRef<HTMLButtonElement>(null);
@@ -137,6 +142,8 @@ export function ReportCardReview({
     const empty = useRef<HTMLHeadingElement>(null);
     const listPosition = useRef<{ container: Element; top: number } | null>(null);
     const focusedReview = useRef<HTMLElement | null>(null);
+
+    useLayoutEffect(() => setLastIndex(index), [index]);
 
     useLayoutEffect(() => {
         // Remember the fallback swimmer so a refresh cannot silently switch the selection.
@@ -167,6 +174,7 @@ export function ReportCardReview({
     function resetSelection() {
         setOpened(false);
         select(undefined);
+        setLastIndex(0);
         listPosition.current = null;
     }
     return (
