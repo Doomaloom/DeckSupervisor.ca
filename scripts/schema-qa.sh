@@ -5,6 +5,9 @@
 set -euo pipefail
 unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGTARGETSESSIONATTRS PGLOADBALANCEHOSTS
 unset CANDIDATE_LEGACY
+# Only the synthetic provider settings below may reach the QA processes.
+unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+unset SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_SERVICE_KEY
 # QA_STACK names the dispatcher only. Each serves the same session guard,
 # route inventory and freshly built database.
 export QA_STACK=${QA_STACK:-candidate}

@@ -129,6 +129,25 @@ esac''')
         self.mock("curl", '''if [[ "$*" = */auth/v1/* ]]; then echo 200; else echo '{"status":"failed"}'; fi''')
         self.assertIn("fly deploy", self.deploy("develop"))
 
+    def test_qa_ignores_inherited_hosted_keys(self):
+        # Stop schema QA at its first child, before opening ports or starting PostgreSQL.
+        self.mock("python3", '''
+[[ -z "$SUPABASE_PUBLISHABLE_KEY$SUPABASE_SECRET_KEY" ]] || exit 1
+if [[ "$1" = - ]]; then exit 42; fi''')
+        self.mock("go", '''
+[[ -z "$SUPABASE_PUBLISHABLE_KEY$SUPABASE_SECRET_KEY" &&
+   "$SUPABASE_ANON_KEY" = instructor-qa-anon &&
+   "$SUPABASE_SERVICE_ROLE_KEY" = sb_secret_disposable_results_qa ]]''')
+        for name, args, expected in (("schema-qa.sh", [], 42), ("release-rehearsal.sh", ["--inner"], 0)):
+            shutil.copy(SCRIPTS / name, self.root / "scripts")
+            result = subprocess.run(["bash", "scripts/" + name, *args], cwd=self.root,
+                                    capture_output=True, text=True, timeout=5,
+                                    env={"HOME": str(self.root), "PATH": f"{self.root}:/usr/bin:/bin",
+                                         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_conflict",
+                                         "SUPABASE_SECRET_KEY": "sb_secret_conflict"})
+            self.assertEqual(result.returncode, expected, result.stderr)
+        self.assertIn("go run ./rehearsal/release/metrics", self.log.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

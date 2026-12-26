@@ -11,6 +11,9 @@
 # Uses loopback ports 18080-18082 (QA harness) and ephemeral ports; PostgreSQL
 # socket port 55440. Run one rehearsal or QA script at a time.
 set -uo pipefail
+# The rehearsal uses legacy aliases. Modern keys take precedence in the API.
+unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+unset SUPABASE_ANON_KEY VITE_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_SERVICE_KEY
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 here=$repo/backend/rehearsal/release
 with_gates=1 with_images=1 keep=""
