@@ -30,6 +30,9 @@ class Deployment(unittest.TestCase):
         self.mock("go", 'test -z "$PGPASSWORD$SUPABASE_SECRET_KEY"')
         self.mock("fly", '''
 test -z "$PGPASSWORD$DATABASE_URL" || exit 1
+if [ "$1" = machine ]; then
+  echo '[{"id":"one","state":"suspended"}]'
+fi
 if [ "$1" = secrets ]; then
   content=$(cat)
   [[ "$content" == *sb_secret_* && "$content" != *DATABASE_URL* ]] || exit 1
@@ -82,11 +85,38 @@ esac''')
 
     def test_develop(self):
         calls = self.deploy("develop", success=True)
+        count = "fly machine list --json --app decksupervisor-develop --config fly.toml"
+        self.assertEqual(calls.count(count), 2)
+        self.assertLess(calls.index(count), calls.index("create schema"))
+        self.assertGreater(calls.rindex(count), calls.index("fly deploy"))
         self.assertIn("alter default privileges", calls)
         self.assertIn("0001_test.sql", calls)
         self.assertIn("fly secrets import --stage --app decksupervisor-develop", calls)
         self.assertIn("fly deploy --ha=false --app decksupervisor-develop", calls)
         self.assertIn("https://decksupervisor-develop.fly.dev/api/health", calls)
+
+    def test_no_machines_before_first_deploy(self):
+        self.mock("fly", '''
+case "$1" in
+  machine) if [[ -e "$HOME/deployed" ]]; then echo '[{"id":"one"}]'; else echo '[]'; fi ;;
+  deploy) touch "$HOME/deployed" ;;
+esac''')
+        self.assertIn("fly deploy", self.deploy("develop", success=True))
+
+    def test_multiple_machines_block_migrations(self):
+        self.mock("fly", '''if [[ "$1" = machine ]]; then echo '[{"id":"one"},{"id":"two"}]'; fi''')
+        calls = self.deploy("develop")
+        self.assertIn("expected one Fly Machine", self.result.stderr)
+        self.assertNotIn("create schema", calls)
+        self.assertNotIn("fly secrets", calls)
+        self.assertNotIn("fly deploy", calls)
+
+    def test_missing_machine_after_deploy_is_failure(self):
+        self.mock("fly", '''if [[ "$1" = machine ]]; then echo '[]'; fi''')
+        calls = self.deploy("develop")
+        self.assertIn("fly deploy", calls)
+        self.assertNotIn("fly.dev/api/health", calls)
+        self.assertIn("expected one Fly Machine", self.result.stderr)
 
     def test_plan_only(self):
         self.branch.write_text("optimize")

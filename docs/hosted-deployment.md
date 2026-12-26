@@ -78,6 +78,12 @@ an authorized read, signup confirmation and recovery through the matching
 frontend after release. The health endpoint only checks HTTP service availability.
 Frontend publishing, administrator provisioning and account imports are separate.
 
+The API's rate limits are per process. The release checks the Fly app's
+Machine count before applying migrations and again after deploying. An empty
+app is allowed for the first rollout. Otherwise keep exactly one Machine,
+including suspended Machines. If the count is wrong, inspect the app's scale
+before retrying. The helper never automatically removes Machines.
+
 ## Schema changes and recovery
 
 Add a new higher-numbered `backend/migrations/NNNN_name.sql` following the

@@ -130,6 +130,15 @@ def verify_keys(config):
         require(status == "200", field + " rejected by target project")
 
 
+def check_machines(fly, *, allow_empty=False):
+    # Count suspended Machines too. Each API process has independent rate limits.
+    machines = json.loads(run("Check Fly Machine count", ["fly", "machine", "list", "--json", *fly]))
+    require(isinstance(machines, list), "unexpected Fly Machine list")
+    if allow_empty and not machines:
+        return
+    require(len(machines) == 1, "expected one Fly Machine. Check the app's scale before retrying.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("target", choices=TARGETS)
@@ -160,11 +169,12 @@ def main():
 
     fly = ["--app", app, "--config", "fly.toml"]
     run("Validate Fly configuration", ["fly", "config", "validate", *fly])
-    run("Check Fly app access", ["fly", "status", *fly])
+    check_machines(fly, allow_empty=True)
     print(run("Apply pending migrations", db, env=pg))
     secrets = "".join(f"{k}={v}\n" for k, v in config.items() if k != "DATABASE_URL")
     run("Stage Fly runtime secrets", ["fly", "secrets", "import", "--stage", *fly], data=secrets)
     run("Deploy backend", ["fly", "deploy", "--ha=false", *fly])
+    check_machines(fly)
     body = run("Check API health", ["curl", "-q", "--fail", "--max-time", "20", "--retry", "5",
                                    "--retry-all-errors", f"https://{app}.fly.dev/api/health"])
     require(json.loads(body) == {"status": "ok"}, "unexpected API health response")
