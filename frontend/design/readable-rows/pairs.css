@@ -1,0 +1,125 @@
+.pairs-view .pairs-row {
+    border-top: 1px solid var(--line);
+}
+
+.pairs-view .pairs-row[data-open=true] {
+    box-shadow: inset 3px 0 var(--accent);
+}
+
+.pairs-view .pairs-row[data-open=true],
+.pairs-view .pairs-toggle:hover {
+    background: color-mix(in srgb, var(--wash) 55%, transparent);
+}
+
+.pairs-view .pairs-toggle {
+    display: grid;
+    grid-template-columns: 2fr 3fr 20px;
+    gap: 12px 24px;
+    align-items: start;
+    padding: 16px;
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    line-height: 22px;
+}
+
+.pairs-view .pairs-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+
+.pairs-view .pairs-toggle > svg {
+    width: 20px;
+    color: var(--accent);
+    align-self: center;
+}
+
+.pairs-view .pairs-person,
+.pairs-view .pairs-evidence,
+.pairs-view .pairs-skills {
+    display: grid;
+    gap: 6px;
+}
+
+.pairs-view .pairs-person strong {
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.pairs-view .pairs-line {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    gap: 10px;
+    align-items: start;
+}
+
+.pairs-view .pairs-state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.pairs-view .pairs-state[data-checked=true] {
+    color: var(--success);
+}
+
+.pairs-view .pairs-state > span {
+    width: 16px;
+    height: 16px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+}
+
+.pairs-view .pairs-state svg {
+    width: 100%;
+    stroke-width: 3;
+}
+
+.pairs-view .pairs-skill {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.pairs-view .pairs-skill > span:last-child {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+
+.pairs-view .pairs-actions {
+    padding: 0 16px 16px;
+}
+
+@container (max-width: 635px) {
+    .pairs-view .pairs-toggle {
+        grid-template-columns: 1fr 20px;
+        padding: 14px 12px;
+        column-gap: 10px;
+    }
+
+    .pairs-view .pairs-toggle > svg {
+        grid-area: 1 / 2;
+        align-self: start;
+    }
+
+    .pairs-view .pairs-person {
+        gap: 2px;
+    }
+
+    .pairs-view .pairs-evidence {
+        grid-column: 1 / -1;
+    }
+
+    .pairs-view .pairs-actions {
+        padding: 0 12px 14px;
+    }
+}
