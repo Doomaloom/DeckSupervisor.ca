@@ -38,7 +38,7 @@ export default function Concept({ current, day, days, fill, Mark, DatePicker, Cl
       <div className="skills-toolbar">
         <div>
           <h2>Successful attempts</h2>
-          <span className="muted">Session results · Under 3 of 3 needs practice</span>
+          <span className="muted">Session results · 3 of 3 completes the skill</span>
         </div>
         <div className="skills-filters" role="group" aria-label="Filter swimmers">
           {Object.entries(groups).map(([label, list]) => <button key={label}

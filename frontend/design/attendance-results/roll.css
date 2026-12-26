@@ -20,6 +20,7 @@
 }
 .roll-summary { font-size:14px }
 .roll-person { text-align:center; padding:28px 0 }
+.roll-person .result-link { margin-inline:auto }
 .roll-person h3 { font-size:26px; margin:6px 0 12px; overflow-wrap:anywhere }
 .roll-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px }
 .roll-actions button {

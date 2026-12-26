@@ -38,7 +38,7 @@ export default function Register({ current, days, day, setDay, mark, fill, revie
         })}
       </div>
       <button className="demo-btn" disabled={!totals.unmarked || day > 4} onClick={() => fill(current.id, day)}>
-        Mark unmarked present
+        Mark remaining present
       </button>
     </div>
     <p className="muted register-help" id="register-help">Select a cell to cycle through present, absent and unmarked. Future dates are locked.</p>

@@ -42,7 +42,7 @@
 .skills-view .skills-choices button[aria-pressed=true] span, .skills-view summary { color: var(--accent); }
 .skills-view details { font-size: 14px; line-height: 1.5; }
 .skills-view summary { cursor: pointer; font-weight: 500; padding: 4px 0; }
-.skills-view ul { margin: 6px 0; padding-left: 22px; }
+.skills-view ul { margin: 6px 0; padding-left: 22px; list-style: disc; }
 .skills-view .skills-toolbar { align-items: center; justify-content: space-between; }
 .skills-view .skills-filters { display: flex; gap: 5px; flex-wrap: wrap; }
 .skills-view .skills-filters button[aria-pressed=true] { background: var(--accent); color: white; border-color: var(--accent); }
@@ -71,7 +71,7 @@
   .skills-view .skills-filters button, .skills-view summary { min-height: 42px; }
   .skills-view summary { padding: 10px 0; }
 }
-@container (max-width: 408px) {
+@container (max-width: 428px) {
   .skills-view .skills-line > :nth-child(n+3) { grid-column: 1 / -1; justify-self: start; }
   .skills-view .skills-filters button { padding: 7px; }
 }
