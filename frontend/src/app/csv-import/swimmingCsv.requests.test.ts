@@ -8,7 +8,7 @@ import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 const current = () => true;
 const pool = { id: "centre", name: "Main Pool" };
 const schedule = {
-    id: "s", access: "responsible", revision: 1, centre_id: pool.id, centre_name: pool.name,
+    id: "s", program_id: "swimming", team_id: null, access: "responsible", revision: 1, centre_id: pool.id, centre_name: pool.name,
     weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14", start_time: "09:00", end_time: "09:30",
     season: "Fall", year: 2026,
 };
@@ -141,6 +141,27 @@ for (const mode of ["existing", "changed", "known centre", "new centre", "combin
         ]);
     });
 }
+
+it("preserves schematic order when the server saves the schedule separately", async () => {
+    const { candidates, rosters, classes } = parse(2);
+    const initialPlan = planClasses(rosters, [], [], [{ codes: [classes[1].code] }, { codes: [classes[0].code] }]);
+    const slots = ["slot1", "slot0"];
+    const fetch = vi.fn().mockResolvedValue(Response.json({ classes, slot_ids: slots, revision: 2 }));
+    vi.stubGlobal("fetch", fetch);
+    const onSlots = vi.fn();
+    const prepared = await prepareSessionImport(schedule.id, rosters, current, {
+        snapshot: schedule, blocks: candidates, centres: [pool], initialPlan, onSlots,
+        verifiedDetail: { session: schedule, access: { mode: "responsible" }, pools: [], instructors: [], classes: [] },
+    });
+    if (!prepared.shared) throw new Error("Expected a shared schedule");
+    await prepared.apply();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe("/api/sessions/s/csv-schedule");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+        new_slots: 2, classes: [{ session_instructor_id: "new-1" }, { session_instructor_id: "new-0" }],
+    });
+    expect(onSlots).toHaveBeenCalledExactlyOnceWith(slots);
+});
 
 it.each(["lost response", "missing slots", "reversed slots", "linked instructor", "changed class time"])(
     "does not retry or register swimmers after a combined creation with %s", async failure => {

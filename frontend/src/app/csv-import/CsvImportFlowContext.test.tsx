@@ -226,3 +226,33 @@ it("cancels a pending session retry when the dialog closes", async () => {
         vi.useRealTimers();
     }
 });
+
+it("confirms a schematic before creating the session and keeps unmatched classes in blank slots", async () => {
+    mocks.isGuest = false;
+    mocks.match.mockResolvedValue({ sessions: [], centres: [], initial_schedule: true });
+    // Stop at the creation boundary. The response may not be retried.
+    mocks.create.mockRejectedValueOnce(new Error("End of request test"));
+    upload([
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+        "123456,Swimmer 1,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Avery Test,Lakeside Demo Pool",
+        "123457,Swimmer 2,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Blair Test,Lakeside Demo Pool",
+        "123458,Swimmer 3,Th,16:00 - 16:30,2026-09-17 to 2026-12-10,1,Casey Test,Lakeside Demo Pool",
+        "123459,Swimmer 4,Th,16:00 - 16:30,2026-09-17 to 2026-12-10,1,Drew Test,Lakeside Demo Pool",
+    ].join("\n"));
+    await screen.findByRole("button", { name: "Upload schematic" });
+    const file = new File(["Jordan,Sam\n123457,123456\n123458,"], "pool.csv");
+    fireEvent.change(screen.getByLabelText(/Schematic file/), { target: { files: [file] } });
+    const use = await screen.findByRole("button", { name: "Use schematic" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.match).toHaveBeenCalledTimes(1);
+    fireEvent.click(use);
+    await screen.findByText("End of request test");
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    const plan = mocks.create.mock.calls[0][0].initial_schedule;
+    expect(plan.new_slots).toBe(3);
+    expect(plan.classes.map((row: { code: string; session_instructor_id: string }) =>
+        [row.code, row.session_instructor_id])).toEqual([
+        ["123456", "new-1"], ["123457", "new-0"], ["123458", "new-0"], ["123459", "new-2"],
+    ]);
+    expect(JSON.stringify(plan)).not.toMatch(/Jordan|Sam|Test|pool.csv/);
+});
