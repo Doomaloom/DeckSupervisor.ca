@@ -260,10 +260,3 @@ export function getEmptyMessage(studentsCount: number) {
         ? "No rosters match the current filters."
         : "No rosters loaded. Upload a CSV file to see rosters.";
 }
-
-export function tabButtonClass(active: boolean) {
-    return `min-h-11 flex-1 rounded-2xl border-2 px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active
-        ? "border-secondary bg-secondary text-accent shadow-sm"
-        : "border-secondary/20 bg-accent text-secondary hover:border-primary hover:shadow-sm"
-        }`;
-}

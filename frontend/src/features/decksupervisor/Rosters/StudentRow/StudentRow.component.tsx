@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import type { Student } from "../../../../types/app";
 import LevelSelect from "../LevelSelect/LevelSelect.component";
 
 type StudentRowProps = {
     student: Student;
+    details?: ReactNode;
     classLevel: string;
     hasOwnLevel: boolean;
     notSaved?: boolean;
@@ -15,7 +17,7 @@ const linkButtonClass =
 // One swimmer in "Each swimmer" mode: the name and a level dropdown. A swimmer
 // with their own level gets a line to put them back on the class level.
 function StudentRow(
-    { student, classLevel, hasOwnLevel, notSaved = false, onLevelChange }:
+    { student, details, classLevel, hasOwnLevel, notSaved = false, onLevelChange }:
         StudentRowProps,
 ) {
     const name = student.name.replace(/"/g, "");
@@ -25,7 +27,10 @@ function StudentRow(
             data-component="student-row"
             className="mt-3 grid grid-cols-1 items-start gap-1 md:grid-cols-[1.2fr_1fr] md:gap-3"
         >
-            <p className="pt-2 text-base font-semibold text-text">{name}</p>
+            <div className="flex min-h-10 flex-wrap items-center gap-x-4">
+                <p className="break-words text-base font-semibold text-text">{name}</p>
+                {details}
+            </div>
             <div>
                 <LevelSelect
                     ariaLabel={`${name} level`}

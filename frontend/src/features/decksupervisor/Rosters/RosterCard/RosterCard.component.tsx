@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { PrivateStudentControls } from "../PrivateStudentControls";
 import LevelModeSwitch from "../LevelModeSwitch/LevelModeSwitch.component";
 import LevelSelect from "../LevelSelect/LevelSelect.component";
@@ -58,7 +57,7 @@ function RosterCard(props: RosterCardProps) {
     const showSwitch = !isCustom && canEdit;
     const actions = showSwitch ? props.privateStudents : undefined;
     const manualDetails = (student: typeof booked[number]) => student.manual && (
-        <div className="text-sm font-normal text-secondary">
+        <div className="flex items-center text-sm font-normal text-secondary">
             Added manually
             <PrivateStudentControls roster={roster} actions={actions} student={student} />
         </div>
@@ -230,9 +229,9 @@ function RosterCard(props: RosterCardProps) {
                                     key={student.id}
                                     id={`student-row-${student.id}`}
                                     data-component="student-row"
-                                    className={nameItemClass}
+                                    className={`${nameItemClass} flex flex-wrap items-center gap-x-4`}
                                 >
-                                    {student.name.replace(/"/g, "")}
+                                    <span>{student.name.replace(/"/g, "")}</span>
                                     {manualDetails(student)}
                                 </li>
                             ))}
@@ -246,16 +245,15 @@ function RosterCard(props: RosterCardProps) {
                             ({classLevel}).
                         </p>
                         {booked.map((student) => (
-                            <Fragment key={student.id}>
-                                <StudentRow
-                                    student={student}
-                                    classLevel={classLevel}
-                                    hasOwnLevel={ownLevelIds.has(student.id)}
-                                    notSaved={isStudentNotSaved(student.id)}
-                                    onLevelChange={onStudentLevelChange}
-                                />
-                                {manualDetails(student)}
-                            </Fragment>
+                            <StudentRow
+                                key={student.id}
+                                student={student}
+                                details={manualDetails(student)}
+                                classLevel={classLevel}
+                                hasOwnLevel={ownLevelIds.has(student.id)}
+                                notSaved={isStudentNotSaved(student.id)}
+                                onLevelChange={onStudentLevelChange}
+                            />
                         ))}
                     </div>
                 )}
