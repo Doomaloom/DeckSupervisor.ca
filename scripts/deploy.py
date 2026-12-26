@@ -53,8 +53,9 @@ def validate(target, config):
     ref, pooler = (pins / target).read_text().split()
     require(re.fullmatch("[a-z]{20}", ref) and re.fullmatch(r"aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com", pooler),
             "configure the reviewed project and pooler pin for " + target)
-    if target == "production":
-        require(ref != (pins / "develop").read_text().split()[0], "production cannot reuse development")
+    other = "production" if target == "develop" else "develop"
+    other_ref, _ = (pins / other).read_text().split()
+    require(ref != other_ref, "production and development targets must differ")
     require(config["SUPABASE_URL"] == f"https://{ref}.supabase.co", "SUPABASE_URL target mismatch")
     try:
         url = urlsplit(config["DATABASE_URL"])

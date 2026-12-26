@@ -88,9 +88,10 @@ if [ -n "$hosted" ]; then
   [[ "$hosted" = develop || "$hosted" = production ]] || die "unknown hosted environment"
   read -r ref pooler <"$repo_root/scripts/hosted/$hosted"
   [[ "$ref" =~ ^[a-z]{20}$ && "$pooler" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || die "unconfigured Supabase target"
+  read -r dev_ref _ <"$repo_root/scripts/hosted/develop"
+  read -r prod_ref _ <"$repo_root/scripts/hosted/production"
+  [[ "$dev_ref" != "$prod_ref" ]] || die "production and development targets must differ"
   if [ "$hosted" = production ]; then
-    read -r dev_ref _ <"$repo_root/scripts/hosted/develop"
-    [[ "$ref" != "$dev_ref" ]] || die "production and development targets must differ"
     [[ "$dry_run" = 1 || "${CONFIRMED_PRODUCTION_REF:-}" = "$ref" ]] || die "production confirmation required"
   fi
   [[ "$dbname" = postgres && "$host" = "$pooler" && "$port" = 5432 && "$user" = "postgres.$ref" ]] || die "hosted database target mismatch"

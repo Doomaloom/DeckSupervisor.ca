@@ -71,12 +71,18 @@ esac''')
         path.write_text('#!/bin/bash\necho "$0 $*" >> "$HOME/calls"\n' + body + "\n")
         path.chmod(0o700)
 
-    def deploy(self, *args, success=False):
+    def deploy(self, *args, success=False, confirmation=None):
         config = self.root / (".env." + args[0])
         config.write_text("".join(f"{k}={v}\n" for k, v in self.settings.items()))
         config.chmod(0o600)
+        stdin = subprocess.DEVNULL
+        if confirmation is not None:
+            master, stdin = os.openpty()
+            self.addCleanup(os.close, master)
+            self.addCleanup(os.close, stdin)
+            os.write(master, (confirmation + "\n").encode())
         result = subprocess.run(["scripts/deploy.sh", *args], cwd=self.root, capture_output=True,
-                                text=True, timeout=15, stdin=subprocess.DEVNULL,
+                                text=True, timeout=15, stdin=stdin,
                                 env={"HOME": str(self.root), "PATH": f"{self.root}:/usr/bin:/bin",
                                      "PGHOSTADDR": "ignored", "SUPABASE_SECRET_KEY": "ignored"})
         calls = self.log.read_text()
@@ -170,9 +176,8 @@ esac''')
         self.assertNotIn("psql", self.deploy("develop", "--dry-run"))
         self.assertIn("missing Supabase root certificate", self.result.stderr)
 
-    def test_production_unconfigured_then_unconfirmed(self):
+    def configure_production(self):
         self.branch.write_text("main")
-        self.assertNotIn("psql", self.deploy("production"))
         pins = self.root / "scripts/hosted"
         ref, host = (pins / "develop").read_text().split()
         prod = "a" * 20
@@ -181,7 +186,31 @@ esac''')
             self.settings[field] = self.settings[field].replace(ref, prod)
         self.settings["ALLOWED_ORIGINS"] = "https://example.invalid"
         self.settings["SUPABASE_RECOVERY_REDIRECT_URL"] = "https://example.invalid/reset-password"
+        return prod
+
+    def test_matching_project_pins_block_development(self):
+        pins = self.root / "scripts/hosted"
+        shutil.copy(pins / "develop", pins / "production")
+        self.assertNotIn("curl", self.deploy("develop"))
+        self.assertIn("targets must differ", self.result.stderr)
+
+    def test_production_unconfigured_then_unconfirmed(self):
+        self.branch.write_text("main")
         self.assertNotIn("psql", self.deploy("production"))
+        self.configure_production()
+        self.assertNotIn("psql", self.deploy("production"))
+        self.assertNotIn("psql", self.deploy("production", confirmation="deploy production wrong"))
+
+    def test_production_plan_and_confirmed_release(self):
+        ref = self.configure_production()
+        plan = self.deploy("production", "--dry-run", success=True)
+        self.assertIn("postgres." + ref, plan)
+        self.assertNotIn("create schema", plan)
+        self.assertNotIn("fly ", plan)
+        calls = self.deploy("production", confirmation="deploy production " + ref, success=True)
+        self.assertIn("fly deploy --ha=false --app decksupervisor --config fly.toml", calls)
+        self.assertIn("https://decksupervisor.fly.dev/api/health", calls)
+        self.assertNotIn("decksupervisor-develop", calls)
 
     def test_wrong_api_key(self):
         self.mock("curl", "echo 401")
