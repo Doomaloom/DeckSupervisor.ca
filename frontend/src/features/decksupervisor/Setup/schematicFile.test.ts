@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { readSchematicFile } from "./schematicFile";
+import { matchSchematic } from "./schematicMatch";
 
 function workbook(row: string) {
     const bytes = zipSync({
@@ -31,9 +32,31 @@ describe("readSchematicFile", () => {
         expect(sheets[1]).toEqual({ name: "Tuesday", rows: [["Sam", "10"]] });
     });
 
-    it("reads a quoted CSV with a BOM", async () => {
-        const file = new File(['\uFEFF"Lee, Sam",,00123\r\n'], "Tuesday.CSV");
-        expect(await readSchematicFile(file)).toEqual([{ name: "Tuesday", rows: [["Lee, Sam", "", "00123"]] }]);
+    it("matches quoted names below unrelated numeric references in a CSV with a BOM", async () => {
+        const file = new File(['\uFEFF999999,,\r\n"Lee, Sam",,"López, Ana"\r\n123456,,234567'], "Tuesday.CSV");
+        const sheets = await readSchematicFile(file);
+        expect(sheets[0].rows[1]).toEqual(["Lee, Sam", "", "López, Ana"]);
+        const [match] = matchSchematic(sheets, ["123456", "234567"].map(code => ({ code, serviceName: "Otter" })));
+        expect(match.columns).toEqual([
+            { name: "Lee, Sam", codes: ["123456"] },
+            { name: "López, Ana", codes: ["234567"] },
+        ]);
+        expect(match.unmatchedCodes).toEqual(["999999"]);
+    });
+
+    it("accepts a single column with a multiline quoted cell and escaped quotes", async () => {
+        const file = new File(['Sam\n"123456\n""234567""; notes"'], "one.csv");
+        expect(await readSchematicFile(file)).toEqual([{ name: "one", rows: [["Sam"], ['123456\n"234567"; notes']] }]);
+    });
+
+    it("rejects an unclosed quote instead of merging class assignments", async () => {
+        const file = new File(['Time,Sam,Jo\n4pm,"123456,234567'], "broken.csv");
+        await expect(readSchematicFile(file)).rejects.toThrow("unclosed quote");
+    });
+
+    it.each([";", "\t", "|"])("rejects a schematic using %j between columns", async delimiter => {
+        const file = new File([`Sam${delimiter}Jo\n123456${delimiter}234567`], "other.csv");
+        await expect(readSchematicFile(file)).rejects.toThrow("comma-separated");
     });
 
     it("rejects unsupported and damaged files", async () => {

@@ -108,18 +108,33 @@ function readWorkbook(bytes: Uint8Array): SchematicSheet[] {
     return sheets;
 }
 
+function readCsv(text: string) {
+    // A broken quote or the wrong delimiter can put two instructors' codes
+    // in a single cell. Check the structure before reading any assignments.
+    let quoted = false;
+    let separators = 0;
+    let hasComma = false;
+    let alternateDelimiter = false;
+    for (const char of text) {
+        if (char === '"') quoted = !quoted; // Escaped pairs toggle back immediately.
+        if (quoted) continue;
+        if (char === ",") hasComma = true;
+        if (char === ";" || char === "\t" || char === "|") alternateDelimiter = true;
+        if ((char === "," || char === "\n" || char === "\r") && ++separators > maxCells) throw new Error(tooLarge);
+    }
+    if (quoted) throw new Error("The CSV has an unclosed quote. Check the file and upload it again.");
+    if (!hasComma && alternateDelimiter) throw new Error("Export the schematic as a comma-separated CSV or XLSX file.");
+    const rows = parseCsvText(text);
+    if (rows.length > maxRows || rows.some(row => row.length > maxColumns)) throw new Error(tooLarge);
+    return rows;
+}
+
 export async function readSchematicFile(file: File): Promise<SchematicSheet[]> {
     if (!/\.(xlsx|csv)$/i.test(file.name)) throw new Error("Choose an XLSX or CSV file.");
     if (file.size > 5 * 1024 * 1024) throw new Error(tooLarge);
     const bytes = await readBytes(file);
     if (/\.csv$/i.test(file.name)) {
-        const text = new TextDecoder().decode(bytes);
-        let separators = 0;
-        for (const char of text) {
-            if ((char === "," || char === "\n" || char === "\r") && ++separators > maxCells) throw new Error(tooLarge);
-        }
-        const rows = parseCsvText(text);
-        if (rows.length > maxRows || rows.some(row => row.length > maxColumns)) throw new Error(tooLarge);
+        const rows = readCsv(new TextDecoder().decode(bytes));
         return [{ name: file.name.slice(0, -4), rows }];
     }
     try {

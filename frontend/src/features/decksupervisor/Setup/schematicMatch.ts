@@ -20,7 +20,7 @@ function instructorName(rows: string[][], column: number, before: number, levels
         if (!value || levels.has(value.toLowerCase())) continue;
         if (/^instructor \d+$/i.test(value)) return value;
         if (/^instructors?\b/i.test(value)) break;
-        if (/^\p{L}[\p{L}\p{M} .’'-]*$/u.test(value) && !labels.test(value)) return value;
+        if (/^\p{L}[\p{L}\p{M} .’'-]*(?:, *\p{L}[\p{L}\p{M} .’'-]*)?$/u.test(value) && !labels.test(value)) return value;
     }
     return "";
 }
@@ -41,7 +41,7 @@ export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): She
         rows.forEach((row, index) => row.forEach((cell, column) => {
             for (const token of cell.match(/(?<!\d)\d{6,8}(?!\d)/g) ?? []) {
                 const code = normalizeEventId(token);
-                if (!firstRows.has(column)) firstRows.set(column, index);
+                if (roster.has(code) && !firstRows.has(column)) firstRows.set(column, index);
                 if (!locations.has(code)) locations.set(code, column);
                 else if (locations.get(code) !== column) locations.set(code, null);
             }
