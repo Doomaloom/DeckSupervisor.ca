@@ -20,6 +20,7 @@
         "@heroicons/react": "^2.2.0",
         "@react-pdf/renderer": "^4.5.1",
         "@reduxjs/toolkit": "2.16.0",
+        "fflate": "^0.8.3",
         "pdf-lib": "^1.17.1",
         "pdfjs-dist": "^5.7.284",
         "react": "^18.2.0",
