@@ -36,3 +36,5 @@ HTML guides keep their original paths. Markdown pages get a separate
 open the optimize branch on GitHub and may require repository access.
 The [design guide](design/README.md) and [architecture guide](architecture/README.md)
 have separate instructions for regenerating their existing HTML.
+
+See [optional municipal single sign-on](municipal-sso.md) for the discussion and open questions.
