@@ -249,13 +249,14 @@ func TestRostersSchematicMakerValidatesUploads(t *testing.T) {
 			`{"accountId":"`+rsOwnerID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+guardedProgram+`"}]}`)
 		atLimit := one + strings.Repeat(" ", rsMiB-len(one))
 		checkGuardedCalls(t, c.json(t, "POST", path, atLimit+" "), 400, caps)
-		checkGuardedCalls(t, c.json(t, "POST", path, `{"classes":[`+strings.Join(repeat(class, 501), ",")+`]}`), 400, caps)
+		large := `{"classes":[` + strings.Join(repeat(class, 500), ",") + "," + strings.Replace(class, "SW-101", "SW-501", 1) + `]}`
 		other := strings.NewReplacer("SW-101", "SW-202", "Cedar Pool", "Maple Pool").Replace(class)
 		for _, tc := range []struct {
 			body, contentType string
 			fragments         []string
 		}{
 			{atLimit, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", []string{"xlsx", "Swimmer 1", "SW-101", "2 of 8"}},
+			{large, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", []string{"xlsx", "SW-101", "SW-501"}},
 			{`{"classes":[` + other + "," + class + `]}`, "application/zip", []string{"entry schematic-Cedar-Pool.xlsx", "SW-101", "entry schematic-Maple-Pool.xlsx", "SW-202"}},
 		} {
 			got := c.json(t, "POST", path, tc.body)
