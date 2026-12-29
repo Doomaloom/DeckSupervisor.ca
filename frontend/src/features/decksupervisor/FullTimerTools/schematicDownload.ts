@@ -7,6 +7,12 @@ const MAX_FACILITIES = 500;
 type Part = { rows: SchematicMakerClassInput[]; bytes: number };
 
 export class OversizedClassError extends Error {}
+export class OversizedArchiveError extends Error {}
+
+// fflate writes classic ZIP headers. Larger counts and offsets would wrap.
+export function checkArchiveSize(workbooks: number, bytes: number) {
+    if (workbooks > 0xffff || bytes > 0xffffffff) throw new OversizedArchiveError();
+}
 
 function workbookName(index: number, location: string, suffix: string) {
     const name = location.replace(/[^a-zA-Z0-9 _-]+/g, "_").slice(0, 100).trim();
@@ -36,14 +42,11 @@ function* requestBatches(facilities: Iterable<Part[]>) {
     if (whole.length) yield { batch: whole, suffix: "" };
 }
 
-export async function generateSchematicDownload(
-    classes: SchematicMakerClassInput[],
-    signal: AbortSignal,
-    checkCurrent: () => void,
-) {
+function groupClasses(classes: SchematicMakerClassInput[]) {
     const encoder = new TextEncoder();
     const facilities = new Map<string, Part[]>();
     let total = 0;
+    let workbooks = 0;
     for (const row of classes) {
         const bytes = encoder.encode(JSON.stringify(row)).length + 1;
         if (bytes > MAX_ROW_BYTES) throw new OversizedClassError();
@@ -56,44 +59,73 @@ export async function generateSchematicDownload(
         }
         let part = parts[parts.length - 1];
         if (!part || part.bytes + bytes > MAX_ROW_BYTES) {
+            workbooks += 1;
             part = { rows: [], bytes: 0 };
             parts.push(part);
         }
         part.bytes += bytes;
         part.rows.push(row);
     }
+    return { facilities, total, workbooks };
+}
 
+export async function generateSchematicDownload(
+    classes: SchematicMakerClassInput[],
+    signal: AbortSignal,
+    checkCurrent: () => void,
+) {
+    const { facilities, total, workbooks } = groupClasses(classes);
     checkCurrent();
     if (total <= MAX_ROW_BYTES && facilities.size <= MAX_FACILITIES) {
         return schematicMakerApi.generate(classes, signal);
     }
 
-    const { unzipSync, zipSync } = await import("fflate");
-    const files: Record<string, Uint8Array> = {};
+    checkArchiveSize(workbooks, 0);
+    const { unzipSync, Zip, ZipPassThrough } = await import("fflate");
+    const pieces: Blob[] = [];
+    const chunks: BlobPart[] = [];
+    let bytes = 0;
     let index = 0;
+    const archive = new Zip((error, chunk) => {
+        if (error) throw error;
+        bytes += chunk.byteLength;
+        checkArchiveSize(workbooks, bytes);
+        chunks.push(chunk);
+    });
+
+    function addWorkbook(location: string, data: Uint8Array, suffix = "") {
+        if (!data.length) throw new Error("Empty schematic workbook.");
+        // XLSX is already compressed. Pass each workbook straight through.
+        const entry = new ZipPassThrough(workbookName(++index, location, suffix));
+        archive.add(entry);
+        entry.push(data, true);
+    }
+
     for (const { batch, suffix } of requestBatches(facilities.values())) {
         checkCurrent();
         const rows = batch.length === 1 ? batch[0].rows : batch.flatMap(part => part.rows);
         const { blob } = await schematicMakerApi.generate(rows, signal);
         checkCurrent();
         const data = new Uint8Array(await blob.arrayBuffer());
+        checkCurrent();
         if (batch.length === 1) {
-            files[workbookName(++index, rows[0].location, suffix)] = data;
-            continue;
+            addWorkbook(rows[0].location, data, suffix);
+        } else {
+            const files = Object.entries(unzipSync(data));
+            if (files.length !== batch.length) throw new Error("Incomplete schematic archive.");
+            for (const [filename, workbook] of files) {
+                if (!filename.endsWith(".xlsx")) throw new Error("Unexpected schematic archive entry.");
+                addWorkbook(filename.slice(0, -5).replace(/^schematic-/, ""), workbook);
+            }
         }
-        const workbooks = Object.entries(unzipSync(data));
-        if (workbooks.length !== batch.length) throw new Error("Incomplete schematic archive.");
-        for (const [filename, workbook] of workbooks) {
-            if (!filename.endsWith(".xlsx")) throw new Error("Unexpected schematic archive entry.");
-            const location = filename.slice(0, -5).replace(/^schematic-/, "");
-            files[workbookName(++index, location, "")] = workbook;
-        }
+        // Release this response's typed arrays before requesting the next batch.
+        pieces.push(new Blob(chunks));
+        chunks.length = 0;
     }
     checkCurrent();
-    // XLSX files are already compressed.
-    const bytes = zipSync(files, { level: 0 });
+    archive.end(); // The remaining chunks contain the central directory.
     return {
-        blob: new Blob([bytes], { type: "application/zip" }),
+        blob: new Blob([...pieces, ...chunks], { type: "application/zip" }),
         filename: "schematic-maker-output.zip",
     };
 }

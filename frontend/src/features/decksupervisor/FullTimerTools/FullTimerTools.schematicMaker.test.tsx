@@ -206,6 +206,21 @@ describe("FullTimerTools JSON schematic-maker", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("shows a safe retry notice when the workbook service fails", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response("PRIVATE SERVER DETAILS", { status: 500 }));
+        vi.stubGlobal("fetch", fetchMock);
+        const download = vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:sheet");
+        const { result } = renderHook(useFullTimerToolsLogic);
+        act(() => result.current.setSelectedFile(new File([SAMPLE_CSV], "classes.csv")));
+        await act(() => result.current.handleGenerate());
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(download).not.toHaveBeenCalled();
+        expect(mocks.showAppNotice).toHaveBeenCalledWith(
+            "Unable to generate the schematic maker output. Please try again.", "error",
+        );
+        expect(result.current.isGenerating).toBe(false);
+    });
+
     it("posts JSON to /api/schematic-maker (no FormData, no /api/analyzeCSV) for supervisors and programmers", async () => {
         const fetchMock = vi.fn().mockResolvedValue(
             new Response(new Blob(["xlsx"], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), {

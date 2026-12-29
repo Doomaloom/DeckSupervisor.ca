@@ -16,7 +16,7 @@ import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessions/
 
 import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
-import { generateSchematicDownload, OversizedClassError } from "./schematicDownload";
+import { generateSchematicDownload, OversizedArchiveError, OversizedClassError } from "./schematicDownload";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -300,11 +300,14 @@ export function useFullTimerToolsLogic() {
             setLastFilename(filename);
         } catch (error) {
             if (signal.aborted) return;
-            const reason = reading
-                ? "Check that the CSV has the required columns and valid class rows."
-                : error instanceof OversizedClassError
-                    ? "One class exceeds the request size limit. Check for unusually long fields."
-                    : "Check the class dates and times and try again.";
+            let reason = "Please try again.";
+            if (reading) {
+                reason = "Check that the CSV has the required columns and valid class rows.";
+            } else if (error instanceof OversizedClassError) {
+                reason = "One class exceeds the request size limit. Check for unusually long fields.";
+            } else if (error instanceof OversizedArchiveError) {
+                reason = "The workbooks exceed the ZIP format limits. Generate smaller groups of facilities.";
+            }
             showAppNotice(`Unable to generate the schematic maker output. ${reason}`, "error");
         } finally {
             if (pending.current === controller) {

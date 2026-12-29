@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 import { schematicMakerApi } from "../../../lib/serverApi";
-import { generateSchematicDownload, OversizedClassError } from "./schematicDownload";
+import { checkArchiveSize, generateSchematicDownload, OversizedArchiveError, OversizedClassError } from "./schematicDownload";
 
 const row = {
     code: "1", label: "Splash", location: "Pool", capacity: 1, registered: 0,
@@ -93,4 +93,10 @@ it("rejects a single oversized row before sending anything", async () => {
     const api = vi.spyOn(schematicMakerApi, "generate").mockResolvedValue(workbook);
     await expect(generate([{ ...row, label: "a".repeat(1024 * 1024) }])).rejects.toThrow(OversizedClassError);
     expect(api).not.toHaveBeenCalled();
+});
+
+it("rejects output that would overflow the ZIP entry count or byte offsets", () => {
+    expect(() => checkArchiveSize(65_535, 2 ** 32 - 1)).not.toThrow();
+    expect(() => checkArchiveSize(65_536, 1)).toThrow(OversizedArchiveError);
+    expect(() => checkArchiveSize(1, 2 ** 32)).toThrow(OversizedArchiveError);
 });
