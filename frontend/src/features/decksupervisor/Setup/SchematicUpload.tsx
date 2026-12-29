@@ -7,13 +7,14 @@ type Props = {
     rosters: ClassRoster[];
     onImport: (choice: SheetMatch) => void;
     disabled: boolean;
+    getSessionHint?: (codes: ReadonlySet<string>) => { summary: string; existing: boolean } | undefined;
 };
 
 function codes(values: string[]) {
     return values.slice(0, 6).join(", ") + (values.length > 6 ? ` and ${values.length - 6} more` : "");
 }
 
-export default function SchematicUpload({ rosters, onImport, disabled }: Props) {
+export default function SchematicUpload({ rosters, onImport, disabled, getSessionHint }: Props) {
     const input = useRef<HTMLInputElement>(null);
     const readSequence = useRef(0);
     const [fileName, setFileName] = useState("");
@@ -41,6 +42,9 @@ export default function SchematicUpload({ rosters, onImport, disabled }: Props) 
     }
 
     const choices = matches?.filter(sheet => sheet.matched > 0) ?? [];
+    const hint = matches && !choices.length
+        ? getSessionHint?.(new Set(matches.flatMap(sheet => sheet.unmatchedCodes)))
+        : undefined;
     const choice = choices[index] ?? matches?.[0];
     const assignments = choice?.matched ? schematicAssignments(rosters, choice.columns) : undefined;
 
@@ -74,8 +78,13 @@ export default function SchematicUpload({ rosters, onImport, disabled }: Props) 
                     <div className="space-y-1">
                         <div role="status">
                             {!matches && !error && "Reading schematic…"}
-                            {matches && !choices.length && <p>No matching classes. Check the class codes or choose another file.</p>}
-                            {choice && <p className="font-semibold">{choice.name} · {choice.matched} of {rosters.length} classes matched</p>}
+                            {hint && <>
+                                <p>No matching classes for this session.</p>
+                                <p className="font-semibold">{hint.summary}</p>
+                                {hint.existing && <p>That session already exists. Schematic uploads are only available when creating a new session.</p>}
+                            </>}
+                            {matches && !choices.length && !hint && <p>No matching classes. Check the class codes or choose another file.</p>}
+                            {choice && !hint && <p className="font-semibold">{choice.name} · {choice.matched} of {rosters.length} classes matched</p>}
                         </div>
                         {choice && <>
                             <ul className="space-y-1">
@@ -87,7 +96,7 @@ export default function SchematicUpload({ rosters, onImport, disabled }: Props) 
                                 ))}
                             </ul>
                             {!!choice.ambiguousCodes.length && <p>Ambiguous codes skipped: {codes(choice.ambiguousCodes)}</p>}
-                            {!!choice.unmatchedCodes.length && <p>Unrecognized codes: {codes(choice.unmatchedCodes)}</p>}
+                            {!hint && !!choice.unmatchedCodes.length && <p>Unrecognized codes: {codes(choice.unmatchedCodes)}</p>}
                             {!!assignments?.blankCodes.length && <p>Classes going into blank instructor columns · {assignments.blankCodes.join(", ")}</p>}
                         </>}
                     </div>

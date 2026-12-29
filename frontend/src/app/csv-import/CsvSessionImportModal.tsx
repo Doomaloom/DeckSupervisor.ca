@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { SwimmingCentre } from "../../lib/serverApi";
+import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { resolveCentre } from "../../shared/csv/importSelection";
 import SchematicUpload from "../../features/decksupervisor/Setup/SchematicUpload";
 import type { SheetMatch } from "../../features/decksupervisor/Setup/schematicMatch";
@@ -36,6 +37,24 @@ function getCandidateLabel(candidate: CsvSessionCandidate) {
     });
     const location = candidate.location.trim();
     return [sessionLabel, location].filter(Boolean).join(" | ");
+}
+
+function otherSessionHint(candidates: ImportChoice[], current: ImportChoice, codes: ReadonlySet<string>) {
+    let best: ImportChoice | undefined;
+    let count = 0;
+    for (const candidate of candidates) {
+        if (candidate.sessionKey === current.sessionKey) continue;
+        const matches = new Set(candidate.courseCodes.map(normalizeEventId).filter(code => codes.has(code)));
+        if (matches.size > count) {
+            best = candidate;
+            count = matches.size;
+        }
+    }
+    if (!best) return undefined;
+    return {
+        summary: `The file contains ${count} of ${best.classCount} class codes for ${getCandidateLabel(best)}.`,
+        existing: !!best.matchedSession,
+    };
 }
 
 function CsvSessionImportModal({
@@ -108,6 +127,7 @@ function CsvSessionImportModal({
                     const rosters = schematicRosters?.[candidate.sessionKey];
                     const upload = rosters?.length && !unavailable && (!candidate.matchedSession || candidate.offerNewFacility) ? (
                         <SchematicUpload rosters={rosters} disabled={processing}
+                            getSessionHint={codes => otherSessionHint(candidates, candidate, codes)}
                             onImport={sheet => onSelectCandidate({ ...candidate, matchedSession: null }, sheet)} />
                     ) : null;
                     const action = candidate.matchedSession ? "Load existing session"
