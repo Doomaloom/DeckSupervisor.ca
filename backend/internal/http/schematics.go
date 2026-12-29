@@ -1,11 +1,8 @@
 package httpapi
 
 import (
-	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,8 +13,9 @@ import (
 )
 
 const (
-	maxSchematicBodyBytes  = 1 << 20
-	maxMakerClasses        = 500
+	maxSchematicBodyBytes = 1 << 20
+	// Each distinct facility produces a separate Excel workbook.
+	maxMakerWorkbooks      = 500
 	maxMakerFieldRunes     = 200
 	maxMakerTimestampRunes = 64
 )
@@ -112,17 +110,13 @@ func (s *server) schematicMaker(w http.ResponseWriter, r *http.Request) {
 	if !decodeLimit(w, r, &body, false, maxSchematicBodyBytes) {
 		return
 	}
-	if len(body.Classes) == 0 || len(body.Classes) > maxMakerClasses {
+	if len(body.Classes) == 0 {
 		fail(w, authz.ErrInvalid)
 		return
 	}
 
-	var csvBuf bytes.Buffer
-	cw := csv.NewWriter(&csvBuf)
-	if err := cw.Write([]string{"GroupName", "MainFacility", "Day", "Starts", "Ends", "ID", "Max", "RegTotal"}); err != nil {
-		fail(w, authz.ErrInvalid)
-		return
-	}
+	classes := make([]schematic.Class, 0, len(body.Classes))
+	facilities := make(map[string]struct{})
 	for _, cls := range body.Classes {
 		code, okCode := cleanMakerField(cls.Code, maxMakerFieldRunes)
 		label, okLabel := cleanMakerField(cls.Label, maxMakerFieldRunes)
@@ -137,27 +131,18 @@ func (s *server) schematicMaker(w http.ResponseWriter, r *http.Request) {
 		}
 		day, startNorm := normalizeMakerTimestamp(start)
 		_, endNorm := normalizeMakerTimestamp(end)
-		if err := cw.Write([]string{
-			label,
-			location,
-			day,
-			startNorm,
-			endNorm,
-			code,
-			strconv.Itoa(*cls.Capacity),
-			strconv.Itoa(*cls.Registered),
-		}); err != nil {
+		facilities[location] = struct{}{}
+		if len(facilities) > maxMakerWorkbooks {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-	}
-	cw.Flush()
-	if cw.Error() != nil {
-		fail(w, authz.ErrInvalid)
-		return
+		classes = append(classes, schematic.Class{
+			Code: code, Name: label, Location: location, Day: day, Starts: startNorm, Ends: endNorm,
+			MaxSlots: *cls.Capacity, Registered: *cls.Registered,
+		})
 	}
 
-	output, err := schematic.BuildFromCSVReader(bytes.NewReader(csvBuf.Bytes()))
+	output, err := schematic.Build(classes)
 	if err != nil {
 		fail(w, authz.ErrInvalid)
 		return

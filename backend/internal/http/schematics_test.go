@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
+	"github.com/xuri/excelize/v2"
 
 	"cob-aquatics/internal/config"
 	"cob-aquatics/internal/http/handlers"
@@ -193,7 +194,7 @@ func TestSchematicMakerAuthInputAndInMemoryOutput(t *testing.T) {
 		t.Fatalf("multipart = %d", mpW.Code)
 	}
 
-	// Empty classes, 501 classes, unknown field, negative capacity -> 400.
+	// Missing or invalid fields must still fail before generation.
 	if w := doReq(r, "POST", "/api/schematic-maker", `{"classes":[]}`, true); w.Code != http.StatusBadRequest {
 		t.Fatalf("empty classes = %d", w.Code)
 	}
@@ -203,14 +204,6 @@ func TestSchematicMakerAuthInputAndInMemoryOutput(t *testing.T) {
 	if w := doReq(r, "POST", "/api/schematic-maker", `{"classes":[{"code":"A","label":"L","location":"P","start":"09:00","end":"09:30","capacity":5,"registered":0}],"extra":1}`, true); w.Code != http.StatusBadRequest {
 		t.Fatalf("extra field = %d", w.Code)
 	}
-	tooManyClasses := make([]string, 501)
-	for i := range tooManyClasses {
-		tooManyClasses[i] = `{"code":"A","label":"L","location":"P","start":"09:00","end":"09:30","capacity":5,"registered":0}`
-	}
-	if w := doReq(r, "POST", "/api/schematic-maker", `{"classes":[`+strings.Join(tooManyClasses, ",")+`]}`, true); w.Code != http.StatusBadRequest {
-		t.Fatalf("501 classes = %d", w.Code)
-	}
-
 	// Verify zero temp files are created (FD-29).
 	tmpDir := t.TempDir()
 	t.Setenv("TMPDIR", tmpDir)
@@ -251,6 +244,65 @@ func TestSchematicMakerAuthInputAndInMemoryOutput(t *testing.T) {
 	entries, err := os.ReadDir(tmpDir)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("expected zero temp files in %s, got %d (%v)", tmpDir, len(entries), err)
+	}
+}
+
+func TestSchematicMakerLargeFacility(t *testing.T) {
+	r := mountSchematicsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/v1/rpc/my_capabilities" {
+			t.Fatalf("unexpected upstream %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"accountId":"`+httpAuthorID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+httpProgID+`"}]}`)
+	})
+	post := func(rows []string) *httptest.ResponseRecorder {
+		return doReq(r, "POST", "/api/schematic-maker", `{"classes":[`+strings.Join(rows, ",")+`]}`, true)
+	}
+	row := func(i int, location string) string {
+		hour := 8 + i%12
+		return fmt.Sprintf(`{"code":"%08d","label":"Splash","location":"%s","start":"%02d:00","end":"%02d:30","capacity":5,"registered":0}`, i, location, hour, hour)
+	}
+	rows := make([]string, 623)
+	for i := range rows {
+		rows[i] = row(i, "Cedar Pool")
+	}
+	w := post(rows)
+	if w.Code != http.StatusOK {
+		t.Fatalf("large facility = %d", w.Code)
+	}
+	book, err := excelize.OpenReader(w.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	cells, err := book.GetRows("Schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := make(map[string]int)
+	for _, line := range cells {
+		for _, cell := range line {
+			counts[cell]++
+		}
+	}
+	for i := range rows {
+		if counts[fmt.Sprintf("%08d", i)] != 1 {
+			t.Fatalf("expected exactly one occurrence of code %08d", i)
+		}
+	}
+	// Per-request bounds apply to the bytes and the number of workbooks.
+	for i := range rows {
+		rows[i] = row(i, fmt.Sprintf("Pool %d", i))
+	}
+	if w := post(rows); w.Code != http.StatusBadRequest {
+		t.Fatalf("excessive workbook count = %d", w.Code)
+	}
+	if w := post([]string{row(0, "Pool") + strings.Repeat(" ", maxSchematicBodyBytes)}); w.Code != http.StatusBadRequest {
+		t.Fatalf("oversize JSON = %d", w.Code)
+	}
+	w = post([]string{row(0, "Pool A"), row(1, "Pool-A")})
+	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil || len(zr.File) != 2 || zr.File[0].Name == zr.File[1].Name {
+		t.Fatalf("expected two distinct workbook filenames, status %d, error %v", w.Code, err)
 	}
 }
 

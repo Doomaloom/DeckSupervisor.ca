@@ -5,14 +5,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"cob-aquatics/internal/services/files"
-	"github.com/go-gota/gota/dataframe"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -22,33 +20,26 @@ type Output struct {
 	ContentType string
 }
 
-type classInfo struct {
-	Name          string
-	id            int
-	Code          string
-	Location      string
-	Duration      int
-	Day           string
-	Starts        string
-	Ends          string
-	MaxSlots      int
-	MinSlots      int
-	Registered    int
-	PercentFilled float64
-	StartTime     string
-	EndTime       string
+// Class contains only the validated schedule fields needed for a workbook.
+type Class struct {
+	Code       string
+	Name       string
+	Location   string
+	Day        string
+	Starts     string
+	Ends       string
+	MaxSlots   int
+	Registered int
 }
 
-func BuildFromCSVReader(csvReader io.Reader) (Output, error) {
-	df := dataframe.ReadCSV(csvReader)
-	if df.Err != nil {
-		return Output{}, fmt.Errorf("unable to read csv: %w", df.Err)
-	}
+type classInfo struct {
+	Class
+	Duration  int
+	StartTime string
+	EndTime   string
+}
 
-	classes, err := parseCSVRows(df.Maps())
-	if err != nil {
-		return Output{}, err
-	}
+func Build(classes []Class) (Output, error) {
 	grouped := groupByLocationAndDay(classes)
 	if len(grouped) == 0 {
 		return Output{}, errors.New("no schedule data found in CSV")
@@ -77,110 +68,6 @@ func BuildFromCSVReader(csvReader io.Reader) (Output, error) {
 		Filename:    zipName,
 		ContentType: "application/zip",
 	}, nil
-}
-
-func parseCSVRows(rows []map[string]interface{}) ([]classInfo, error) {
-	if len(rows) == 0 {
-		return nil, errors.New("no rows to process")
-	}
-
-	firstRow := normalizeSchematicRow(rows[0])
-
-	required := []string{"GroupName", "MainFacility", "Day", "Starts", "Ends"}
-	missing := make([]string, 0)
-	for _, col := range required {
-		if _, ok := firstRow[normalizeSchematicHeader(col)]; !ok {
-			missing = append(missing, col)
-		}
-	}
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("missing required columns: %s", strings.Join(missing, ", "))
-	}
-
-	classInfos := make([]classInfo, 0, len(rows))
-	for _, rawRow := range rows {
-		row := normalizeSchematicRow(rawRow)
-		info := classInfo{
-			Name:     schematicRowValue(row, "GroupName"),
-			Location: schematicRowValue(row, "MainFacility"),
-			Day:      schematicRowValue(row, "Day"),
-			Starts:   schematicRowValue(row, "Starts"),
-			Ends:     schematicRowValue(row, "Ends"),
-			Code:     strings.TrimSpace(schematicRowValue(row, "ID")),
-		}
-
-		info.id = parseInt(schematicRowValue(row, "ID"))
-		info.Duration = parseInt(schematicRowValue(row, "Duration"))
-		info.MaxSlots = parseInt(schematicRowValue(row, "Max"))
-		info.MinSlots = parseInt(schematicRowValue(row, "Min"))
-		info.Registered = parseInt(schematicRowValue(row, "RegTotal"))
-		info.PercentFilled = parseFloat(schematicRowValue(row, "PercentFilled"))
-
-		startString := schematicRowValue(row, "Starts")
-		endString := schematicRowValue(row, "Ends")
-
-		info.StartTime = extract24hTime(startString)
-		info.EndTime = extract24hTime(endString)
-		if computed := calculateDurationMinutes(info.StartTime, info.EndTime); computed > 0 {
-			info.Duration = computed
-		}
-
-		classInfos = append(classInfos, info)
-	}
-
-	return classInfos, nil
-}
-
-func normalizeSchematicHeader(header string) string {
-	clean := strings.TrimSpace(header)
-	clean = strings.TrimPrefix(clean, "\uFEFF")
-	return strings.ToLower(clean)
-}
-
-func normalizeSchematicRow(row map[string]interface{}) map[string]string {
-	normalized := make(map[string]string, len(row))
-	for key, value := range row {
-		text := ""
-		if value != nil {
-			text = fmt.Sprint(value)
-		}
-		normalized[normalizeSchematicHeader(key)] = strings.TrimSpace(text)
-	}
-	return normalized
-}
-
-func schematicRowValue(row map[string]string, names ...string) string {
-	for _, name := range names {
-		if value, ok := row[normalizeSchematicHeader(name)]; ok {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
-func parseInt(s string) int {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0
-	}
-	v, err := strconv.Atoi(s)
-	if err != nil {
-		return 0
-	}
-	return v
-}
-
-func parseFloat(s string) float64 {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0
-	}
-	s = strings.TrimSuffix(s, "%")
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0
-	}
-	return v
 }
 
 func calculateDurationMinutes(start24h string, end24h string) int {
@@ -293,18 +180,15 @@ func parseDateTime(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func groupByLocationAndDay(classes []classInfo) map[string]map[string][]classInfo {
+func groupByLocationAndDay(classes []Class) map[string]map[string][]classInfo {
 	grouped := make(map[string]map[string][]classInfo)
-	for _, info := range classes {
-		location := strings.TrimSpace(info.Location)
-		if location == "" {
-			location = "Unknown"
+	for _, class := range classes {
+		start, end := extract24hTime(class.Starts), extract24hTime(class.Ends)
+		info := classInfo{
+			Class: class, StartTime: start, EndTime: end,
+			Duration: calculateDurationMinutes(start, end),
 		}
-		day := strings.TrimSpace(info.Day)
-		if day == "" {
-			day = "Unknown"
-		}
-
+		location, day := class.Location, class.Day
 		if _, ok := grouped[location]; !ok {
 			grouped[location] = make(map[string][]classInfo)
 		}
@@ -440,23 +324,10 @@ func capacityText(classInfo classInfo) string {
 }
 
 func percentFilledValue(classInfo classInfo) float64 {
-	if classInfo.PercentFilled > 0 {
-		return classInfo.PercentFilled
+	if classInfo.MaxSlots == 0 {
+		return 0
 	}
-	if classInfo.MaxSlots > 0 {
-		return (float64(classInfo.Registered) * 100) / float64(classInfo.MaxSlots)
-	}
-	return classInfo.PercentFilled
-}
-
-func classCode(classInfo classInfo) string {
-	if classInfo.Code != "" {
-		return classInfo.Code
-	}
-	if classInfo.id != 0 {
-		return strconv.Itoa(classInfo.id)
-	}
-	return ""
+	return (float64(classInfo.Registered) * 100) / float64(classInfo.MaxSlots)
 }
 
 func setCellIfNotEmpty(f *excelize.File, sheet string, colName string, row int, value string) error {
@@ -522,7 +393,7 @@ func fillClassBlock(
 	maxWidth *int,
 ) error {
 	name := strings.TrimSpace(classInfo.Name)
-	code := classCode(classInfo)
+	code := classInfo.Code
 	capacity := capacityText(classInfo)
 	updateMaxWidth(maxWidth, name)
 	updateMaxWidth(maxWidth, code)
@@ -578,6 +449,7 @@ func fillClassBlock(
 
 func buildWorkbook(location string, byDay map[string][]classInfo) ([]byte, string, error) {
 	f := excelize.NewFile()
+	defer f.Close()
 	centerAlignment := excelize.Alignment{Horizontal: "center", Vertical: "center"}
 	borderAll := []excelize.Border{
 		{Type: "left", Color: "000000", Style: 1},
@@ -1212,6 +1084,7 @@ func buildZip(grouped map[string]map[string][]classInfo) ([]byte, string, error)
 	}
 	sort.Strings(locations)
 
+	used := make(map[string]bool, len(locations))
 	for _, location := range locations {
 		byDay := grouped[location]
 		payload, filename, err := buildWorkbook(location, byDay)
@@ -1219,6 +1092,13 @@ func buildZip(grouped map[string]map[string][]classInfo) ([]byte, string, error)
 			zipWriter.Close()
 			return nil, "", err
 		}
+		// Distinct facility names can sanitize to the same filename. Keep
+		// every workbook accessible even on case-insensitive filesystems.
+		base := strings.TrimSuffix(filename, ".xlsx")
+		for suffix := 2; used[strings.ToLower(filename)]; suffix++ {
+			filename = fmt.Sprintf("%s-%d.xlsx", base, suffix)
+		}
+		used[strings.ToLower(filename)] = true
 		entry, err := zipWriter.Create(filename)
 		if err != nil {
 			zipWriter.Close()
