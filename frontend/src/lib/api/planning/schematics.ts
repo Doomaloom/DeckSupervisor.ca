@@ -92,8 +92,10 @@ export const schematicsApi = {
 export const schematicMakerApi = {
     generate: async (
         classes: SchematicMakerClassInput[],
+        signal?: AbortSignal,
     ): Promise<SchematicMakerResult> => {
         const response = await fetch("/api/schematic-maker", {
+            signal,
             method: "POST",
             credentials: "include",
             headers: {
