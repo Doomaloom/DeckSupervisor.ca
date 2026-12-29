@@ -32,6 +32,25 @@ describe("readSchematicFile", () => {
         expect(sheets[1]).toEqual({ name: "Tuesday", rows: [["Sam", "10"]] });
     });
 
+    it("uses the instructor row above private lesson names, including blank instructor cells", async () => {
+        const file = workbook(`
+            <row r="5"><c r="B5" t="inlineStr"><is><t>Instructors / Level</t></is></c></row>
+            <row r="6"><c r="C6" t="s"><v>0</v></c></row>
+            <row r="9">
+                <c r="B9" t="inlineStr"><is><t>Jamie</t></is></c>
+                <c r="C9" t="inlineStr"><is><t>Taylor</t></is></c>
+            </row>
+            <row r="10"><c r="C10" t="inlineStr"><is><t>Private Lesson</t></is></c></row>
+            <row r="11"><c r="B11"><v>123456.0</v></c><c r="C11"><v>234567.0</v></c></row>
+        `);
+        const sheets = await readSchematicFile(file);
+        const [match] = matchSchematic(sheets, ["123456", "234567"].map(code => ({ code, serviceName: "Private Lesson" })));
+        expect(match.columns).toEqual([
+            { name: "", codes: ["123456"] },
+            { name: "José", codes: ["234567"] },
+        ]);
+    });
+
     it("matches zero-padded Excel text to the original roster code", async () => {
         const file = workbook(`
             <row><c t="s"><v>0</v></c></row>

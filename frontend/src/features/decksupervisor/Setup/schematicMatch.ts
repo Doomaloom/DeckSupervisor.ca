@@ -14,8 +14,12 @@ type Course = Pick<ClassRoster, "code" | "serviceName">;
 
 const labels = /\b(instructors?|level|time|start|end|class|course|pool|lane|schedule|schematic|session|lessons?|swim(?:mer|ming)?|splash|private|preschool|parent|tots?|adult|youth|aquatics?|lifesaving|patrol|monday|tuesday|wednesday|thursday|friday|saturday|sunday|winter|spring|summer|fall|am|pm|tbd|vacant)\b/i;
 
-function instructorName(rows: string[][], column: number, before: number, levels: Set<string>) {
-    for (let row = before - 1; row >= 0; row--) {
+function instructorName(rows: string[][], column: number, before: number, levels: Set<string>, header: number) {
+    // The merged instructor heading spans several columns. Names lower in the grid can be swimmers.
+    const hasHeader = header >= 0 && header < before;
+    const first = hasHeader ? header + 1 : 0;
+    const last = hasHeader ? first : before - 1;
+    for (let row = last; row >= first; row--) {
         const value = rows[row][column]?.trim().replace(/\s+/g, " ");
         if (!value || levels.has(value.toLowerCase())) continue;
         if (/^instructor \d+$/i.test(value)) return value;
@@ -65,8 +69,9 @@ export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): She
                 assignments.get(column)!.push(rosterCode);
             }
         }
+        const header = rows.findIndex(row => row.some(cell => /^instructors?\s*\/\s*levels?$/i.test(cell.trim())));
         const columns = [...assignments].sort(([a], [b]) => a - b).map(([column, codes]) => ({
-            name: instructorName(rows, column, firstRows.get(column)!, levels),
+            name: instructorName(rows, column, firstRows.get(column)!, levels, header),
             codes,
         }));
         return { name, columns, matched, unmatchedCodes, ambiguousCodes };
