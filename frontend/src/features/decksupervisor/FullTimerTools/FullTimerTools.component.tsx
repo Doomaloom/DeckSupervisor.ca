@@ -19,7 +19,6 @@ function FullTimerToolsPage() {
         currentTeam,
         selectedFile,
         setSelectedFile,
-        setLastFilename,
         handleGenerate,
         isGenerating,
         lastFilename,
@@ -215,7 +214,6 @@ function FullTimerToolsPage() {
                                         const file = event.target.files?.[0] ??
                                             null;
                                         setSelectedFile(file);
-                                        setLastFilename(null);
                                     }}
                                 />
                             </label>

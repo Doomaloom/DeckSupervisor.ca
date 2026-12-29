@@ -272,3 +272,33 @@ describe("FullTimerTools JSON schematic-maker", () => {
         expect(screen.queryByRole("button", { name: "Generate Workbook" })).toBeNull();
     });
 });
+
+it.each(["replacement", "account change", "unmount"])("cancels a pending workbook on %s", async action => {
+    let finish!: (response: Response) => void;
+    const fetchMock = vi.fn((_url: string, _init: RequestInit) =>
+        new Promise<Response>(resolve => { finish = resolve; }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const download = vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:sheet");
+    const { result, rerender, unmount } = renderHook(useFullTimerToolsLogic);
+    act(() => result.current.setSelectedFile(new File([SAMPLE_CSV], "original.csv")));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.handleGenerate(); });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    if (action === "replacement") {
+        act(() => result.current.setSelectedFile(new File([SAMPLE_CSV], "other.csv")));
+    } else if (action === "account change") {
+        mocks.auth.user.id = mocks.auth.capabilities.accountId = "sup-2";
+        rerender();
+        expect(result.current.selectedFile).toBeNull();
+    } else {
+        unmount();
+    }
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+    await act(async () => {
+        finish(new Response("obsolete"));
+        await pending;
+    });
+    expect(download).not.toHaveBeenCalled();
+    expect(mocks.showAppNotice).not.toHaveBeenCalled();
+});
