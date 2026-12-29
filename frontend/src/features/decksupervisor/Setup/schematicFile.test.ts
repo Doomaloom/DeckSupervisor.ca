@@ -32,6 +32,16 @@ describe("readSchematicFile", () => {
         expect(sheets[1]).toEqual({ name: "Tuesday", rows: [["Sam", "10"]] });
     });
 
+    it("matches zero-padded Excel text to the original roster code", async () => {
+        const file = workbook(`
+            <row><c t="s"><v>0</v></c></row>
+            <row><c t="inlineStr"><is><t>0000123456</t></is></c></row>
+        `);
+        const sheets = await readSchematicFile(file);
+        const [match] = matchSchematic(sheets, [{ code: "0123456", serviceName: "Otter" }]);
+        expect(match.columns).toEqual([{ name: "José", codes: ["0123456"] }]);
+    });
+
     it("matches quoted names below unrelated numeric references in a CSV with a BOM", async () => {
         const file = new File(['\uFEFF999999,,\r\n"Lee, Sam",,"López, Ana"\r\n123456,,234567'], "Tuesday.CSV");
         const sheets = await readSchematicFile(file);

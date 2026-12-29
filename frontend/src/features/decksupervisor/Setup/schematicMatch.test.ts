@@ -34,11 +34,19 @@ describe("matchSchematic", () => {
 
     it("reads loose single-column CSV and ignores longer numbers and duplicate occurrences", () => {
         const [match] = matchSchematic([{ name: "CSV", rows: [
-            ["Sam"], ["ID0123456x, #1234567 (0 of 4)"], ["123456 12345 007654321 888888 888888"],
+            ["Sam"], ["ID0123456x, #1234567 (0 of 4)"], ["123456 12345 007654321 0123456789 888888 888888"],
         ] }], rosters);
-        expect(match.columns).toEqual([{ name: "Sam", codes: ["123456", "1234567"] }]);
+        expect(match.columns).toEqual([{ name: "Sam", codes: ["123456", "1234567", "07654321"] }]);
         expect(match.unmatchedCodes).toEqual(["888888"]);
         expect(match.ambiguousCodes).toEqual([]);
+    });
+
+    it("matches padded IDs without treating short counts or times as codes", () => {
+        const [match] = matchSchematic([{ name: "Monday", rows: [
+            ["Sam"], ["9:30 0 of 5"], ["012345 000012345678 00000888888"],
+        ] }], ["5", "12345", "12345678"].map(code => ({ code, serviceName: "Otter" })));
+        expect(match.columns).toEqual([{ name: "Sam", codes: ["12345", "12345678"] }]);
+        expect(match.unmatchedCodes).toEqual(["888888"]);
     });
 
     it("leaves missing names blank even above multiple levels and counts", () => {
@@ -51,7 +59,7 @@ describe("matchSchematic", () => {
 
     it("detects conflicting columns and duplicate roster codes after removing leading zeros", () => {
         const [match] = matchSchematic([{ name: "CSV", rows: [
-            ["123456", "1234567"], ["07654321", "0123456"], ["888888"],
+            ["123456", "1234567"], ["07654321", "0000123456"], ["888888"],
         ] }], [
             ...rosters.slice(0, 2), { ...rosters[1], code: "01234567" },
         ]);
