@@ -28,13 +28,17 @@ describe("CsvSessionImportModal", () => {
                 },
             },
         };
+        const rosters = (codes: string[], time: string) => codes.map(code => ({
+            code, serviceName: "Otter", day: "Sa", time, location: "Main Pool",
+            schedule: "", instructor: "", students: [],
+        }));
         customRender(
             <CsvSessionImportModal open loading={false} processing={false} error="" fileName="roster.csv"
                 candidates={[morning, evening]} onClose={vi.fn()} onSelectCandidate={select}
-                schematicRosters={{ am: [{
-                    code: "123456", serviceName: "Otter", day: "", time: "09:00-09:30",
-                    location: "", schedule: "", instructor: "", students: [],
-                }] }} />,
+                schematicRosters={{
+                    am: rosters(morning.courseCodes, "09:00-09:30"),
+                    pm: rosters(evening.courseCodes, "17:00-17:30"),
+                }} />,
         );
         const input = screen.getByLabelText(/Schematic file/);
         fireEvent.change(input, { target: { files: [new File(["Sam,Jo\n234567,345678"], "grid.csv")] } });
