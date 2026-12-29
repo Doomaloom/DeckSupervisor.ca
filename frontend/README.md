@@ -50,6 +50,12 @@ For supervisor printing, follow [Print.logic.ts](src/features/decksupervisor/Pri
 
 The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roster has its own storage and lock lifecycle. Clearing a query cache alone cannot replace workspace locking.
 
+## Full Timer Tools schematic exports
+
+Upload the complete Activity Registration Summary once. The [CSV reader](src/features/decksupervisor/FullTimerTools/schematicCsv.ts) checks the entire file in chunks and retains only schedule fields. Malformed rows stop the import before the first request. The browser keeps the extracted classes and the resulting download in memory.
+
+The [download helper](src/features/decksupervisor/FullTimerTools/schematicDownload.ts) measures the UTF-8 JSON payload. Each [API request](../backend/internal/http/schematics.go) can contain up to 1 MiB and produce up to 500 workbooks. These limits apply per request. The browser splits larger exports automatically, keeps facilities together when possible and numbers the parts of an oversized facility. One workbook downloads as XLSX. Multiple workbooks download together in a ZIP.
+
 ## Tablet export and recovery
 
 [Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the active account, workspace and session. [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx) matches enrolments and loads saved plans for signed-in tablet handoffs. Guests can [download instructor classes](src/features/decksupervisor/DeviceExport/README.md#guest-class-downloads) locally. [ExportRegistryLifecycle](src/app/providers/ExportRegistryLifecycle.tsx) handles cleanup and recovery of older export IDs. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) describes which data can survive a reload.

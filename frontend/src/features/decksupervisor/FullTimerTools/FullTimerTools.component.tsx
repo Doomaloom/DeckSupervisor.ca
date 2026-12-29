@@ -181,8 +181,8 @@ function FullTimerToolsPage() {
                         Schematic Maker
                     </h3>
                     <p className="mt-2 text-secondary">
-                        Upload the schematic maker CSV file to generate
-                        location-based schedule workbooks.
+                        Upload the complete Activity Registration Summary CSV.
+                        You’ll get one Excel workbook or a ZIP of workbooks grouped by facility.
                     </p>
                 </div>
 
@@ -193,9 +193,8 @@ function FullTimerToolsPage() {
                                 Upload CSV
                             </p>
                             <p className="mt-1 text-sm text-secondary/80">
-                                Required columns: GroupName, ID, MainFacility,
-                                Day, Starts, Ends, Max, Min, RegTotal,
-                                PercentFilled.
+                                Include GroupName, ID, MainFacility, Day, Starts and Ends.
+                                Add Max and RegTotal to show registration counts.
                             </p>
                         </div>
 

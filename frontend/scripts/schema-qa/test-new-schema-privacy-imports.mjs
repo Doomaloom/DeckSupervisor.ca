@@ -97,7 +97,7 @@ try {
     await schematicInput.setInputFiles(file([schematicHeader, 'Swimmer 1,,,,,'].join('\n')));
     const beforeMalformed = requests.length;
     await ui.page.getByRole('button', {name:'Generate Workbook'}).click();
-    await ui.page.getByText('Unable to generate the schematic maker output. Please try again.').waitFor();
+    await ui.page.getByText(/Unable to generate the schematic maker output/).waitFor();
     assert.ok(!requests.slice(beforeMalformed).some(req => new URL(req.url).pathname === '/api/schematic-maker'), 'malformed schematic row must not be submitted');
     await ui.page.locator('label').filter({hasText:'private-marker.csv'}).locator('input[type=file]').setInputFiles(file([schematicHeader,row].join('\n')));
     const [makerResponse] = await Promise.all([
@@ -108,6 +108,30 @@ try {
     const maker = requests.findLast(req => new URL(req.url).pathname === '/api/schematic-maker');
     assert.ok(maker, 'schematic maker must send a request');
     for (const secret of secrets) assert.ok(!`${maker.url} ${maker.body}`.includes(secret), `schematic maker leaked ${secret}`);
+
+    // Keep each label within the service's field limit while the UTF-8 JSON
+    // for one facility exceeds a single request. Expect one download.
+    const label = '水'.repeat(160);
+    const codes = Array.from({length: 2000}, (_, i) => String(10000000 + i));
+    const largeRows = codes.map((code, i) => {
+        const hour = String(8 + i % 12).padStart(2, '0');
+        return [label,code,'Cedar Pool','Sa',hour + ':00',hour + ':30',6,1,1,'17%','PRIVACYNAME','PRIVATEALERT','PRIVATEMEDICAL'].join(',');
+    });
+    await ui.page.locator('main input[type=file]').setInputFiles(file([schematicHeader,...largeRows].join('\n')));
+    const beforeLarge = requests.length;
+    const [download] = await Promise.all([
+        ui.page.waitForEvent('download'),
+        ui.page.getByRole('button', {name:'Generate Workbook'}).click(),
+    ]);
+    assert.match(download.suggestedFilename(), /\.zip$/);
+    assert.equal(await download.failure(), null);
+    const parts = requests.slice(beforeLarge).filter(req => new URL(req.url).pathname === '/api/schematic-maker');
+    assert.ok(parts.length > 1);
+    for (const {body} of parts) {
+        assert.ok(Buffer.byteLength(body) <= 1024 * 1024);
+        for (const secret of secrets) assert.ok(!body.includes(secret), 'private field in schematic batch');
+    }
+    assert.deepEqual(parts.flatMap(({body}) => JSON.parse(body).classes.map(c => c.code)), codes);
     const peer = await ui.context.newPage();
     await peer.goto(`${VITE_URL}/`);
     await peer.getByRole('button', {name:'Logout'}).waitFor();
