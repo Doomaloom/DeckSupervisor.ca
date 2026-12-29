@@ -41,9 +41,11 @@ export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): She
         rows.forEach((row, index) => row.forEach((cell, column) => {
             for (const token of cell.match(/\d{6,}/g) ?? []) {
                 const code = normalizeEventId(token);
-                // Keep shorter IDs in standard 6–8 digit fields, but require a full code in wider fields.
-                if (code.length > 8 || (token.length > 8 && code.length < 6)) continue;
-                if (roster.has(code) && !firstRows.has(column)) firstRows.set(column, index);
+                if (code.length > 8) continue;
+                const known = roster.has(code);
+                // Extra padding alone shouldn't turn an unrelated short number into a warning.
+                if (!known && token.length > 8 && code.length < 6) continue;
+                if (known && !firstRows.has(column)) firstRows.set(column, index);
                 if (!locations.has(code)) locations.set(code, column);
                 else if (locations.get(code) !== column) locations.set(code, null);
             }

@@ -43,10 +43,19 @@ describe("matchSchematic", () => {
 
     it("matches padded IDs without treating short counts or times as codes", () => {
         const [match] = matchSchematic([{ name: "Monday", rows: [
-            ["Sam"], ["9:30 0 of 5"], ["012345 000012345678 00000888888"],
+            ["Sam"], ["9:30 0 of 5"], ["000012345 000012345678 00000888888 000098765"],
         ] }], ["5", "12345", "12345678"].map(code => ({ code, serviceName: "Otter" })));
         expect(match.columns).toEqual([{ name: "Sam", codes: ["12345", "12345678"] }]);
         expect(match.unmatchedCodes).toEqual(["888888"]);
+    });
+
+    it("flags short IDs with conflicting instructors or duplicate rosters even with extra padding", () => {
+        const [match] = matchSchematic([{ name: "Monday", rows: [
+            ["Sam", "Jo"], ["012345", "000012345"], ["000054321"],
+        ] }], ["12345", "54321", "054321"].map(code => ({ code, serviceName: "Otter" })));
+        expect(match.ambiguousCodes).toEqual(["12345", "54321"]);
+        expect(match.columns).toEqual([]);
+        expect(match.matched).toBe(0);
     });
 
     it("leaves missing names blank even above multiple levels and counts", () => {
