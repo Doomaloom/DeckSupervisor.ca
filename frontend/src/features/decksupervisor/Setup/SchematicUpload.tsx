@@ -1,17 +1,36 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { TableCellsIcon } from "@heroicons/react/24/outline";
 import type { ClassRoster } from "../../../types/app";
-import { schematicAssignments } from "../../../shared/csv/sessionImport";
-import type { SheetMatch } from "./schematicMatch";
+import { planClasses, schematicAssignments } from "../../../shared/csv/sessionImport";
+import { matchSchematic, worksheetName, type SheetMatch } from "./schematicMatch";
+import WorksheetPicker, { columnLetter } from "./WorksheetPicker";
 
 type Props = {
     rosters: ClassRoster[];
-    onImport: (choice: SheetMatch) => void;
+    onImport: (choice: SheetMatch | undefined, names: string[], draft?: boolean) => void;
     disabled: boolean;
     getSessionHint?: (codes: ReadonlySet<string>) => { summary: string; existing: boolean } | undefined;
 };
 
+type Draft = { names: string[]; sources: (number | null)[] };
+const panel = "min-w-0 space-y-3 rounded-lg border border-secondary/20 bg-accent p-3 sm:p-5";
+const primary = "min-h-11 rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full";
+const action = "min-h-11 rounded border border-primary px-3 py-2 font-semibold text-primary disabled:opacity-50 max-sm:w-full";
+
 function codes(values: string[]) {
     return values.slice(0, 6).join(", ") + (values.length > 6 ? ` and ${values.length - 6} more` : "");
+}
+
+function prepare(rosters: ClassRoster[], choice?: SheetMatch) {
+    try {
+        const { extra, rows } = planClasses(rosters, [], [], choice?.columns);
+        const names = extra.map((_, i) => choice?.columns[i]?.name ?? "");
+        const sources = choice?.columns.map(column => column.name ? choice.worksheet?.nameRow ?? null : null) ?? [];
+        const counts = extra.map(slot => rows.filter(row => row.session_instructor_id === slot).length);
+        return { names, sources, counts };
+    } catch (reason) {
+        return { error: reason instanceof Error ? reason.message : "Could not plan instructor assignments." };
+    }
 }
 
 export default function SchematicUpload({ rosters, onImport, disabled, getSessionHint }: Props) {
@@ -21,6 +40,10 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const [matches, setMatches] = useState<SheetMatch[]>();
     const [error, setError] = useState("");
     const [index, setIndex] = useState(0);
+    const [excel, setExcel] = useState(false);
+    const [expanded, setExpanded] = useState(true);
+    const [manual, setManual] = useState<Draft>();
+    const [histories, setHistories] = useState<Record<number, Draft[]>>({});
 
     async function read(next: File) {
         const sequence = ++readSequence.current;
@@ -28,10 +51,11 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
         setMatches(undefined);
         setError("");
         setIndex(0);
+        setHistories({});
+        setExcel(true);
+        setExpanded(true);
         try {
-            const [{ readSchematicFile }, { matchSchematic }] = await Promise.all([
-                import("./schematicFile"), import("./schematicMatch"),
-            ]);
+            const { readSchematicFile } = await import("./schematicFile");
             const sheets = await readSchematicFile(next);
             if (sequence === readSequence.current) setMatches(matchSchematic(sheets, rosters));
         } catch (reason) {
@@ -45,24 +69,68 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const hint = matches && !choices.length
         ? getSessionHint?.(new Set(matches.flatMap(sheet => sheet.unmatchedCodes)))
         : undefined;
-    const choice = choices[index] ?? matches?.[0];
-    const assignments = choice?.matched ? schematicAssignments(rosters, choice.columns) : undefined;
+    const choice = excel ? choices[index] : undefined;
+    const review = choice ?? matches?.[0];
+    const blankCodes = useMemo(() => choice ? schematicAssignments(rosters, choice.columns).blankCodes : [], [rosters, choice]);
+    const plan = useMemo(() => excel && !choice ? undefined : prepare(rosters, choice), [rosters, choice, excel]);
+    const initial = plan?.names ? plan : undefined;
+    const history = histories[index] ?? [];
+    const draft = initial && ((excel ? history[history.length - 1] : manual) ?? initial);
+    const names = draft?.names.map(name => name.trim()) ?? [];
+    const filled = names.filter(Boolean).length;
+
+    function edit(next: Draft) {
+        if (excel) setHistories({ ...histories, [index]: [...history.slice(-49), next] });
+        else setManual(next);
+    }
+
+    function select(sources: (number | null)[], column?: number) {
+        const sheet = choice?.worksheet;
+        if (!sheet || !draft) return;
+        const names = [...draft.names];
+        sheet.columns.forEach((sourceColumn, i) => {
+            if (column !== undefined && i !== column) return;
+            const row = sources[i];
+            names[i] = row == null ? "" : worksheetName(sheet.rows[row]?.[sourceColumn] ?? "");
+        });
+        edit({ sources, names });
+    }
 
     return (
-        <>
-            <button type="button" disabled={disabled} onClick={() => input.current?.click()}
-                className="min-h-11 w-full rounded border border-primary bg-accent px-4 py-2 font-semibold text-primary disabled:opacity-60 sm:w-auto">
-                {fileName ? "Change schematic" : "Upload schematic"}
-            </button>
-            <input type="file" aria-label="Schematic file (Excel .xlsx or CSV)" accept=".xlsx,.csv" disabled={disabled}
-                ref={input} hidden onChange={event => {
-                    const next = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (next) void read(next);
-                }} />
-            {!fileName ? <p className="w-full text-sm text-secondary/80">Use an Excel (.xlsx) or CSV file to match classes to instructors.</p> : (
-                <div className="w-full space-y-3 rounded border border-secondary/20 bg-accent p-3 text-sm sm:p-4">
-                    <p className="truncate text-secondary/75" title={fileName}>{fileName}</p>
+        <div className="grid min-w-0 gap-4">
+            <section className={panel}>
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="grid min-w-0 flex-1 basis-72 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+                        <TableCellsIcon aria-hidden="true" className="size-6 text-primary" />
+                        <h2 className="truncate text-lg font-semibold" title={excel ? fileName : undefined}>
+                            {excel ? fileName : "Import from Excel"}
+                        </h2>
+                        <p className="col-span-2 text-sm text-secondary/80 sm:col-span-1 sm:col-start-2">
+                            {excel ? "Select names from the worksheet or edit them below."
+                                : "Use a schematic (.xlsx or CSV) to fill in instructor names and class assignments."}
+                        </p>
+                    </div>
+                    {excel ? <>
+                        {choice?.worksheet && draft && <button type="button" className={action} disabled={disabled}
+                            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                            {expanded ? "Hide worksheet" : "Show worksheet"}
+                        </button>}
+                        <button type="button" className={action} disabled={disabled} onClick={() => input.current?.click()}>Change schematic</button>
+                        <button type="button" className={action} disabled={disabled} onClick={() => setExcel(false)}>Use manual entry</button>
+                    </> : (
+                        <button type="button" className={primary} disabled={disabled}
+                            onClick={() => fileName ? setExcel(true) : input.current?.click()}>
+                            {fileName ? "Resume Excel import" : "Upload schematic"}
+                        </button>
+                    )}
+                    <input type="file" aria-label="Schematic file (Excel .xlsx or CSV)" accept=".xlsx,.csv" disabled={disabled}
+                        ref={input} hidden onChange={event => {
+                            const next = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (next) void read(next);
+                        }} />
+                </div>
+                {excel && <div className="space-y-2 text-sm">
                     {error && <p role="alert" className="text-danger">{error}</p>}
                     {choices.length > 1 && (
                         <label className="block font-semibold">
@@ -75,40 +143,85 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                             </select>
                         </label>
                     )}
-                    <div className="space-y-1">
-                        <div role="status">
-                            {!matches && !error && "Reading schematic…"}
-                            {hint && <>
-                                <p>No matching classes for this session.</p>
-                                <p className="font-semibold">{hint.summary}</p>
-                                {hint.existing && <p>That session already exists. Schematic uploads are only available when creating a new session.</p>}
-                            </>}
-                            {matches && !choices.length && !hint && <p>No matching classes. Check the class codes or choose another file.</p>}
-                            {choice && !hint && <p className="font-semibold">{choice.name} · {choice.matched} of {rosters.length} classes matched</p>}
-                        </div>
-                        {choice && <>
-                            <ul className="space-y-1">
-                                {choice.columns.map(({ name, codes }, i) => (
-                                    <li key={i}>
-                                        <span className="font-medium">{name || `Instructor ${i + 1} (add name next)`} · {codes.length} {codes.length === 1 ? "class" : "classes"}</span>
-                                        <span className="text-secondary/80"> · {codes.join(", ")}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                            {!!choice.ambiguousCodes.length && <p>Ambiguous codes skipped: {codes(choice.ambiguousCodes)}</p>}
-                            {!hint && !!choice.unmatchedCodes.length && <p>Unrecognized codes: {codes(choice.unmatchedCodes)}</p>}
-                            {!!assignments?.blankCodes.length && <p>Classes going into blank instructor columns · {assignments.blankCodes.join(", ")}</p>}
+                    <div role="status">
+                        {!matches && !error && "Reading schematic…"}
+                        {hint && <>
+                            <p>No matching classes for this session.</p>
+                            <p className="font-semibold">{hint.summary}</p>
+                            {hint.existing && <p>That session already exists. Schematic uploads are only available when creating a new session.</p>}
                         </>}
+                        {matches && !choices.length && !hint && <p>No matching classes. Check the class codes or choose another file.</p>}
+                        {review && !hint && <p className="font-semibold">{review.name} · {review.matched} of {rosters.length} classes matched</p>}
                     </div>
-                    {assignments?.conflict && <p role="alert" className="text-danger">{assignments.conflict}</p>}
-                    {choice && assignments && !assignments.conflict && (
-                        <button type="button" disabled={disabled} onClick={() => onImport(choice)}
-                            className="min-h-11 w-full rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-60 sm:w-auto">
-                            Use schematic
-                        </button>
+                    {!!review?.ambiguousCodes.length && <p>Ambiguous codes skipped: {codes(review.ambiguousCodes)}</p>}
+                    {!hint && !!review?.unmatchedCodes.length && <p>Unrecognized codes: {codes(review.unmatchedCodes)}</p>}
+                    {!!blankCodes.length && <p>Classes going into blank instructor columns · {blankCodes.join(", ")}</p>}
+                    {choice?.worksheet && draft && expanded && (
+                        <WorksheetPicker key={index} sheet={choice} sources={draft.sources} disabled={disabled} onChange={select} />
                     )}
+                    {choice && <details open={!!plan?.error}>
+                        <summary className="cursor-pointer py-2 font-medium">Class assignments</summary>
+                        <ul className="space-y-1">
+                            {choice.columns.map(({ name, codes }, i) => (
+                                <li key={i}>
+                                    <span className="font-medium">{(draft?.names[i] ?? name) || `Instructor ${i + 1}`} · {codes.length} {codes.length === 1 ? "class" : "classes"}</span>
+                                    <span className="text-secondary/80"> · {codes.join(", ")}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </details>}
+                </div>}
+            </section>
+            {!excel && <div className="flex items-center gap-3 text-sm font-medium text-secondary/75">
+                <hr className="flex-1 border-secondary/20" />OR<hr className="flex-1 border-secondary/20" />
+            </div>}
+            {plan?.error && <p role="alert" className="text-danger">{plan.error}</p>}
+            {draft && initial && <section className={panel}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold">{excel ? "Review instructor names" : "Enter names manually"}</h2>
+                    <span className="text-sm text-secondary/80">{filled} of {names.length} filled</span>
+                    {excel && <div className="flex gap-2">
+                        <button type="button" disabled={disabled || !history.length} className={action}
+                            onClick={() => setHistories({ ...histories, [index]: history.slice(0, -1) })}>Undo</button>
+                        <button type="button" disabled={disabled || draft === initial} className={action}
+                            onClick={() => edit(initial)}>Reset to auto</button>
+                    </div>}
                 </div>
-            )}
-        </>
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {draft.names.map((name, i) => (
+                        <div key={i} className="flex items-end gap-2">
+                            <label className="min-w-0 flex-1 text-sm font-medium">
+                                Instructor {i + 1}
+                                {excel && <span className="font-normal text-secondary/75">
+                                    {draft.sources[i] != null && choice?.worksheet
+                                        ? ` · ${columnLetter(choice.worksheet.columns[i])}${draft.sources[i] + 1}`
+                                        : " · Manual"}
+                                    {" · "}{initial.counts[i]} {initial.counts[i] === 1 ? "class" : "classes"}
+                                </span>}
+                                <input aria-label={`Instructor ${i + 1}`} className="mt-1 block min-h-11 w-full rounded border border-secondary/30 bg-accent px-3 text-base"
+                                    placeholder="Enter name" disabled={disabled} value={name} onChange={event => edit({
+                                        names: draft.names.map((value, j) => j === i ? event.target.value : value),
+                                        sources: draft.sources.map((row, j) => j === i ? null : row),
+                                    })} />
+                            </label>
+                            {i >= initial.names.length && <button type="button" className="min-h-11 text-sm underline"
+                                aria-label={`Remove instructor ${i + 1}`} disabled={disabled}
+                                onClick={() => edit({ ...draft, names: draft.names.filter((_, j) => j !== i) })}>Remove</button>}
+                        </div>
+                    ))}
+                </div>
+                {!excel && names.length < 100 && <button type="button" disabled={disabled} className="min-h-11 text-sm font-semibold underline"
+                    onClick={() => edit({ ...draft, names: [...draft.names, ""] })}>+ Add another instructor</button>}
+                {filled < names.length && <p className="text-sm text-secondary/80">
+                    {filled ? "Blank columns will stay unassigned." : "Enter a name to continue."}
+                </p>}
+                <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" className={primary} disabled={disabled || !filled}
+                        onClick={() => onImport(choice, names)}>Create session and continue to schedule</button>
+                    <button type="button" disabled={disabled || !filled} className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
+                        onClick={() => onImport(choice, names, true)}>Save for later</button>
+                </div>
+            </section>}
+        </div>
     );
 }

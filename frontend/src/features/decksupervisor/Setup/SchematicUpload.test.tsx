@@ -17,6 +17,58 @@ function upload(name: string) {
 }
 
 describe("SchematicUpload", () => {
+    it("preserves both drafts and supports partial saves, manual extras and complete submission", async () => {
+        const onImport = vi.fn();
+        vi.mocked(readSchematicFile).mockResolvedValueOnce([other]);
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} />);
+        const edit = (i: number, value: string) => fireEvent.change(screen.getByLabelText("Instructor " + i), { target: { value } });
+        expect(screen.getByText(/Create session and continue/)).toBeDisabled();
+        edit(1, " Ari ");
+        expect(screen.getByText("Blank columns will stay unassigned.")).toBeVisible();
+        fireEvent.click(screen.getByText(/Create session and continue/));
+        expect(onImport).toHaveBeenCalledWith(undefined, ["Ari", "", ""]);
+        fireEvent.click(screen.getByText("Save for later"));
+        expect(onImport).toHaveBeenCalledWith(undefined, ["Ari", "", ""], true);
+        upload("schedule.xlsx");
+        await screen.findByDisplayValue("Morgan");
+        edit(1, "Alex");
+        fireEvent.click(screen.getByText("Use manual entry"));
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue(" Ari ");
+        fireEvent.click(screen.getByText("Resume Excel import"));
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Alex");
+        fireEvent.click(screen.getByText("Use manual entry"));
+        edit(2, "Sam");
+        edit(3, "Jo");
+        fireEvent.click(screen.getByText(/Add another instructor/));
+        expect(screen.getByText(/Create session and continue/)).toBeEnabled();
+        edit(4, "Lee");
+        fireEvent.click(screen.getByText(/Create session and continue/));
+        expect(onImport).toHaveBeenLastCalledWith(undefined, ["Ari", "Sam", "Jo", "Lee"]);
+    });
+
+    it("applies worksheet changes only to targeted slots and undoes edits", async () => {
+        vi.mocked(readSchematicFile).mockResolvedValueOnce([{
+            name: "Names", rows: [["Instructor/Level"], ["Sam", "Jo"], ["Ari", "Lee"], ["123456", "234567"]],
+        }]);
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={vi.fn()} />);
+        upload("names.xlsx");
+        fireEvent.click(await screen.findByLabelText("Use row 3 for all names"));
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Ari");
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("Lee");
+        expect(screen.getByText(/B3 · 1 class/)).toBeVisible();
+        fireEvent.change(screen.getByLabelText("Instructor 1"), { target: { value: "Kim" } });
+        expect(screen.getByLabelText("A3, Ari")).toHaveAttribute("aria-pressed", "false");
+        fireEvent.click(screen.getByLabelText("B2, Jo"));
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Kim");
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("Jo");
+        fireEvent.click(screen.getByText("Hide worksheet"));
+        fireEvent.click(screen.getByText("Undo"));
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("Lee");
+        fireEvent.click(screen.getByText("Reset to auto"));
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Sam");
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("Jo");
+    });
+
     it("reviews the best match and imports only the confirmed worksheet", async () => {
         const onImport = vi.fn();
         vi.mocked(readSchematicFile).mockResolvedValueOnce([other, best, { name: "Notes", rows: [] }]);
@@ -24,16 +76,19 @@ describe("SchematicUpload", () => {
         upload("schedule.xlsx");
         expect(await screen.findByText(/Monday · 2 of 3/)).toBeTruthy();
         expect(screen.getByText(/Avery · 1 class/)).toBeTruthy();
-        expect(screen.getByText(/add name next/)).toBeTruthy();
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("");
         expect(screen.getByText(/Ambiguous codes skipped: 345678/)).toBeTruthy();
         expect(screen.getByText(/Unrecognized codes: 999999/)).toBeTruthy();
         expect(screen.getAllByRole("option")).toHaveLength(2);
         fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
         expect(onImport).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "Use schematic" }));
+        expect(screen.getByRole("button", { name: /Create session and continue/ })).toBeEnabled();
+        fireEvent.change(screen.getByLabelText("Instructor 2"), { target: { value: "Sam" } });
+        fireEvent.change(screen.getByLabelText("Instructor 3"), { target: { value: "Jo" } });
+        fireEvent.click(screen.getByRole("button", { name: /Create session and continue/ }));
         expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
             name: "Tuesday", columns: [{ name: "Morgan", codes: ["234567"] }],
-        }));
+        }), ["Morgan", "Sam", "Jo"]);
     });
 
     it("shows the actual class codes when two sheets have equal counts but different assignments", async () => {
@@ -44,6 +99,7 @@ describe("SchematicUpload", () => {
         render(<SchematicUpload rosters={rosters} disabled={false} onImport={vi.fn()} />);
         upload("assignments.xlsx");
         const worksheet = await screen.findByRole("combobox");
+        fireEvent.click(screen.getByText("Class assignments"));
         expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Sam · 1 class · 123456");
         expect(screen.getByText(/blank instructor columns/)).toHaveTextContent("345678");
         fireEvent.change(worksheet, { target: { value: "1" } });
@@ -59,10 +115,10 @@ describe("SchematicUpload", () => {
         upload("overlap.xlsx");
         expect(await screen.findByRole("alert")).toHaveTextContent(/123456, 234567.*separate instructor columns/);
         expect(screen.getByRole("listitem")).toHaveTextContent("Sam · 2 classes · 123456, 234567");
-        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Create session and continue/ })).toBeNull();
         fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByRole("button", { name: "Use schematic" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: /Create session and continue/ })).toBeEnabled();
     });
 
     it("retries the same file after a read failure", async () => {
@@ -91,11 +147,11 @@ describe("SchematicUpload", () => {
         await act(async () => finish([best]));
         expect(screen.getByText(/Tuesday · 1 of 3/)).toBeTruthy();
         upload("invalid.csv");
-        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Create session and continue/ })).toBeNull();
         await screen.findByText("Invalid file");
         upload("empty.csv");
         await screen.findByText(/No matching classes/);
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Create session and continue/ })).toBeNull();
     });
 });

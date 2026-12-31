@@ -13,7 +13,7 @@ const pageSize = 6;
 const button = "min-h-11 rounded border border-secondary/20 px-2 font-medium disabled:opacity-50";
 const choice = "flex min-h-11 w-full items-center justify-center gap-1 rounded px-1 hover:bg-primary/10 aria-pressed:bg-primary aria-pressed:text-accent focus-visible:-outline-offset-2 disabled:opacity-60";
 
-function columnLetter(index: number) {
+export function columnLetter(index: number) {
     let result = "";
     for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
         result = String.fromCharCode(65 + (n - 1) % 26) + result;
