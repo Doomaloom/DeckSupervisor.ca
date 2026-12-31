@@ -4,11 +4,20 @@ type CsvHeaderOptions = {
     stripNonAlphanumeric?: boolean;
 };
 
-export function parseCsvText(text: string): CsvRows {
+export function parseCsvText(text: string, options: { preserveBlankRows?: boolean } = {}): CsvRows {
     const rows: string[][] = [];
     let row: string[] = [];
     let current = "";
     let inQuotes = false;
+
+    function finishRow() {
+        row.push(current);
+        if (options.preserveBlankRows || row.length > 1 || row[0]?.trim()) {
+            rows.push(row);
+        }
+        row = [];
+        current = "";
+    }
 
     for (let index = 0; index < text.length; index += 1) {
         const char = text[index];
@@ -35,12 +44,7 @@ export function parseCsvText(text: string): CsvRows {
             if (char === "\r" && next === "\n") {
                 index += 1;
             }
-            row.push(current);
-            current = "";
-            if (row.length > 1 || row[0]?.trim()) {
-                rows.push(row);
-            }
-            row = [];
+            finishRow();
             continue;
         }
 
@@ -48,10 +52,7 @@ export function parseCsvText(text: string): CsvRows {
     }
 
     if (current.length > 0 || row.length > 0) {
-        row.push(current);
-        if (row.length > 1 || row[0]?.trim()) {
-            rows.push(row);
-        }
+        finishRow();
     }
 
     return rows;

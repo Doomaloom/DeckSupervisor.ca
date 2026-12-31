@@ -124,7 +124,7 @@ function readCsv(text: string) {
     }
     if (quoted) throw new Error("The CSV has an unclosed quote. Check the file and upload it again.");
     if (!hasComma && alternateDelimiter) throw new Error("Export the schematic as a comma-separated CSV or XLSX file.");
-    const rows = parseCsvText(text);
+    const rows = parseCsvText(text, { preserveBlankRows: true });
     if (rows.length > maxRows || rows.some(row => row.length > maxColumns)) throw new Error(tooLarge);
     return rows;
 }

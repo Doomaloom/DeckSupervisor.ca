@@ -85,6 +85,18 @@ describe("readSchematicFile", () => {
         expect(match.unmatchedCodes).toEqual(["999999"]);
     });
 
+    it("preserves blank CSV rows around names and counts quoted multiline cells as one row", async () => {
+        const file = new File(['\r\nSam\r\n\r\n"123456\r\n234567"\r\n'], "Monday.csv");
+        const sheets = await readSchematicFile(file);
+        const [match] = matchSchematic(sheets, ["123456", "234567"].map(code => ({ code, serviceName: "Otter" })));
+        expect(match.worksheet).toEqual({
+            rows: [[""], ["Sam"], [""], ["123456\r\n234567"]],
+            columns: [0],
+            nameRow: 1,
+        });
+        expect(match.columns).toEqual([{ name: "Sam", codes: ["123456", "234567"] }]);
+    });
+
     it("accepts a single column with a multiline quoted cell and escaped quotes", async () => {
         const file = new File(['Sam\n"123456\n""234567""; notes"'], "one.csv");
         expect(await readSchematicFile(file)).toEqual([{ name: "one", rows: [["Sam"], ['123456\n"234567"; notes']] }]);
