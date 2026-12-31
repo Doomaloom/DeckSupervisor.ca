@@ -38,7 +38,68 @@ it("batches names, never selects implicitly, and disables accounts used by anoth
     expect(search).toHaveBeenCalledTimes(1);
 });
 
-it("shows ambiguous names in a picker and rejects late results", async () => {
+it("keeps completed and in-flight names while fetching only new normalized names", async () => {
+    let finish!: () => void;
+    search.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ accounts: [account] }); }));
+    search.mockResolvedValue({ accounts: [] });
+    const { rerender } = render(<InstructorLinkGrid {...props} />);
+    await tick();
+    const names = ["  AVERY   Lee ", "Jo Wu", "Pat"];
+    rerender(<InstructorLinkGrid {...props} names={names} />);
+    await tick();
+    expect(search.mock.calls[0][1].aborted).toBe(false);
+    await act(async () => finish());
+    expect(screen.getByText("Link Pool A")).toBeInTheDocument();
+    expect(screen.getAllByText("No match")).toHaveLength(1);
+    await tick();
+    expect(search).toHaveBeenLastCalledWith({ names: ["pat"] }, expect.any(AbortSignal));
+    expect(screen.getAllByText("No match")).toHaveLength(2);
+    rerender(<InstructorLinkGrid {...props} names={["Avery Lee", "Jamie", "Pat"]} />);
+    expect(screen.getByText("Link Pool A")).toBeInTheDocument();
+    expect(screen.getAllByText("No match")).toHaveLength(1);
+    await tick();
+    expect(search).toHaveBeenLastCalledWith({ names: ["jamie"] }, expect.any(AbortSignal));
+    expect(search).toHaveBeenCalledTimes(3);
+});
+
+it("keeps earlier suggestions through a rate limit and retries once the pause ends", async () => {
+    const lookup = { userId: "paused", byName: true };
+    const { rerender } = render(<InstructorLinkGrid {...props} lookup={lookup} />);
+    await tick();
+    search.mockRejectedValueOnce({ status: 429, retryAfterSeconds: 1 }).mockResolvedValueOnce({ accounts: [] });
+    rerender(<InstructorLinkGrid {...props} names={["Avery Lee", "Pat"]} lookup={lookup} />);
+    await tick();
+    expect(screen.getByRole("status")).toHaveTextContent("Try again in 1 second");
+    expect(screen.getByText("Link Pool A")).toBeInTheDocument();
+    await tick();
+    expect(search).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search).toHaveBeenLastCalledWith({ names: ["pat"] }, expect.any(AbortSignal));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("No match")).toBeInTheDocument();
+});
+
+it("discards suggestions when the viewer, search preference or draft changes", async () => {
+    const { rerender } = render(<InstructorLinkGrid {...props} />);
+    await tick();
+    const lookup = { userId: "other", byName: true };
+    rerender(<InstructorLinkGrid {...props} lookup={lookup} />);
+    expect(screen.queryByText("Link Pool A")).toBeNull();
+    await tick();
+    expect(screen.getByText("Link Pool A")).toBeInTheDocument();
+    rerender(<InstructorLinkGrid {...props} lookup={{ ...lookup, byName: false }} />);
+    await tick();
+    expect(screen.queryByText("Link Pool A")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(2);
+    rerender(<InstructorLinkGrid {...props} lookup={lookup} />);
+    await tick();
+    expect(search).toHaveBeenCalledTimes(3);
+    rerender(<InstructorLinkGrid key="another-draft" {...props} lookup={lookup} />);
+    expect(screen.queryByText("Link Pool A")).toBeNull();
+});
+
+it("reuses ambiguous exact matches in the picker and rejects late results for other searches", async () => {
     search.mockResolvedValueOnce({ accounts: [account, { ...account, id: null }] });
     let finish!: () => void;
     search.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ accounts: [account] }); }));
@@ -46,6 +107,10 @@ it("shows ambiguous names in a picker and rejects late results", async () => {
     render(<InstructorLinkGrid {...props} />);
     await tick();
     fireEvent.click(screen.getByRole("button", { name: "Choose account for Avery Lee" }));
+    expect(screen.getByRole("button", { name: "Link Avery Lee Pool A" })).toBeInTheDocument();
+    await tick();
+    expect(search).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("Name or exact email"), { target: { value: "Ave" } });
     await tick();
     fireEvent.change(screen.getByLabelText("Name or exact email"), { target: { value: "Jane" } });
     expect(search.mock.calls[1][1].aborted).toBe(true);

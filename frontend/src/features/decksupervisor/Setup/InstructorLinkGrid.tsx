@@ -22,9 +22,14 @@ function validName(name: string, minimum = 2) {
 }
 
 function useMatches(userId: string | undefined, query?: InstructorQuery) {
-    // A re-render can rebuild the draft array without changing the search.
-    const key = JSON.stringify(query);
-    const [result, setResult] = useState<{ key: string; userId: string; matches: InstructorMatch[] | string }>();
+    const [byName, setByName] = useState(new Map<string, InstructorMatch[]>());
+    const [activeBatch, setActiveBatch] = useState<string>();
+    const [result, setResult] = useState<{ key: string; matches: InstructorMatch[] | string }>();
+    // Keep an already dispatched batch alive while other rows change. Picker
+    // searches still cancel immediately when the search term changes.
+    const pending = query?.names?.filter(name => !byName.has(name)).slice(0, 100);
+    const next = pending ? (pending.length ? { names: pending } : undefined) : query;
+    const key = activeBatch ?? JSON.stringify(next);
     useEffect(() => {
         setResult(undefined);
         if (!key || !userId) return;
@@ -32,38 +37,52 @@ function useMatches(userId: string | undefined, query?: InstructorQuery) {
         const method = body.email ? "email" : "name";
         const controller = new AbortController();
         const { signal } = controller;
-        const timer = setTimeout(async () => {
-            const pause = lookupPause(method, userId);
-            if (pause) return setResult({ key, userId, matches: pause });
+        const retryAfterPause = (error?: unknown) => {
+            const pause = lookupPause(method, userId, error);
+            if (!pause) return false;
+            setResult({ key, matches: pause });
+            timer = setTimeout(search, 1000);
+            return true;
+        };
+        const search = async () => {
+            if (retryAfterPause()) return;
+            setResult(undefined);
+            if (body.names) setActiveBatch(key);
             try {
-                const matches: InstructorMatch[] = [];
+                const { accounts } = await sessionsApi.instructorMatches(body, signal);
+                if (signal.aborted) return;
                 if (body.names) {
-                    for (let i = 0; i < body.names.length && !signal.aborted; i += 100) {
-                        matches.push(...(await sessionsApi.instructorMatches({ names: body.names.slice(i, i + 100) }, signal)).accounts);
-                    }
-                } else {
-                    matches.push(...(await sessionsApi.instructorMatches(body, signal)).accounts);
-                }
-                if (!signal.aborted) setResult({ key, userId, matches });
+                    const groups = new Map<string, InstructorMatch[]>();
+                    // An empty group is a completed lookup, too.
+                    for (const name of body.names) groups.set(name, []);
+                    for (const match of accounts) groups.get(normalize(match.display_name))?.push(match);
+                    setByName(previous => new Map([...previous, ...groups]));
+                } else setResult({ key, matches: accounts });
             } catch (error) {
-                if (!signal.aborted) setResult({ key, userId, matches: lookupPause(method, userId, error) ?? "Account search unavailable. Try again later." });
+                if (!signal.aborted && !retryAfterPause(error)) {
+                    setResult({ key, matches: "Account search unavailable. Try again later." });
+                }
+            } finally {
+                if (body.names && !signal.aborted) setActiveBatch(undefined);
             }
-        }, 350);
+        };
+        let timer = setTimeout(search, 350);
         return () => {
             clearTimeout(timer);
             controller.abort();
         };
     }, [key, userId]);
-    return result && result.key === key && result.userId === userId ? result.matches : undefined;
+    return { byName, matches: result?.key === key ? result?.matches : undefined };
 }
 
 function choice(account: InstructorMatch): LinkChoice | null {
     return account.id ? { id: account.id, display_name: account.display_name, detail: account.detail ?? "" } : null;
 }
 
-function Picker({ lookup, name, used, close, pick }: {
+function Picker({ lookup, name, group, used, close, pick }: {
     lookup: LinkLookup;
     name: string;
+    group?: InstructorMatch[];
     used: Set<string>;
     close: () => void;
     pick: (account: LinkChoice) => void;
@@ -78,8 +97,11 @@ function Picker({ lookup, name, used, close, pick }: {
     const term = input.trim();
     const email = !lookup.byName || term.includes("@");
     const valid = email ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(term) : validName(term);
-    const matches = useMatches(lookup.userId, !valid ? undefined : email ? { email: term } : { name: term });
-    const status = !valid ? (email ? "Enter an exact email address." : "Enter 2 to 120 characters.")
+    const exact = group?.length && (group.length > 1 || !group[0].id) && normalize(term) === normalize(name)
+        ? group : undefined;
+    const { matches: results } = useMatches(lookup.userId, exact || !valid ? undefined : email ? { email: term } : { name: term });
+    const matches = exact ?? results;
+    const status = !valid && !exact ? (email ? "Enter an exact email address." : "Enter 2 to 120 characters.")
         : !matches ? "Searching…" : typeof matches === "string" ? matches
         : !matches.length ? "No accounts found. You can keep the name without linking."
         : matches.some(account => !account.id) ? "Use an exact email to distinguish accounts with the same details."
@@ -115,19 +137,16 @@ function Picker({ lookup, name, used, close, pick }: {
     );
 }
 
-export default function InstructorLinkGrid({ lookup, names, links, disabled, onLink, renderField }: Props) {
+export default function InstructorLinkGrid(props: Props) {
+    // SchematicUpload keys each draft separately. Also discard cached matches
+    // and any open search when the viewer or search preference changes.
+    return <Grid key={JSON.stringify([props.lookup?.userId, props.lookup?.byName])} {...props} />;
+}
+
+function Grid({ lookup, names, links, disabled, onLink, renderField }: Props) {
     const [selected, setSelected] = useState<number | null>(null);
     const unique = lookup?.byName ? [...new Set(names.map(normalize).filter(name => validName(name, 1)))] : [];
-    const matches = useMatches(lookup?.userId, unique.length ? { names: unique } : undefined);
-    const byName = new Map<string, InstructorMatch[]>();
-    if (Array.isArray(matches)) {
-        for (const match of matches) {
-            const key = normalize(match.display_name);
-            const group = byName.get(key) ?? [];
-            group.push(match);
-            byName.set(key, group);
-        }
-    }
+    const { byName, matches } = useMatches(lookup?.userId, unique.length ? { names: unique } : undefined);
     const used = new Set(links.flatMap(link => link ? [link.id] : []));
     function actions(i: number, name: string) {
         const linked = links[i];
@@ -150,7 +169,7 @@ export default function InstructorLinkGrid({ lookup, names, links, disabled, onL
                     <span>{used.has(single.id) ? "Already linked" : "Link"} {single.detail || single.display_name}</span>
                 </button>
             ) : group.length ? <span>{group.length > 1 ? `${group.length} matches` : "Exact email needed"}</span>
-                : Array.isArray(matches) && validName(name, 1) && <span>No match</span>}
+                : byName.has(normalize(name)) && <span>No match</span>}
             <button type="button" className={button} disabled={disabled} onClick={() => setSelected(i)}
                 title={search} aria-label={`${search} for ${name}`}>
                 <MagnifyingGlassIcon aria-hidden className="size-4" />{!single && search}
@@ -176,7 +195,7 @@ export default function InstructorLinkGrid({ lookup, names, links, disabled, onL
         </div>
         {lookup && !disabled && selected !== null && names[selected]?.trim() && (
             <Picker key={JSON.stringify([lookup.userId, lookup.byName, selected, names[selected]])}
-                lookup={lookup} used={used} name={names[selected].trim()} close={() => setSelected(null)}
+                group={byName.get(normalize(names[selected]))} lookup={lookup} used={used} name={names[selected].trim()} close={() => setSelected(null)}
                 pick={account => {
                     onLink(selected, account);
                     setSelected(null);
