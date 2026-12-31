@@ -23,6 +23,7 @@ import {
     validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
 import type { SheetMatch } from "../../features/decksupervisor/Setup/schematicMatch";
+import type { PreparationDraft } from "../../features/decksupervisor/Setup/SchematicUpload";
 import { StartingDraftContext, type StartingDraft } from "../../features/decksupervisor/Setup/StartingDraft";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
@@ -85,6 +86,7 @@ type ModalState = {
     heading?: string;
     centres?: SwimmingCentre[];
     preparing?: { candidate: CsvSessionCandidate; pageKey: string; accountId: string };
+    drafts?: Record<string, PreparationDraft>;
 };
 
 const CsvImportFlowContext = createContext<
@@ -536,7 +538,10 @@ export function CsvImportFlowProvider(
         <StartingSetup key={candidate.sessionKey} label={getCandidateLabel(candidate)}
             rosters={state.rostersByCandidate[candidate.sessionKey] ?? []}
             disabled={state.processing}
-            onBack={() => setState(current => ({ ...current, preparing: undefined }))}
+            savedDraft={state.drafts?.[candidate.sessionKey]}
+            onBack={draft => setState(current => ({
+                ...current, preparing: undefined, drafts: { ...current.drafts, [candidate.sessionKey]: draft },
+            }))}
             getSessionHint={codes => otherSessionHint(state.candidates, candidate, codes)}
             onImport={(sheet, names, saveForLater = false) => {
                 void importCandidate(candidate, state, null, undefined, { sheet, names, saveForLater });
