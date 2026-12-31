@@ -13,9 +13,20 @@ select t_sched.rev(:'sid') as rev \gset
 
 select t_support.check(public.my_account_snapshot(false)#>>'{profile,instructor_search}'='false', 'search starts disabled');
 select t_res.refused(format('select public.search_instructor_accounts(%L,%L)', :'sid','Jo'), 'disabled search refused');
+select t_res.refused($$select public.match_instructor_accounts(null,array['Jo Lee'],null)$$, 'batch requires opt-in');
+select t_res.refused($$select public.match_instructor_accounts('Jo',null,null)$$, 'dialog requires opt-in');
+select t_res.act('4');
+select t_support.check(exists (select from public.match_instructor_accounts(null,null,' USER05@example.test ')
+  where id=t_support.uid(5) and detail='us•••5@example.test'), 'supervisor exact email without opt-in');
+select t_support.check(not exists (select from public.match_instructor_accounts(null,null,'user06@example.test')),
+  'unconfirmed account excluded');
+select t_res.act('13');
+select t_res.refused($$select public.match_instructor_accounts(null,null,'user05@example.test')$$, 'other program denied');
 select t_res.act('9');
 select public.update_my_profile_preferences('Morgan','Reed',null,true);
 select t_res.refused(format('select public.search_instructor_accounts(%L,%L)', :'sid','Mo'), 'non-manager refused');
+select t_res.refused($$select public.match_instructor_accounts('Jo',null,null)$$, 'ordinary instructor denied');
+select t_res.refused($$select public.match_instructor_accounts(null,null,'user05@example.test')$$, 'exact email role gate');
 select t_res.act('11');
 select public.link_session_instructor(t_support.id('S2'), t_support.id('si_pat'), t_res.acct('9'));
 select t_res.act('postgres');
@@ -23,6 +34,13 @@ update public.profiles set first_name='Alex', last_name='Chen' where id in (t_su
 select t_res.act('2');
 select public.update_my_profile_preferences('Jo','River',null,true);
 select t_support.check(public.my_account_snapshot(false)#>>'{profile,instructor_search}'='true', 'preference stored');
+select t_support.check((select count(*)=2 and count(id)=2 and bool_or(detail='Cedar · Swimmer 1')
+  from public.match_instructor_accounts(null,array[' alex  CHEN','Alex Chen','Morgan'],null)),
+  'programmer batch deduplicates exact names and restricts history');
+select t_support.check(exists (select from public.match_instructor_accounts('mo',null,null)
+  where id=t_res.acct('9') and detail='us•••9@example.test'), 'partial search hides inaccessible history');
+select t_support.denies($$select public.match_instructor_accounts('Jo',null,'user05@example.test')$$,
+  '22023','mixed request rejected','choose one lookup');
 select t_support.denies(format('select public.search_instructor_accounts(%L,%L)', :'sid','M'),
   '22023','one character rejected','invalid name query');
 select t_support.check(exists (select from public.search_instructor_accounts(:'sid','mo')
@@ -62,6 +80,9 @@ select t_res.act('2');
 select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
   from public.search_instructor_accounts(:'sid','Sam Westlake')),
   'identical masked emails and names require exact email');
+
+select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
+  from public.match_instructor_accounts(null,array['Sam Westlake'],null)), 'batch hides indistinguishable IDs');
 
 select public.save_setup_instructors(:'sid',jsonb_build_array(
   jsonb_build_object('display_name','Morgan Reed'),

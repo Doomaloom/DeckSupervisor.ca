@@ -76,6 +76,7 @@
       "PATCH /api/sessions/{id}",
       "PATCH /api/sessions/{sessionId}/setup",
       "PATCH /api/teams/{id}",
+      "POST /api/accounts/instructor-matches",
       "POST /api/admin/appointments/programmers",
       "POST /api/admin/appointments/programmers/{id}/end",
       "POST /api/admin/management-scopes",

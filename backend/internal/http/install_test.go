@@ -130,8 +130,8 @@ func TestRegisteredRoutesAndUnavailableResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 180 {
-		t.Errorf("got %d method/path pairs, want 180", len(seen))
+	if len(seen) != 181 {
+		t.Errorf("got %d method/path pairs, want 181", len(seen))
 	}
 	for key := range expected {
 		t.Errorf("missing registered response for %s", key)

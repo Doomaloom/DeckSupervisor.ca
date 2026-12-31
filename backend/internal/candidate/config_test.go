@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	routeCount  = 180
+	routeCount  = 181
 	testOrigin  = "http://localhost:3000"
 	lookupPath  = "/api/accounts/lookup"
 	lookupQuery = "?purpose=team_invite&context=00000000-0000-4000-8000-000000000003&email=lookup%40example.invalid"

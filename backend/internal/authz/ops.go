@@ -186,6 +186,56 @@ func SearchInstructorAccounts(ctx context.Context, c Caller, session, query stri
 	return rows, nil
 }
 
+// MatchInstructorAccounts resolves one pre-creation lookup without a session ID.
+func MatchInstructorAccounts(ctx context.Context, c Caller, body map[string]json.RawMessage) ([]InstructorMatch, error) {
+	if len(body) != 1 {
+		return nil, ErrInvalid
+	}
+	args := map[string]any{"p_query": nil, "p_names": nil, "p_email": nil}
+	switch {
+	case body["names"] != nil:
+		var names []string
+		if json.Unmarshal(body["names"], &names) != nil || len(names) == 0 || len(names) > 100 {
+			return nil, ErrInvalid
+		}
+		for i, name := range names {
+			names[i] = strings.Join(strings.Fields(name), " ")
+			if names[i] == "" || len([]rune(names[i])) > 120 {
+				return nil, ErrInvalid
+			}
+		}
+		// PostgreSQL deduplicates under the same collation used to compare profile names.
+		args["p_names"] = names
+	case body["name"] != nil:
+		var name string
+		if json.Unmarshal(body["name"], &name) != nil {
+			return nil, ErrInvalid
+		}
+		name = strings.Join(strings.Fields(name), " ")
+		if n := len([]rune(name)); n < 2 || n > 120 {
+			return nil, ErrInvalid
+		}
+		args["p_query"] = name
+	case body["email"] != nil:
+		var email string
+		if json.Unmarshal(body["email"], &email) != nil {
+			return nil, ErrInvalid
+		}
+		email = strings.TrimSpace(email)
+		if len(email) < 3 || len(email) > 254 || strings.IndexByte(email, '@') < 1 {
+			return nil, ErrInvalid
+		}
+		args["p_email"] = email
+	default:
+		return nil, ErrInvalid
+	}
+	rows := []InstructorMatch{}
+	if err := c.RPC(ctx, "match_instructor_accounts", args, &rows); err != nil {
+		return nil, Map(err)
+	}
+	return rows, nil
+}
+
 // LookupAccount finds exactly one confirmed account by exact email for a stated
 // purpose and context. No match returns ErrNotFound; a caller who may not look
 // up gets ErrNotAllowed whatever the email is.

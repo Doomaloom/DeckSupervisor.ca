@@ -199,14 +199,7 @@ func (s *server) staffLink(w http.ResponseWriter, r *http.Request) {
 	ok(w, http.StatusOK, l)
 }
 
-func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
-	c, good := s.caller(w, r)
-	if !good {
-		return
-	}
-	q := r.URL.Query()
-	byName := q.Get("purpose") == authz.PurposeSessionLink && q.Has("name")
-	key := c.User.ID
+func (s *server) allowLookup(w http.ResponseWriter, key string, byName bool) bool {
 	if byName {
 		// Suggestions get their own per-account budget so typing cannot
 		// exhaust the exact-email fallback. Both use the configured limits.
@@ -215,9 +208,43 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 	if ok, wait := s.lookups.allow(key); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(wait))
 		fail(w, authz.ErrRateLimited)
+		return false
+	}
+	return true
+}
+
+func (s *server) instructorMatches(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
 		return
 	}
+	var body map[string]json.RawMessage
+	if !decodeLimit(w, r, &body, false, 128<<10) {
+		return
+	}
+	if !s.allowLookup(w, c.User.ID, body["email"] == nil) {
+		return
+	}
+	accounts, err := authz.MatchInstructorAccounts(r.Context(), c, body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"accounts": accounts})
+}
+
+func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	q := r.URL.Query()
+	byName := q.Get("purpose") == authz.PurposeSessionLink && q.Has("name")
 	w.Header().Set("Cache-Control", "no-store")
+	if !s.allowLookup(w, c.User.ID, byName) {
+		return
+	}
 	if byName {
 		accounts, err := authz.SearchInstructorAccounts(r.Context(), c, q.Get("context"), q.Get("name"))
 		if err != nil {

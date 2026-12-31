@@ -19,13 +19,13 @@ import (
 // why. Never edit it to make a candidate router pass.
 
 const (
-	frozenRegistrations = 174
-	frozenPairs         = 180
+	frozenRegistrations = 175
+	frozenPairs         = 181
 )
 
 var frozenMethodCounts = map[string]int{
 	http.MethodGet:    61,
-	http.MethodPost:   87,
+	http.MethodPost:   88,
 	http.MethodPut:    14,
 	http.MethodPatch:  8,
 	http.MethodDelete: 10,

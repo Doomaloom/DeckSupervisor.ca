@@ -2,6 +2,8 @@ package authz
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +68,29 @@ func TestInstructorAccountSearch(t *testing.T) {
 	})
 	if err != nil || entries[0]["link_account_id"] != nil || entries[1]["link_account_id"] != sessTestInst1 {
 		t.Fatalf("unexpected link selection %v %v", entries, err)
+	}
+}
+
+func TestPreCreationInstructorMatches(t *testing.T) {
+	var calls int
+	c := &sessMock{rpcFn: func(name string, args map[string]any) (string, error) {
+		calls++
+		if name != "match_instructor_accounts" || len(args) != 3 || args["p_email"] != nil || args["p_query"] != nil || args["p_names"].([]string)[0] != "Jo Lee" {
+			t.Fatalf("unexpected lookup %s %v", name, args)
+		}
+		return `[{"id":null,"display_name":"Jo Lee"}]`, nil
+	}}
+	for _, raw := range []string{`{}`, `{"name":"Jo","email":null}`, `{"email":"Jo"}`, `{"name":"É"}`, `{"names":[]}`, `{"names":[null]}`, `{"names":["  "]}`, `{"names":[` + strings.Repeat(`"Jo",`, 100) + `"Lee"]}`, `{"query":"jo"}`} {
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &body); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := MatchInstructorAccounts(context.Background(), c, body); err != ErrInvalid || calls != 0 {
+			t.Fatalf("invalid lookup %s: %v", raw, err)
+		}
+	}
+	rows, err := MatchInstructorAccounts(context.Background(), c, map[string]json.RawMessage{"names": json.RawMessage(`["  Jo   Lee "]`)})
+	if err != nil || calls != 1 || len(rows) != 1 || rows[0].ID != nil {
+		t.Fatalf("unexpected matches %v %v", rows, err)
 	}
 }

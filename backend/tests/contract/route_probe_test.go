@@ -138,8 +138,8 @@ func inventoryPairs(t *testing.T) []string {
 
 func TestRouteProbe(t *testing.T) {
 	inventory := inventoryPairs(t)
-	if len(inventory) != 180 {
-		t.Fatalf("inventory has %d pairs, want 180", len(inventory))
+	if len(inventory) != 181 {
+		t.Fatalf("inventory has %d pairs, want 181", len(inventory))
 	}
 	forEachTarget(t, func(t *testing.T, tg targetSpec) {
 		routes, others := probeRoutes(t, tg.Factory, inventory)

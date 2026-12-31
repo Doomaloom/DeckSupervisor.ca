@@ -18,6 +18,7 @@ func (s *server) routes() []routeSpec {
 		foreground("/api/account/bootstrap", s.bootstrap, "GET"),
 		foreground("/api/profile", s.updateProfile, "PUT"),
 		foreground("/api/accounts/lookup", s.lookup, "GET"),
+		foreground("/api/accounts/instructor-matches", s.instructorMatches, "POST"),
 
 		foreground("/api/admin/appointments/programmers", s.appointProgrammer, "POST"),
 		foreground("/api/admin/appointments/programmers/{id}/end", s.endProgrammer, "POST"),

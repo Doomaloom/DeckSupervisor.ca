@@ -47,6 +47,17 @@ func TestInstructorNameSearchAndEmailFallback(t *testing.T) {
 			if got := idOf(t, b.do("GET", base+"&email="+email("plain"), nil), "account"); got != W.accounts["plain"] {
 				t.Fatalf("exact email returned %q", got)
 			}
+			const matches = "/api/accounts/instructor-matches"
+			if r := b.do("POST", matches, map[string]any{"names": []string{"Leslie " + stack}}); r.Status != 429 {
+				t.Fatalf("pre-creation batch must share the name rate limit: %d %s", r.Status, r.Body)
+			}
+			if r := b.do("POST", matches, map[string]string{"email": email("plain")}); r.Status != 403 {
+				t.Fatalf("owning a CSV session does not grant pre-creation lookup: %d %s", r.Status, r.Body)
+			}
+			supervisor := signedIn(t, srv.URL, "supv")
+			if r := supervisor.do("POST", matches, map[string]string{"email": email(persona)}); r.Status != 200 || r.Body != want || r.Header.Get("Cache-Control") != "no-store" {
+				t.Fatalf("supervisor exact email: %d %s", r.Status, r.Body)
+			}
 			clk.Advance(time.Minute)
 			if r := b.do("GET", name, nil); r.Status != 200 {
 				t.Fatalf("retry after advertised delay: %d %s", r.Status, r.Body)
