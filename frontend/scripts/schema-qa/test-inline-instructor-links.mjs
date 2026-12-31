@@ -4,7 +4,7 @@ import { api, browserWrite, launchBrowser, seedSwimmingStaff, signInViaUi, signU
 
 const { supervisor, instructor } = await seedSwimmingStaff("inline");
 const alex = await signUp("alex.one@example.test", "Alex", "Chen");
-await signUp("alex.two@example.test", "Alex", "Chen");
+const otherAlex = await signUp("alex.two@example.test", "Alex", "Chen");
 const path = "/api/accounts/instructor-matches";
 const lookup = body => ({ method: "POST", body });
 await api(alex, path, lookup({ email: instructor.email }), 403);
@@ -61,6 +61,9 @@ try {
     await button("Keep reviewing").click();
     await button("Create session and continue to schedule").click();
     await button("Confirm and create session").waitFor();
+    const confirmation = page.getByRole("dialog", { name: "Confirm instructor access" });
+    assert.match(await confirmation.innerText(), /Coach Jordan[\s\S]+123457, 123458/);
+    assert.match(await confirmation.innerText(), /Alex Chen[\s\S]+123456, 123459/);
     assert.equal(writes.length, 0);
     const { session } = await browserWrite(page, "POST", "/api/sessions", () => button("Confirm and create session").click());
     assert.equal(writes.length, 1);
@@ -74,8 +77,47 @@ try {
         { name: "Coach Jordan", account: instructor.id, codes: ["123457", "123458"] },
         { name: "Alex Chen", account: alex.id, codes: ["123456", "123459"] },
     ]);
+    async function visibleClasses(account) {
+        const { classes } = await api(account, "/api/instructor/sessions/" + session.id + "/classes");
+        return classes.map(row => row.code).sort();
+    }
+    assert.deepEqual(await visibleClasses(instructor), ["123457", "123458"]);
+    assert.deepEqual(await visibleClasses(alex), ["123456", "123459"]);
+    assert.deepEqual(await visibleClasses(otherAlex), []);
     assertClean();
+    await checkManualDraft();
     console.log("Passed pre-creation lookup permissions, inline choices, confirmation and saved class assignments.");
 } finally {
     await browser.close();
+}
+
+async function checkManualDraft() {
+    await api(supervisor, "/api/profile", {
+        method: "PUT", body: { first_name: "Sam", last_name: "Supervisor", instructor_search: false },
+    });
+    const { page, assertClean } = await signInViaUi(browser, supervisor.email);
+    const button = name => page.getByRole("button", { name, exact: typeof name === "string" });
+    const [file] = await Promise.all([page.waitForEvent("filechooser"), button("Upload CSV").click()]);
+    await file.setFiles({
+        name: "manual.csv", mimeType: "text/csv", buffer: Buffer.from([
+            "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+            "765432,Swimmer 1,Sa,10:00 - 10:30,2040-01-07 to 2040-01-28,1,Test Swimmer,Cedar Pool",
+        ].join("\n")),
+    });
+    await button(/Prepare new session .*Cedar/).click();
+    await page.getByRole("textbox", { name: "Instructor 1" }).fill("Coach J");
+    await button("Link account for Coach J").click();
+    await page.getByRole("textbox", { name: "Exact email" }).fill(instructor.email);
+    await button(/^Link Jordan Instructor/).click();
+    await button("Save for later").click();
+    await page.getByRole("dialog").getByText(/1 class · 765432/).waitFor();
+    const { session } = await browserWrite(page, "POST", "/api/sessions", () => button("Confirm and save for later").click());
+    await page.getByText(/Progress saved/).waitFor();
+    await page.getByRole("heading", { name: "Add instructors" }).waitFor();
+    const { classes, instructors } = await api(supervisor, "/api/sessions/current/" + session.id);
+    assert.equal(instructors[0].display_name, "Coach J");
+    assert.equal(instructors[0].account_id, instructor.id);
+    assert.equal(classes[0].code, "765432");
+    assert.equal(classes[0].session_instructor_id, instructors[0].id);
+    assertClean();
 }
