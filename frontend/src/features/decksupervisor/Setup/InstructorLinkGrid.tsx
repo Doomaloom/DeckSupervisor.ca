@@ -79,9 +79,10 @@ function choice(account: InstructorMatch): LinkChoice | null {
     return account.id ? { id: account.id, display_name: account.display_name, detail: account.detail ?? "" } : null;
 }
 
-function Picker({ lookup, name, group, used, close, pick }: {
+function Picker({ lookup, name, label, group, used, close, pick }: {
     lookup: LinkLookup;
     name: string;
+    label: string;
     group?: InstructorMatch[];
     used: Set<string>;
     close: () => void;
@@ -108,7 +109,7 @@ function Picker({ lookup, name, group, used, close, pick }: {
         : `${matches.length} account${matches.length === 1 ? "" : "s"} found`;
     return (
         <dialog ref={dialog} open={typeof HTMLDialogElement.prototype.showModal !== "function" || undefined}
-            aria-label={`Choose account for ${name}`} onCancel={close}
+            aria-label={`Choose account for ${label}`} onCancel={close}
             className="m-auto w-[94vw] max-w-md space-y-3 rounded-card border border-secondary/20 bg-accent p-5 text-sm text-text shadow-xl backdrop:bg-black/40 [overflow-wrap:anywhere]">
             <h3 className="text-lg font-semibold">Choose account for {name}</h3>
             <label className="grid gap-1 font-medium">
@@ -145,33 +146,55 @@ export default function InstructorLinkGrid(props: Props) {
 
 function Grid({ lookup, names, links, disabled, onLink, renderField }: Props) {
     const [selected, setSelected] = useState<number | null>(null);
-    const unique = lookup?.byName ? [...new Set(names.map(normalize).filter(name => validName(name, 1)))] : [];
+    const controls = useRef<(HTMLDivElement | null)[]>([]);
+    const restoreFocus = useRef<number | null>(null);
+    useLayoutEffect(() => {
+        const i = restoreFocus.current;
+        if (i === null) return;
+        restoreFocus.current = null;
+        controls.current[i]?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+    }, [links]);
+    function updateLink(i: number, account: LinkChoice | null) {
+        restoreFocus.current = i;
+        onLink(i, account);
+        setSelected(null);
+    }
+
+    const counts = new Map<string, number>();
+    for (const name of names.map(normalize)) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const unique = lookup?.byName ? [...counts.keys()].filter(name => validName(name, 1)) : [];
     const { byName, matches } = useMatches(lookup?.userId, unique.length ? { names: unique } : undefined);
     const used = new Set(links.flatMap(link => link ? [link.id] : []));
-    function actions(i: number, name: string) {
+    function rowLabel(i: number) {
+        const name = names[i].trim();
+        return counts.get(normalize(name)) === 1 ? name : `${name}, instructor ${i + 1}`;
+    }
+    function actions(i: number) {
         const linked = links[i];
+        const label = rowLabel(i);
         if (linked) return <>
             <span className="inline-flex min-w-0 items-center gap-1 text-primary">
                 <LinkIcon aria-hidden className="size-4 shrink-0" />
                 <span className="min-w-0">Linked · {linked.display_name} {linked.detail}</span>
             </span>
-            <button type="button" disabled={disabled} className={button} aria-label={`Unlink ${name}`}
-                onClick={() => onLink(i, null)}>Unlink</button>
+            <button type="button" disabled={disabled} className={button} aria-label={`Unlink ${label}`}
+                onClick={() => updateLink(i, null)}>Unlink</button>
         </>;
-        const group = byName.get(normalize(name)) ?? [];
-        const single = group.length === 1 && choice(group[0]);
-        const search = single ? "Search other accounts" : group.length ? "Choose account" : "Link account";
+        const group = byName.get(normalize(names[i]));
+        const single = group?.length === 1 && choice(group[0]);
+        const linkText = single && `${used.has(single.id) ? "Already linked" : "Link"} ${single.detail || single.display_name}`;
+        const search = single ? "Search other accounts" : group?.length ? "Choose account" : "Link account";
         return <>
             {single ? (
                 <button type="button" className={button} disabled={disabled || used.has(single.id)}
-                    onClick={() => onLink(i, single)}>
+                    aria-label={`${linkText} for ${label}`} onClick={() => updateLink(i, single)}>
                     <LinkIcon aria-hidden className="size-4 shrink-0" />
-                    <span>{used.has(single.id) ? "Already linked" : "Link"} {single.detail || single.display_name}</span>
+                    <span>{linkText}</span>
                 </button>
-            ) : group.length ? <span>{group.length > 1 ? `${group.length} matches` : "Exact email needed"}</span>
-                : byName.has(normalize(name)) && <span>No match</span>}
+            ) : group?.length ? <span>{group.length > 1 ? `${group.length} matches` : "Exact email needed"}</span>
+                : group && <span>No match</span>}
             <button type="button" className={button} disabled={disabled} onClick={() => setSelected(i)}
-                title={search} aria-label={`${search} for ${name}`}>
+                title={search} aria-label={`${search} for ${label}`}>
                 <MagnifyingGlassIcon aria-hidden className="size-4" />{!single && search}
             </button>
         </>;
@@ -187,19 +210,18 @@ function Grid({ lookup, names, links, disabled, onLink, renderField }: Props) {
             {names.map((name, i) => (
                 <div key={i} className="min-w-0 space-y-1">
                     {renderField(i)}
-                    {lookup && name.trim() && <div className="flex flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
-                        {actions(i, name.trim())}
+                    {lookup && name.trim() && <div ref={node => { controls.current[i] = node; }}
+                        className="flex flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
+                        {actions(i)}
                     </div>}
                 </div>
             ))}
         </div>
         {lookup && !disabled && selected !== null && names[selected]?.trim() && (
-            <Picker key={JSON.stringify([lookup.userId, lookup.byName, selected, names[selected]])}
-                group={byName.get(normalize(names[selected]))} lookup={lookup} used={used} name={names[selected].trim()} close={() => setSelected(null)}
-                pick={account => {
-                    onLink(selected, account);
-                    setSelected(null);
-                }} />
+            <Picker key={JSON.stringify([selected, names[selected]])}
+                group={byName.get(normalize(names[selected]))} lookup={lookup} used={used}
+                name={names[selected].trim()} label={rowLabel(selected)} close={() => setSelected(null)}
+                pick={account => updateLink(selected, account)} />
         )}
     </>;
 }

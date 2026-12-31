@@ -23,18 +23,27 @@ afterEach(() => {
 });
 
 it("batches names, never selects implicitly, and disables accounts used by another slot", async () => {
-    const names = ["Avery Lee", " avery   LEE ", "Jo Wu"];
+    const names = ["Avery Lee", "Avery Lee", "Jo Wu"];
     const { rerender } = render(<InstructorLinkGrid {...props} names={names} />);
     expect(search).not.toHaveBeenCalled();
     await tick();
     expect(search).toHaveBeenCalledWith({ names: ["avery lee", "jo wu"] }, expect.any(AbortSignal));
     expect(onLink).not.toHaveBeenCalled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Link Pool A" })[0]);
+    const link = "Link Pool A for Avery Lee, instructor 1";
+    const first = screen.getByRole("button", { name: link });
+    expect(screen.getByRole("button", { name: "Link Pool A for Avery Lee, instructor 2" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Search other accounts for Avery Lee, instructor 2" })).toBeEnabled();
+    first.focus();
+    fireEvent.click(first);
     expect(onLink).toHaveBeenCalledWith(0, account);
     rerender(<InstructorLinkGrid {...props} names={names} links={[account, null, null]} />);
-    expect(screen.getByRole("button", { name: "Already linked Pool A" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Unlink Avery Lee" }));
+    expect(screen.getByRole("button", { name: "Already linked Pool A for Avery Lee, instructor 2" })).toBeDisabled();
+    const unlink = screen.getByRole("button", { name: "Unlink Avery Lee, instructor 1" });
+    expect(unlink).toHaveFocus();
+    fireEvent.click(unlink);
     expect(onLink).toHaveBeenLastCalledWith(0, null);
+    rerender(<InstructorLinkGrid {...props} names={names} />);
+    expect(screen.getByRole("button", { name: link })).toHaveFocus();
     expect(search).toHaveBeenCalledTimes(1);
 });
 
@@ -104,7 +113,7 @@ it("reuses ambiguous exact matches in the picker and rejects late results for ot
     let finish!: () => void;
     search.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ accounts: [account] }); }));
     search.mockResolvedValueOnce({ accounts: [{ ...account, id: "2", display_name: "Jane Doe" }] });
-    render(<InstructorLinkGrid {...props} />);
+    const { rerender } = render(<InstructorLinkGrid {...props} />);
     await tick();
     fireEvent.click(screen.getByRole("button", { name: "Choose account for Avery Lee" }));
     expect(screen.getByRole("button", { name: "Link Avery Lee Pool A" })).toBeInTheDocument();
@@ -117,9 +126,13 @@ it("reuses ambiguous exact matches in the picker and rejects late results for ot
     await tick();
     await act(async () => finish());
     expect(screen.queryByText("Avery Lee")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Link Jane Doe Pool A" }));
+    const link = screen.getByRole("button", { name: "Link Jane Doe Pool A" });
+    link.focus();
+    fireEvent.click(link);
     expect(onLink).toHaveBeenCalledWith(0, expect.objectContaining({ id: "2" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<InstructorLinkGrid {...props} links={[{ ...account, id: "2", display_name: "Jane Doe" }, null]} />);
+    expect(screen.getByRole("button", { name: "Unlink Avery Lee" })).toHaveFocus();
 });
 
 it("allows only exact email with name search off and hides all actions without lookup", async () => {
