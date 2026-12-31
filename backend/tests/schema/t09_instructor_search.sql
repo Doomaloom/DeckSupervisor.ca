@@ -84,6 +84,25 @@ select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
 select t_support.check((select count(*)=1 and count(id)=0 and count(detail)=0
   from public.match_instructor_accounts(null,array['Sam Westlake'],null)), 'batch hides indistinguishable IDs');
 
+-- The first of 100 requested names belongs to two distinguishable accounts.
+select t_res.act('postgres');
+insert into auth.users (id, email, email_confirmed_at, created_at)
+  select t_support.uid(n), 'batch' || n || '@example.test', now(), now() from generate_series(100,200) n;
+update public.profiles p set first_name='Batch', last_name=greatest(n,101)::text
+  from generate_series(100,200) n where p.id=t_support.uid(n);
+select t_res.act('2');
+select t_support.check((select count(distinct display_name)=100 and count(id)=101 and bool_or(id=t_support.uid(200))
+  from public.match_instructor_accounts(null,array(select 'Batch ' || n from generate_series(101,200) n),null)),
+  'early namesakes do not displace the last exact name in a full batch');
+
+select t_res.act('postgres');
+update public.profiles set last_name='101' where id between t_support.uid(102) and t_support.uid(110);
+select t_res.act('2');
+select t_support.check((select count(*)=2 and bool_or(display_name='Batch 101' and id is null and detail is null)
+    and bool_or(id=t_support.uid(200))
+  from public.match_instructor_accounts(null,array['Batch 101','Batch 200'],null)),
+  'more than ten namesakes require exact email without hiding other names');
+
 select public.save_setup_instructors(:'sid',jsonb_build_array(
   jsonb_build_object('display_name','Morgan Reed'),
   jsonb_build_object('display_name','Morgan','link_account_id',t_res.acct('9'))), :rev,'schematic') as saved \gset

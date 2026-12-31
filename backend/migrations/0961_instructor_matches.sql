@@ -19,7 +19,7 @@ declare
   as_of timestamptz := app_private.clock();
   needle text := lower(btrim(regexp_replace(p_query, '[[:space:]]+', ' ', 'g')));
   exact_names text[];
-  page_size integer := case when p_names is null then 10 else 100 end;
+  page_size constant integer := 10;
 begin
   if not exists (select from public.profiles p where p.id = viewer and p.instructor_search) then
     raise exception 'not allowed' using errcode = '42501';
@@ -46,19 +46,24 @@ begin
         p.email
       from public.profiles p
     ), candidates as (
-      -- One extra result tells us whether the page cuts through a group of namesakes.
       select n.id, n.full_name, n.email
       from names n
       where (case when exact_names is null then strpos(lower(n.full_name), needle) > 0
              else lower(n.full_name) = any(exact_names) end) and app_private.account_confirmed(n.id)
       order by lower(n.full_name), n.id
-      limit page_size + 1
+      limit case when exact_names is null then page_size + 1 end
     ), page as (
-      select c.*, row_number() over (order by lower(c.full_name), c.id) as pos
+      -- Partial search shares one page. Each exact name has its own page so
+      -- namesakes cannot displace other names from the batch.
+      select c.*, row_number() over (
+        partition by case when exact_names is not null then lower(c.full_name) end
+        order by lower(c.full_name), c.id
+      ) as pos
       from candidates c
     ), descriptions as (
       select p.id, p.full_name,
-        case when lower(p.full_name) = (select lower(last_row.full_name) from page last_row where last_row.pos = page_size + 1)
+        -- The first row past each page identifies a potentially incomplete group.
+        case when lower(p.full_name) in (select lower(last_row.full_name) from page last_row where last_row.pos = page_size + 1)
           then null
           else coalesce(history.description, app_private.instructor_email_hint(p.email))
         end as cue
