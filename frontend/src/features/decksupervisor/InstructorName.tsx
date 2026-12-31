@@ -12,10 +12,11 @@ type Props = {
     label: string;
     actions?: ReactNode;
     busy: boolean;
+    required?: boolean;
     onChange: (change: Omit<Draft, "account_id">) => void;
 };
 
-export default function InstructorName({ row, label, sessionId, busy, onChange, actions }: Props) {
+export default function InstructorName({ row, label, sessionId, busy, required = true, onChange, actions }: Props) {
     const { user, profile, isGuest, workflowCapabilities } = useAuth();
     const id = useId();
     const search = sessionId && !row.account_id && !isGuest && user && profile?.id === user.id
@@ -30,11 +31,12 @@ export default function InstructorName({ row, label, sessionId, busy, onChange, 
             <div className={actions ? "col-start-1 row-start-2 min-w-0" : "col-span-full row-start-2 min-w-0"}>
                 {search && sessionId ? (
                     <Picker key={JSON.stringify([user.id, sessionId])} id={id} userId={user.id}
-                        row={row} busy={busy} sessionId={sessionId} onChange={onChange} hasLinkAction={!!actions} />
+                        row={row} busy={busy} required={required} sessionId={sessionId} onChange={onChange} hasLinkAction={!!actions} />
                 ) : (
                     <>
                         <div className="relative">
-                            <TextInput id={id} required pattern=".*\S.*" autoComplete="off" value={row.display_name}
+                            <TextInput id={id} required={required} pattern={required ? ".*\\S.*" : undefined}
+                                autoComplete="off" value={row.display_name}
                                 aria-describedby={row.link_account_id ? id + "-pending" : undefined}
                                 className={`min-h-11 w-full text-base${linked ? " pr-10" : ""}`} disabled={busy}
                                 onChange={event => nameOnly(event.target.value)} />
@@ -90,7 +92,7 @@ function Highlight({ name, query }: { name: string; query: string }) {
     return <span>{name.slice(0, start)}<strong>{name.slice(start, end)}</strong>{name.slice(end)}</span>;
 }
 
-function Picker({ id, userId, sessionId, row, busy, onChange, hasLinkAction }: Omit<Required<Props>, "label" | "actions"> & {
+function Picker({ id, userId, sessionId, row, busy, required, onChange, hasLinkAction }: Omit<Required<Props>, "label" | "actions"> & {
     id: string;
     userId: string;
     hasLinkAction: boolean;
@@ -179,7 +181,8 @@ function Picker({ id, userId, sessionId, row, busy, onChange, hasLinkAction }: O
                 <MagnifyingGlassIcon aria-hidden className={`ml-3 size-5 shrink-0 text-muted${hasLinkAction ? " max-sm:hidden" : ""}`} />
                 <input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open}
                     aria-controls={id + "-choices"} aria-activedescendant={activeId} aria-describedby={id + "-message"}
-                    required pattern=".*\S.*" autoComplete="off" spellCheck={false} disabled={busy}
+                    required={required} pattern={required ? ".*\\S.*" : undefined}
+                    autoComplete="off" spellCheck={false} disabled={busy}
                     placeholder={hasLinkAction ? "Search" : "Find an instructor"}
                     className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none"
                     value={row.display_name} onFocus={() => expand(true)} onClick={() => expand(true)}

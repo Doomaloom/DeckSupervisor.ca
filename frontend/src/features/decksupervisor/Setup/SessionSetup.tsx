@@ -111,10 +111,10 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     const { id, revision } = detail.session;
     const status = checklist(state);
     const pending = useContext(StartingDraftContext)?.current;
-    const draft = pending?.sessionId === id && pending.accountId === user?.id ? pending : undefined;
+    const startingDraft = pending?.sessionId === id && pending.accountId === user?.id ? pending : undefined;
     const [step, setStep] = useState<Step>(() => {
         // Show the review message even if another supervisor already named a slot.
-        if (draft) return "instructors";
+        if (startingDraft) return "instructors";
         return status.staffed && initial.progress.step ? initial.progress.step : status.next;
     });
     const [busy, setBusy] = useState(false);
@@ -144,19 +144,15 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         }
     }
 
-    async function saveInstructors(rows: InstructorRow[], draft = false, imported = false) {
+    async function saveInstructors(rows: InstructorRow[], draft = false) {
         if (busy) return;
-        // Drafts retain blank imported slots so their class assignments survive.
+        // Retain blank imported slots with classes, but skip unused extra fields.
         const roster = rows
-            .filter(row => !draft || row.id || row.display_name.trim())
+            .filter(row => row.id || row.display_name.trim())
             .map((row, position) => ({
                 id: row.id, display_name: row.display_name.trim(), position,
                 ...(row.link_account_id && { link_account_id: row.link_account_id }),
             }));
-        if (!draft && !imported && roster.some(row => !row.display_name)) {
-            setError({ message: "Enter a name for every instructor." });
-            return;
-        }
         setBusy(true);
         setError(undefined);
         setSavedDraft(false);
@@ -238,7 +234,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             )}</p>}
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
-                <InstructorForm key={revision} sessionId={id} sessionRevision={revision} startingDraft={draft}
+                <InstructorForm key={revision} sessionId={id} sessionRevision={revision} startingDraft={startingDraft}
                     instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }}
                     busy={busy} onSave={saveInstructors} /> : (
                     <>

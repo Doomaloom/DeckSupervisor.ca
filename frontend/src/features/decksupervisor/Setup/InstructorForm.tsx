@@ -11,7 +11,7 @@ type Props = {
     instructors: SwimmingSessionInstructor[];
     busy: boolean;
     onEdit: (dirty: boolean) => void;
-    onSave: (rows: Row[], draft?: boolean, imported?: boolean) => void;
+    onSave: (rows: Row[], draft?: boolean) => void;
 };
 
 function changed(rows: Row[], instructors: SwimmingSessionInstructor[]) {
@@ -39,35 +39,35 @@ export default function InstructorForm(props: Props) {
         if (draft && !stale) return draft.names.map((display_name, slot) => ({ ...instructors[slot], display_name }));
         return instructors.length ? instructors : [{ display_name: "" }];
     });
+    const namedOrLinked = instructors.filter(row => row.display_name.trim() || row.account_id);
+    const needsName = (row: Row) => !!row.link_account_id || namedOrLinked.some(original => original.id === row.id);
+    const removed = namedOrLinked.filter(original => !rows.some(row => row.id === original.id));
+    const duplicate = duplicateInstructorLink(rows);
+    const cleared = rows.some(row => needsName(row) && !row.display_name.trim());
+    const canSave = !duplicate && !cleared && rows.some(row => row.display_name.trim());
     useLayoutEffect(() => {
         // Consume before saving, including when React replays effects in Strict Mode.
         if (!draft || handoff?.current !== draft) return;
         handoff.current = null;
-        if (stale) return;
+        if (stale || !canSave) return;
         props.onEdit(true);
-        props.onSave(rows.filter(row => row.id || row.display_name.trim()), draft.saveForLater, true);
-    }, [draft, handoff, props, rows, stale]);
+        props.onSave(rows, draft.saveForLater);
+    }, [canSave, draft, handoff, props, rows, stale]);
     function edit(next: Row[]) {
         setRows(next);
         props.onEdit(changed(next, instructors));
     }
-    const removed = instructors.filter(original =>
-        (original.display_name.trim() || original.account_id) && !rows.some(row => row.id === original.id));
-    const duplicate = duplicateInstructorLink(rows);
-    const canSaveDraft = rows.some(row => row.display_name.trim()) &&
-        rows.every(row => row.display_name.trim() || !row.id ||
-            !instructors.find(original => original.id === row.id)?.display_name.trim());
     return (
         <form className="grid max-w-2xl gap-5" onSubmit={event => {
             event.preventDefault();
-            if (!duplicate) props.onSave(rows);
+            if (canSave) props.onSave(rows);
         }}>
             {stale && <p role="alert">The schedule or instructor list changed during import. Review it and re-enter your names.</p>}
-            <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
+            <p>Enter at least one name. You can fill in the rest later or remove instructors without removing classes.</p>
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (
                     <div key={row.id ?? "added-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
-                        <InstructorName row={row} sessionId={props.sessionId} busy={busy}
+                        <InstructorName row={row} sessionId={props.sessionId} busy={busy} required={needsName(row)}
                             label={`Instructor ${index + 1}${row.account_id ? " · Linked account" : ""}`}
                             onChange={change => edit(rows.map((item, i) =>
                                 i === index ? { ...item, ...change } : item))}
@@ -90,11 +90,12 @@ export default function InstructorForm(props: Props) {
                     <p role="status">Saving will remove {removed.map(row => row.display_name.trim() || "a linked instructor").join(", ")} from this session and end their duty coverage.</p>
                 )}
                 {duplicate && <p role="alert">{duplicate}</p>}
+                {cleared && <p role="alert">Enter a name for each saved or linked instructor, or remove their row.</p>}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <button disabled={!!duplicate} className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full">
+                    <button disabled={!canSave} className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full">
                         {busy ? "Saving…" : "Save and continue"}
                     </button>
-                    <button type="button" disabled={!canSaveDraft || !!duplicate}
+                    <button type="button" disabled={!canSave}
                         className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
                         onClick={() => props.onSave(rows, true)}>
                         Save for later

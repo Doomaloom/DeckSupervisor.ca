@@ -256,6 +256,46 @@ describe("session setup", () => {
         expect(draft.current).toBeNull();
     });
 
+    it.each([false, true])("retries a partial import and edits it after returning from the schedule (search enabled = %s)", async search => {
+        api.search = search;
+        const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
+        const draft: { current: StartingDraft | null } = { current: {
+            accountId: "manager", sessionId: "selected", sessionRevision: 11, slotIds: [first, second],
+            names: ["Coach A", ""], saveForLater: false,
+        } };
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
+        api.replaceInstructors.mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({ instructors: [{ ...slots[0], display_name: "Coach A" }, slots[1]], revision: 12 })
+            .mockResolvedValueOnce({ instructors: [{ ...slots[0], display_name: "Taylor" }, slots[1]], revision: 13 });
+        render(<MemoryRouter initialEntries={["/setup"]}>
+            <StartingDraftContext.Provider value={draft}><SessionPage guided /></StartingDraftContext.Provider>
+        </MemoryRouter>);
+        await screen.findByText(/Could not save instructors/);
+        expect(api.replaceInstructors).toHaveBeenCalledOnce();
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Coach A");
+        expect(screen.getByLabelText("Instructor 2")).not.toBeRequired();
+        fireEvent.click(screen.getByText(/Add another instructor/));
+        fireEvent.change(screen.getByLabelText("Instructor 3"), { target: { value: "   " } });
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenNthCalledWith(2, "selected", [
+            { id: first, display_name: "Coach A", position: 0 },
+            { id: second, display_name: "", position: 1 },
+        ], 11, "schematic");
+
+        fireEvent.click(screen.getByRole("button", { name: /Add instructors/ }));
+        const firstName = await screen.findByLabelText("Instructor 1");
+        expect(firstName).toBeRequired();
+        expect(screen.getByLabelText("Instructor 2")).not.toBeRequired();
+        fireEvent.change(firstName, { target: { value: " Taylor " } });
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenNthCalledWith(3, "selected", [
+            { id: first, display_name: "Taylor", position: 0 },
+            { id: second, display_name: "", position: 1 },
+        ], 12, "schematic");
+    });
+
     it.each(["blank slots", "class assignment", "saved name"])("rejects a draft after a change to the %s before setup opens", async change => {
         const draft: { current: StartingDraft | null } = { current: {
             accountId: "manager", sessionId: "selected", sessionRevision: 11,
@@ -310,6 +350,9 @@ describe("session setup", () => {
         });
         start("/setup");
         const inputs = await screen.findAllByRole("textbox");
+        fireEvent.change(inputs[0], { target: { value: "   " } });
+        expect(screen.getByText("Save and continue")).toBeDisabled();
+        expect(screen.getByText("Save for later")).toBeDisabled();
         fireEvent.change(inputs[0], { target: { value: "Avery" } });
         fireEvent.click(screen.getByText("Save for later"));
         await screen.findByText(/Progress saved/);
@@ -318,6 +361,32 @@ describe("session setup", () => {
             { id: second, display_name: "", position: 1 },
         ], 11, "instructors");
         expect(api.patch).not.toHaveBeenCalled();
+
+        api.replaceInstructors.mockResolvedValue({
+            instructors: [teachers[0], slots[1]], revision: 13, progress: { ...progress, step: "schematic" },
+        });
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenLastCalledWith("selected", [
+            { id: first, display_name: "Avery", position: 0 },
+            { id: second, display_name: "", position: 1 },
+        ], 12, "schematic");
+    });
+
+    it.each(["Avery", "Morgan"])("requires the saved or linked name %s until the row is explicitly removed", async name => {
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });
+        start("/setup");
+        const input = await screen.findByDisplayValue(name);
+        expect(input).toBeRequired();
+        fireEvent.change(input, { target: { value: "  " } });
+        expect(screen.getByRole("alert")).toHaveTextContent(/saved or linked instructor/);
+        expect(screen.getByText("Save and continue")).toBeDisabled();
+        expect(screen.getByText("Save for later")).toBeDisabled();
+        fireEvent.submit(input.closest("form")!);
+        expect(api.replaceInstructors).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByLabelText(name === "Avery" ? "Remove instructor 1" : "Remove instructor 2"));
+        expect(screen.getByText(/Saving will remove/)).toHaveTextContent(name);
+        expect(screen.getByText("Save and continue")).toBeEnabled();
     });
 
     it("keeps the saved instructor list if saving the next setup step fails", async () => {

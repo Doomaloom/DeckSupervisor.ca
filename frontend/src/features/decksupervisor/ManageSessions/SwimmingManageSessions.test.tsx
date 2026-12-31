@@ -256,6 +256,7 @@ describe("SwimmingManageSessions", () => {
         renderPage();
         await user.click(await screen.findByRole("button", { name: "Add instructor" }));
         const field = screen.getByLabelText("Instructor 1 name");
+        expect(field).toBeRequired();
         await user.type(field, "Al");
         const option = await screen.findByRole("option", { name: "Alex Lee, Cedar Pool · Splash 3" });
         expect(option.querySelector("strong")).toHaveTextContent("Al");
@@ -449,6 +450,7 @@ describe("SwimmingManageSessions", () => {
         renderPage();
 
         const inst1Input = await screen.findByLabelText("Instructor 1 name");
+        expect(inst1Input).toBeRequired();
         await user.clear(inst1Input);
         await user.type(inst1Input, "Alex Coach");
         await user.click(screen.getByRole("button", { name: "Add instructor" }));
