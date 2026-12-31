@@ -80,8 +80,6 @@ async function run(trial) {
         step = name;
         const offset = requests.length;
         await trigger();
-        // The draft is editable before registration finishes and Save becomes available.
-        const editable = name === "create" ? await timeUntil("main form fieldset input:enabled", "") : undefined;
         const ms = await timeUntil(selector, text);
         // Older roster views can show names before checking edits and custom
         // groups. Include the time to finish all initial reads separately.
@@ -95,7 +93,7 @@ async function run(trial) {
             }
             assert.equal(inflight.size, 0);
         }
-        samples[name] = { ms, calls: requests.length - offset, editable, ...(settled !== ms ? { settled } : {}) };
+        samples[name] = { ms, calls: requests.length - offset, ...(settled !== ms ? { settled } : {}) };
         if (process.env.SCHEMA_QA_TRACE) {
             console.log(name, ms, requests.slice(offset));
             const timings = await page.evaluate(() => performance.getEntriesByType("resource")
@@ -140,8 +138,9 @@ async function run(trial) {
             const file = csv.replaceAll("Cedar Pool", "Willow " + trial + " Pool")
                 .replace(/^\d+,/gm, code => (parseInt(code, 10) + trial * 100) + ",");
             await inspect(file, "Prepare new session");
+            // Preparation is local. Session creation starts when the supervisor submits the names.
             await measure("create", () => page.getByRole("button", { name: /Prepare new session .*Willow/i }).click(),
-                "main button", "Create session and continue to schedule");
+                'main input[aria-label="Instructor 1"]:enabled', "");
             const fields = page.locator("main").getByRole("textbox");
             assert.equal(await fields.count(), 5);
             for (const [i, teacher] of roster.entries()) await fields.nth(i).fill(teacher.display_name);
@@ -187,7 +186,6 @@ try {
     };
     const summary = Object.fromEntries(Object.keys(results[0]).map(key => [key, {
         ms: median(results.map(row => row[key].ms)), calls: median(results.map(row => row[key].calls)),
-        ...(results[0][key].editable !== undefined ? { editable: median(results.map(row => row[key].editable)) } : {}),
         ...(results[0][key].settled ? { settled: median(results.map(row => row[key].settled)) } : {}),
     }]));
     console.log(JSON.stringify({ trials, scenario, apiDelayMs: Number(process.env.SCHEMA_QA_API_DELAY_MS || 0), median: summary }));
