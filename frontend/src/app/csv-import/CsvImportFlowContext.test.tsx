@@ -59,6 +59,7 @@ function upload(text: string) {
     fireEvent.change(input, {
         target: { files: [{ name: "roster.csv", text: async () => text }] },
     });
+    return input;
 }
 
 function uploadRoster() {
@@ -265,4 +266,49 @@ it("confirms a schematic before creating the session and keeps unmatched classes
         ["123456", "new-1"], ["123457", "new-0"], ["123458", "new-0"], ["123459", "new-2"],
     ]);
     expect(JSON.stringify(plan)).not.toMatch(/Jordan|Sam|Test|pool.csv/);
+});
+
+it("keeps manual and worksheet drafts separate per candidate until the CSV chooser closes", async () => {
+    mocks.isGuest = false;
+    mocks.match.mockResolvedValue({ sessions: [], centres: [], initial_schedule: true });
+    const text = [
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+        "123456,Swimmer 1,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Avery Test,North Pool",
+        "123457,Swimmer 2,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Blair Test,South Pool",
+    ].join("\n");
+    const input = upload(text);
+    const prepare = async (pool: string) => {
+        fireEvent.click(await screen.findByRole("button", { name: new RegExp("^Prepare new session .*" + pool) }));
+    };
+    const back = () => fireEvent.click(screen.getByRole("button", { name: "Back to sessions" }));
+    const name = () => screen.getByRole("textbox", { name: "Instructor 1" });
+    await prepare("North Pool");
+    fireEvent.change(name(), { target: { value: "North manual" } });
+    const file = new File(["Jordan\nSam\n123456"], "pool.csv");
+    fireEvent.change(screen.getByLabelText(/Schematic file/), { target: { files: [file] } });
+    fireEvent.click(await screen.findByLabelText("A2, Sam"));
+    expect(name()).toHaveValue("Sam");
+    back();
+    await prepare("South Pool");
+    expect(name()).toHaveValue("");
+    expect(screen.queryByText("pool.csv")).toBeNull();
+    fireEvent.change(name(), { target: { value: "South manual" } });
+    back();
+    await prepare("North Pool");
+    expect(await screen.findByLabelText("A2, Sam")).toHaveAttribute("aria-pressed", "true");
+    expect(name()).toHaveValue("Sam");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(name()).toHaveValue("Jordan");
+    fireEvent.click(screen.getByRole("button", { name: "Use manual entry" }));
+    expect(name()).toHaveValue("North manual");
+    back();
+    await prepare("South Pool");
+    expect(name()).toHaveValue("South manual");
+    back();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.change(input, { target: { files: [{ name: "roster.csv", text: async () => text }] } });
+    await prepare("North Pool");
+    expect(name()).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Resume Excel import" })).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
 });

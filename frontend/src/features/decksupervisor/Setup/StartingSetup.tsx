@@ -4,9 +4,9 @@ import SchematicUpload from "./SchematicUpload";
 import TaskList, { titles } from "./TaskList";
 import { StartingDraftContext } from "./StartingDraft";
 
-type Props = ComponentProps<typeof SchematicUpload> & { label: string; onBack: () => void };
+type Props = ComponentProps<typeof SchematicUpload> & { label: string };
 
-export default function StartingSetup({ label, onBack, ...upload }: Props) {
+export default function StartingSetup({ label, ...upload }: Props) {
     const heading = useRef<HTMLHeadingElement>(null);
     const handoff = useContext(StartingDraftContext);
     const blocker = useBlocker(({ nextLocation }) =>
@@ -33,10 +33,6 @@ export default function StartingSetup({ label, onBack, ...upload }: Props) {
             {blocker.state === "blocked" && <p role="alert">Please wait for the roster import to finish before leaving setup.</p>}
             <SchematicUpload {...upload} />
             {upload.disabled && <p role="status">Creating session and importing the roster…</p>}
-            <button type="button" onClick={onBack} disabled={upload.disabled}
-                className="min-h-11 justify-self-start rounded border border-secondary/25 bg-accent px-4 font-semibold disabled:opacity-50">
-                Back to sessions
-            </button>
         </div>
     );
 }

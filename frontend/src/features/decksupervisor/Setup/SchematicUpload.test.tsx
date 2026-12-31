@@ -17,6 +17,41 @@ function upload(name: string) {
 }
 
 describe("SchematicUpload", () => {
+    it.each(["manual", "worksheet"])("validates the trimmed 200-character limit for %s names before either action", async source => {
+        const onImport = vi.fn();
+        const valid = "A".repeat(199) + "𠮷";
+        const invalid = valid + "B";
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} />);
+        if (source === "worksheet") {
+            vi.mocked(readSchematicFile).mockResolvedValueOnce([{
+                name: "Sheet", rows: [[invalid], [valid], ["123456"]],
+            }]);
+            upload("instructors.xlsx");
+            await screen.findByDisplayValue(invalid);
+        } else {
+            fireEvent.change(screen.getByLabelText("Instructor 1"), { target: { value: invalid } });
+        }
+        const field = screen.getByRole("textbox", { name: "Instructor 1" });
+        expect(field).toHaveValue(invalid);
+        expect(field).toBeInvalid();
+        expect(field).toHaveAccessibleDescription("Instructor 1 must be 200 characters or fewer.");
+        const create = screen.getByRole("button", { name: /Create session and continue/ });
+        const save = screen.getByRole("button", { name: "Save for later" });
+        expect(create).toBeDisabled();
+        expect(save).toBeDisabled();
+        fireEvent.click(create);
+        fireEvent.click(save);
+        expect(onImport).not.toHaveBeenCalled();
+        if (source === "worksheet") fireEvent.click(screen.getByLabelText("A2, " + valid));
+        else fireEvent.change(field, { target: { value: " " + valid + " " } });
+        expect(field).toBeValid();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(create).toBeEnabled();
+        expect(save).toBeEnabled();
+        fireEvent.click(create);
+        expect(onImport.mock.calls[0][1]).toEqual([valid, "", ""]);
+    });
+
     it("preserves both drafts and supports partial saves, manual extras and complete submission", async () => {
         const onImport = vi.fn();
         vi.mocked(readSchematicFile).mockResolvedValueOnce([other]);
@@ -112,13 +147,38 @@ describe("SchematicUpload", () => {
             { name: "Conflict", rows: [["Sam"], ["123456"], ["234567"]] }, best,
         ]);
         render(<SchematicUpload rosters={rosters} disabled={false} onImport={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText("Instructor 1"), { target: { value: "Manual draft" } });
         upload("overlap.xlsx");
         expect(await screen.findByRole("alert")).toHaveTextContent(/123456, 234567.*separate instructor columns/);
         expect(screen.getByRole("listitem")).toHaveTextContent("Sam · 2 classes · 123456, 234567");
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Manual draft");
         expect(screen.queryByRole("button", { name: /Create session and continue/ })).toBeNull();
         fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
         expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Avery");
         expect(screen.getByRole("button", { name: /Create session and continue/ })).toBeEnabled();
+    });
+
+    it("keeps manual names editable through unusable uploads and requires an explicit switch before saving", async () => {
+        const onImport = vi.fn();
+        vi.mocked(readSchematicFile).mockRejectedValueOnce(new Error("Invalid file"))
+            .mockResolvedValueOnce([{ name: "Other", rows: [["Sam"], ["987654"]] }]);
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} />);
+        fireEvent.change(screen.getByLabelText("Instructor 1"), { target: { value: "Ari" } });
+        upload("invalid.xlsx");
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Ari");
+        await screen.findByText("Invalid file");
+        expect(screen.queryByRole("button", { name: /Create session and continue|Save for later/ })).toBeNull();
+        fireEvent.change(screen.getByLabelText("Instructor 2"), { target: { value: "Jo" } });
+        upload("other.xlsx");
+        await screen.findByText(/No matching classes/);
+        expect(screen.getByLabelText("Instructor 1")).toHaveValue("Ari");
+        expect(screen.getByLabelText("Instructor 2")).toHaveValue("Jo");
+        expect(screen.queryByRole("button", { name: /Create session and continue|Save for later/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Use manual entry" }));
+        expect(onImport).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Save for later" }));
+        expect(onImport).toHaveBeenCalledWith(undefined, ["Ari", "Jo", ""], true);
     });
 
     it("retries the same file after a read failure", async () => {
