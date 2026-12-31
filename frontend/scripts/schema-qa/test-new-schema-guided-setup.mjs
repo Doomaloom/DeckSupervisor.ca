@@ -48,10 +48,15 @@ try {
         await rail.getByRole('link', { name, exact: true }).waitFor();
     }
     await rail.getByRole('button', { name: /Add instructors/ }).click();
+    await rail.waitFor({ state: 'hidden' });
     await fields.first().waitFor();
     assert.equal(await fields.count(), 3);
     assert.equal(await fields.nth(2).inputValue(), '');
     assert.equal(await fields.nth(1).inputValue(), 'Coach Morgan');
+    await fields.first().fill('Blake');
+    await main.getByRole('button', { name: 'Save and continue' }).click();
+    await main.getByText('Save Schedule', { exact: true }).first().waitFor();
+    assert.equal(psql("select count(*) from public.session_instructors where active and display_name = 'Blake' and session_id in (" + session + ")"), '1');
     console.log('Guided CSV setup, deferred creation, partial instructor names and mobile sidebar passed.');
     await checkSchematicImport();
 } finally {
@@ -74,7 +79,7 @@ async function checkSchematicImport() {
     });
     await page.getByRole('button', { name: /Prepare new session .*Cedar/i }).click();
     await page.getByLabel(/Schematic file/).setInputFiles({
-        name: 'pool.csv', mimeType: 'text/csv', buffer: Buffer.from('Jordan,Sam\n123457,123456\n123458,123459'),
+        name: 'pool.csv', mimeType: 'text/csv', buffer: Buffer.from('Jordan,Sam\nBlair,Alex\n123457,123456\n123458,123459'),
     });
     await page.locator('input[value=Jordan]').waitFor();
     const fields = page.getByRole('textbox');
@@ -83,6 +88,9 @@ async function checkSchematicImport() {
     await fields.first().fill('Manual');
     await button('Resume Excel import').click();
     assert.equal(await fields.first().inputValue(), 'Jordan');
+    await button('Use row 2 for all names').click();
+    await button('A1, Jordan').click();
+    assert.deepEqual(await fields.evaluateAll(inputs => inputs.map(input => input.value)), ['Jordan', 'Alex']);
     const { session } = await browserWrite(page, 'POST', '/api/sessions',
         () => button('Create session and continue to schedule').click());
     await button('Save Schedule').first().click();
@@ -95,7 +103,7 @@ async function checkSchematicImport() {
     }));
     assert.deepEqual(assignments, [
         { name: 'Jordan', codes: ['123457', '123458'] },
-        { name: 'Sam', codes: ['123456', '123459'] },
+        { name: 'Alex', codes: ['123456', '123459'] },
     ]);
     assertClean();
     console.log('Schematic import preserved instructor columns through schedule review without linking accounts.');

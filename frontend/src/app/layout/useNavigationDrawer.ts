@@ -43,11 +43,13 @@ export function useNavigationDrawer(pathname: string) {
             .find(element => element.getClientRects().length);
         first?.focus();
         main?.setAttribute("inert", "");
-        rail.addEventListener("click", onSelect);
+        // Setup can disable the selected button as soon as it starts saving.
+        // Check it during capture, before the task's click handler runs.
+        rail.addEventListener("click", onSelect, true);
         wide?.addEventListener("change", close);
         return () => {
             main?.removeAttribute("inert");
-            rail.removeEventListener("click", onSelect);
+            rail.removeEventListener("click", onSelect, true);
             wide?.removeEventListener("change", close);
         };
     }, [menuOpen]);
