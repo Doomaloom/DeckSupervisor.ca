@@ -236,11 +236,12 @@ describe("session setup", () => {
         expect(api.replaceClasses).not.toHaveBeenCalled();
     });
 
-    it("submits confirmed names once and preserves partial schematic columns", async () => {
+    it.each([false, true])("submits confirmed names once and preserves partial schematic columns (linked = %s)", async linked => {
         const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
         const draft: { current: StartingDraft | null } = { current: {
             accountId: "manager", sessionId: "selected", sessionRevision: 11, slotIds: slots.map(row => row.id),
             names: ["Coach A", ""], saveForLater: false,
+            links: linked ? [{ id: "account", display_name: "Avery Lee", detail: "North" }, null] : undefined,
         } };
         api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
         api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0], slots[1]], revision: 12 });
@@ -250,7 +251,7 @@ describe("session setup", () => {
         await screen.findByText("001");
         expect(api.replaceInstructors).toHaveBeenCalledTimes(1);
         expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
-            { id: first, display_name: "Coach A", position: 0 },
+            { id: first, display_name: "Coach A", position: 0, ...(linked && { link_account_id: "account" }) },
             { id: second, display_name: "", position: 1 },
         ], 11, "schematic");
         expect(draft.current).toBeNull();

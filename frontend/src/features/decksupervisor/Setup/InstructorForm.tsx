@@ -36,7 +36,10 @@ export default function InstructorForm(props: Props) {
     const [stale] = useState(() => !!draft && (!draft.sessionRevision ||
         draft.sessionRevision !== props.sessionRevision || !matchesImportedSlots(draft, instructors)));
     const [rows, setRows] = useState<Row[]>(() => {
-        if (draft && !stale) return draft.names.map((display_name, slot) => ({ ...instructors[slot], display_name }));
+        if (draft && !stale) return draft.names.map((display_name, slot) => {
+            const choice = draft.links?.[slot];
+            return { ...instructors[slot], display_name, ...(choice && { link_account_id: choice.id, choice }) };
+        });
         return instructors.length ? instructors : [{ display_name: "" }];
     });
     const namedOrLinked = instructors.filter(row => row.display_name.trim() || row.account_id);

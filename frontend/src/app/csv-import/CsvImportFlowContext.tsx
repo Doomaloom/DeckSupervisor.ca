@@ -153,7 +153,7 @@ export function CsvImportFlowProvider(
     const navigate = useNavigate();
     const { key: pageKey, state: locationState } = useLocation();
     const importFrom = locationState?.importFrom;
-    const { isGuest, user, capabilities, workflowCapabilities, loading } = useAuth();
+    const { isGuest, user, profile, capabilities, workflowCapabilities, loading } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
     const canCreate = !!user && capabilities?.accountId === user.id && canCreateCsvSession(capabilities);
     const { setSelectedDay } = useDay();
@@ -411,7 +411,7 @@ export function CsvImportFlowProvider(
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
         inspection?: ReturnType<typeof startCsvOperation> & { targetDetail?: SwimmingSessionDetail },
-        submission?: { sheet?: SheetMatch; names: string[]; saveForLater: boolean },
+        submission?: { sheet?: SheetMatch; names: string[]; links?: StartingDraft["links"]; saveForLater: boolean },
     ) => {
         if (!state.file) {
             return;
@@ -487,7 +487,7 @@ export function CsvImportFlowProvider(
                     handoff.current = {
                         from: pageKey, sessionId: session.id, accountId: user.id, slotIds,
                         sessionRevision: saved.sessionRevision,
-                        names: submission.names, saveForLater: submission.saveForLater,
+                        names: submission.names, links: submission.links, saveForLater: submission.saveForLater,
                     };
                     navigate("/setup", { state: { importFrom: pageKey } });
                 } else navigate(prepared.supervisor ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(session.id));
@@ -553,13 +553,15 @@ export function CsvImportFlowProvider(
         <StartingSetup key={candidate.sessionKey} label={getCandidateLabel(candidate)}
             rosters={state.rostersByCandidate[candidate.sessionKey] ?? []}
             disabled={state.processing}
+            lookup={!isGuest && user && profile?.id === user.id && workflowCapabilities?.supervisor
+                ? { userId: user.id, byName: !!profile.instructor_search } : undefined}
             savedDraft={state.drafts?.[candidate.sessionKey]}
             onBack={draft => setState(current => ({
                 ...current, preparing: undefined, drafts: { ...current.drafts, [candidate.sessionKey]: draft },
             }))}
             getSessionHint={codes => otherSessionHint(state.candidates, candidate, codes)}
-            onImport={(sheet, names, saveForLater = false) => {
-                void importCandidate(candidate, state, null, undefined, { sheet, names, saveForLater });
+            onImport={(sheet, names, saveForLater = false, links) => {
+                void importCandidate(candidate, state, null, undefined, { sheet, names, saveForLater, links });
             }} />
     );
 

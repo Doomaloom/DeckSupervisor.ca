@@ -21,6 +21,39 @@ function correctionsButton() {
 }
 
 describe("SchematicUpload", () => {
+    const lookup = { userId: "manager", byName: false };
+    const account = { id: "account", display_name: "Avery Lee", detail: "North" };
+
+    it.each([false, true])("confirms access with the schedule name intact (save for later = %s)", later => {
+        const onImport = vi.fn();
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} lookup={lookup}
+            savedDraft={{ excel: false, index: 0, histories: {}, manual: { names: ["Coach A", "", ""], sources: [] },
+                linksBySource: { manual: [account] } }} />);
+        const submit = screen.getByText(later ? "Save for later" : /Create session and continue/);
+        fireEvent.click(submit);
+        expect(screen.getByRole("dialog", { name: "Confirm instructor access" })).toHaveTextContent("Coach A → Avery Lee · North");
+        fireEvent.click(screen.getByText("Keep reviewing"));
+        expect(onImport).not.toHaveBeenCalled();
+        fireEvent.click(submit);
+        fireEvent.click(screen.getByText(later ? "Confirm and save for later" : "Confirm and create session"));
+        expect(onImport).toHaveBeenCalledWith(undefined, ["Coach A", "", ""], later, [account, null, null]);
+    });
+
+    it("invalidates a link when the source cell changes even if the name is identical and the edit is undone", async () => {
+        const onImport = vi.fn();
+        vi.mocked(readSchematicFile).mockResolvedValueOnce([{ name: "Sheet", rows: [["Avery"], ["Avery"], ["123456"]] }]);
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} lookup={lookup}
+            savedDraft={{ excel: true, index: 0, histories: {}, source: { file: new File([], "schedule.xlsx") },
+                linksBySource: { 0: [account] } }} />);
+        await screen.findByDisplayValue("Avery");
+        fireEvent.click(correctionsButton());
+        const current = screen.getByLabelText("A1, Avery");
+        fireEvent.click(current.getAttribute("aria-pressed") === "true" ? screen.getByLabelText("A2, Avery") : current);
+        fireEvent.click(screen.getByText("Undo"));
+        fireEvent.click(screen.getByText("Save for later"));
+        expect(onImport).toHaveBeenCalledWith(expect.anything(), ["Avery", "", ""], true);
+    });
+
     it.each(["manual", "worksheet"])("validates the trimmed 200-character limit for %s names before either action", async source => {
         const onImport = vi.fn();
         const valid = "A".repeat(199) + "𠮷";

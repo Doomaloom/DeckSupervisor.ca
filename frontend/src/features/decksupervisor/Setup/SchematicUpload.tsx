@@ -3,11 +3,15 @@ import { TableCellsIcon } from "@heroicons/react/24/outline";
 import type { ClassRoster } from "../../../types/app";
 import { planClasses, schematicAssignments } from "../../../shared/csv/sessionImport";
 import { matchSchematic, worksheetName, type SheetMatch } from "./schematicMatch";
+import InstructorLinkGrid, { type LinkLookup } from "./InstructorLinkGrid";
+import type { LinkChoice } from "./StartingDraft";
 import WorksheetPicker, { columnLetter } from "./WorksheetPicker";
 
+type Links = (LinkChoice | null)[];
 type Props = {
+    lookup?: LinkLookup;
     rosters: ClassRoster[];
-    onImport: (choice: SheetMatch | undefined, names: string[], draft?: boolean) => void;
+    onImport: (choice: SheetMatch | undefined, names: string[], draft?: boolean, links?: Links) => void;
     disabled: boolean;
     savedDraft?: PreparationDraft;
     onBack?: (draft: PreparationDraft) => void;
@@ -21,6 +25,7 @@ export type PreparationDraft = {
     index: number;
     excel: boolean;
     manual?: Draft;
+    linksBySource?: Record<string, Links>;
     histories: Record<number, Draft[]>;
 };
 
@@ -44,7 +49,7 @@ function prepare(rosters: ClassRoster[], choice?: SheetMatch) {
     }
 }
 
-export default function SchematicUpload({ rosters, onImport, disabled, getSessionHint, savedDraft, onBack }: Props) {
+export default function SchematicUpload({ lookup, rosters, onImport, disabled, getSessionHint, savedDraft, onBack }: Props) {
     const input = useRef<HTMLInputElement>(null);
     const errorId = useId();
     const [source, setSource] = useState(savedDraft?.source);
@@ -57,6 +62,10 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const [manual, setManual] = useState(savedDraft?.manual);
     const [histories, setHistories] = useState(savedDraft?.histories ?? {});
 
+    const [linksBySource, setLinksBySource] = useState(savedDraft?.linksBySource ?? {});
+    const confirm = useRef<HTMLDialogElement>(null);
+    const [saveForLater, setSaveForLater] = useState(false);
+
     function switchToManualEntry() {
         setExpanded(false);
         setExcel(false);
@@ -68,6 +77,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
         setError("");
         setIndex(0);
         setHistories({});
+        setLinksBySource({ manual: linksBySource.manual ?? [] });
         setExcel(true);
         setExpanded(false);
     }
@@ -110,7 +120,38 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const filled = names.filter(Boolean).length;
     const cannotSave = disabled || !filled || tooLong.some(Boolean);
 
+    const sourceKey = usingSheet ? index : "manual";
+    const links = names.map((_, i) => lookup ? linksBySource[sourceKey]?.[i] ?? null : null);
+    const linked = links.filter(Boolean).length;
+
+    function updateLinks(next: Links) {
+        setLinksBySource({ ...linksBySource, [sourceKey]: next });
+    }
+
+    // Undo restores worksheet names only. A changed name or cell needs a fresh link.
+    function retainUnchanged(next: Draft) {
+        updateLinks(links.map((link, i) =>
+            next.names[i] === draft?.names[i] && next.sources[i] === draft?.sources[i] ? link : null));
+    }
+
+    function closeConfirmation() {
+        const dialog = confirm.current!;
+        if (dialog.close) dialog.close();
+        else dialog.open = false;
+    }
+
+    function submit(later: boolean) {
+        if (linked) {
+            setSaveForLater(later);
+            const dialog = confirm.current!;
+            if (dialog.showModal) dialog.showModal();
+            else dialog.open = true;
+        } else if (later) onImport(choice, names, true);
+        else onImport(choice, names);
+    }
+
     function edit(next: Draft) {
+        retainUnchanged(next);
         if (usingSheet) setHistories({ ...histories, [index]: [...history.slice(-49), next] });
         else setManual(next);
     }
@@ -218,7 +259,10 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                     <span className="text-sm text-secondary/80">{filled} of {names.length} filled</span>
                     {usingSheet && <div className="flex gap-2">
                         <button type="button" disabled={disabled || !history.length} className={action}
-                            onClick={() => setHistories({ ...histories, [index]: history.slice(0, -1) })}>Undo</button>
+                            onClick={() => {
+                                retainUnchanged(history[history.length - 2] ?? initial);
+                                setHistories({ ...histories, [index]: history.slice(0, -1) });
+                            }}>Undo</button>
                         <button type="button" disabled={disabled || draft === initial} className={action}
                             onClick={() => edit(initial)}>Reset to auto</button>
                     </div>}
@@ -226,8 +270,9 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                 {needsManualChoice && <p className="text-sm text-secondary/80">
                     Choose “Use manual entry” to continue with these names without the schematic.
                 </p>}
-                <div className="grid gap-3 sm:grid-cols-2">
-                    {draft.names.map((name, i) => (
+                <InstructorLinkGrid key={sourceKey} lookup={lookup} names={names} links={links} disabled={disabled}
+                    onLink={(slot, account) => updateLinks(links.map((link, i) => i === slot ? account : link))}
+                    renderField={i => (
                         <div key={i} className="flex items-end gap-2">
                             <label className="min-w-0 flex-1 text-sm font-medium">
                                 Instructor {i + 1}
@@ -239,7 +284,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                                 </span>}
                                 <input aria-label={`Instructor ${i + 1}`} className="mt-1 block min-h-11 w-full rounded border border-secondary/30 bg-accent px-3 text-base"
                                     aria-invalid={tooLong[i] || undefined} aria-describedby={tooLong[i] ? `${errorId}-${i}` : undefined}
-                                    placeholder="Enter name" disabled={disabled} value={name} onChange={event => edit({
+                                    placeholder="Enter name" disabled={disabled} value={draft.names[i]} onChange={event => edit({
                                         names: draft.names.map((value, j) => j === i ? event.target.value : value),
                                         sources: draft.sources.map((row, j) => j === i ? null : row),
                                     })} />
@@ -249,10 +294,12 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                             </label>
                             {i >= initial.names.length && <button type="button" className="min-h-11 text-sm underline"
                                 aria-label={`Remove instructor ${i + 1}`} disabled={disabled}
-                                onClick={() => edit({ ...draft, names: draft.names.filter((_, j) => j !== i) })}>Remove</button>}
+                                onClick={() => {
+                                    setManual({ ...draft, names: draft.names.filter((_, j) => j !== i) });
+                                    updateLinks(links.filter((_, j) => j !== i));
+                                }}>Remove</button>}
                         </div>
-                    ))}
-                </div>
+                    )} />
                 {!usingSheet && names.length < 100 && <button type="button" disabled={disabled} className="min-h-11 text-sm font-semibold underline"
                     onClick={() => edit({ ...draft, names: [...draft.names, ""] })}>+ Add another instructor</button>}
                 {filled < names.length && <p className="text-sm text-secondary/80">
@@ -262,13 +309,32 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                     <button type="button" className={action} disabled={disabled} onClick={switchToManualEntry}>Use manual entry</button>
                 ) : <div className="flex flex-wrap items-center gap-3">
                     <button type="button" className={primary} disabled={cannotSave}
-                        onClick={() => onImport(choice, names)}>Create session and continue to schedule</button>
+                        onClick={() => submit(false)}>Create session and continue to schedule</button>
                     <button type="button" disabled={cannotSave} className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
-                        onClick={() => onImport(choice, names, true)}>Save for later</button>
+                        onClick={() => submit(true)}>Save for later</button>
                 </div>}
+                {!!linked && <dialog ref={confirm} aria-label="Confirm instructor access"
+                    className="m-auto max-h-[90dvh] w-[min(32rem,94vw)] space-y-4 overflow-y-auto rounded-lg bg-accent p-5 text-text backdrop:bg-black/50">
+                    <h2 className="text-xl font-semibold">Confirm instructor access</h2>
+                    <p>{linked} {linked === 1 ? "account will" : "accounts will"} get access to their assigned classes. Unlinked instructors keep their names on the schedule.</p>
+                    <ul className="space-y-2 [overflow-wrap:anywhere]">
+                        {links.map((account, i) => account && <li key={i}>
+                            <strong>{names[i]}</strong> → {account.display_name} · {account.detail}
+                        </li>)}
+                    </ul>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className={action} onClick={closeConfirmation}>Keep reviewing</button>
+                        <button type="button" className={primary} disabled={cannotSave} onClick={() => {
+                            closeConfirmation();
+                            onImport(choice, names, saveForLater, links);
+                        }}>
+                            {saveForLater ? "Confirm and save for later" : "Confirm and create session"}
+                        </button>
+                    </div>
+                </dialog>}
             </section>}
             {onBack && <button type="button" disabled={disabled}
-                onClick={() => onBack({ source, index, excel, manual, histories })}
+                onClick={() => onBack({ source, index, excel, manual, histories, linksBySource })}
                 className="min-h-11 justify-self-start rounded border border-secondary/25 bg-accent px-4 font-semibold disabled:opacity-50">
                 Back to sessions
             </button>}
