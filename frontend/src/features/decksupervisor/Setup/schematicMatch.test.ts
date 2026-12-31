@@ -107,6 +107,18 @@ describe("worksheet instructor rows", () => {
         expect(match.columns.map(column => column.name)).toEqual(["Sam", ""]);
     });
 
+    it("respects the standard heading below a title containing session hours", () => {
+        const match = detect([["Sunday 9:00 AM to noon"], ["Instructors / Level"], ["Ari", "Jo"], ["123456", "1234567"]]);
+        expect(match.worksheet?.nameRow).toBe(2);
+        expect(match.columns.map(column => column.name)).toEqual(["Ari", "Jo"]);
+    });
+
+    it("keeps program labels out of the automatic names while allowing explicit selection", () => {
+        const match = detect([["Swimming", "Inclusion"], ["123456", "1234567"]]);
+        expect(match.worksheet?.nameRow).toBeNull();
+        expect(worksheetName("Inclusion")).toBe("Inclusion");
+    });
+
     it("does not combine competing partial rows or guess from a minority", () => {
         expect(detect([["Sam"], ["", "Lee"], ["123456", "1234567"]]).worksheet?.nameRow).toBeNull();
         expect(detect([["Sam"], ["123456", "1234567", "07654321"]]).worksheet?.nameRow).toBeNull();

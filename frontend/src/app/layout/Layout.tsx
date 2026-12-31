@@ -46,14 +46,14 @@ function Layout({ children }: { children: ReactNode }) {
     const { menuOpen, setMenuOpen, panelRef, menuButtonRef } = useNavigationDrawer(location.pathname);
     const isPlannerPopout = location.pathname === "/session-planning" &&
         new URLSearchParams(location.search).get("popout") === "1";
-    const pageTitle = getPageTitle(location.pathname);
+    const preparing = signedIn && startingSetup;
+    const pageTitle = preparing ? "Add instructors" : getPageTitle(location.pathname);
     useEffect(() => {
         document.title = pageTitle === "DeckSupervisor.ca"
             ? pageTitle
             : `${pageTitle} | DeckSupervisor.ca`;
     }, [pageTitle]);
 
-    const preparing = signedIn && startingSetup;
     const setup = signedIn && (!!preparing || path === "/setup");
     const board = signedIn && (path === "/session" || path === "/setup" || path === "/schematic");
     const blocked = board && (privateWorkspace.isLocked || privateWorkspace.state !== "unlocked" ||
@@ -137,7 +137,7 @@ function Layout({ children }: { children: ReactNode }) {
         );
     }
 
-    const pageName = getMobileFallbackName(location.pathname);
+    const pageName = preparing ? "Session setup" : getMobileFallbackName(location.pathname);
     const phoneSubtitle = isGuest ? "Guest • " + pageName
         : session ? session.role + " • " + session.label : pageName;
 

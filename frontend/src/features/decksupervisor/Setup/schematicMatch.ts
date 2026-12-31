@@ -26,7 +26,7 @@ export function worksheetName(value: string): string {
 function detectedName(value: string, levels: Set<string>) {
     const text = worksheetName(value);
     if (levels.has(text.toLowerCase()) || heading.test(text)) return "";
-    if (/^(?:time|instructors?|levels?|start|end|class|course|lane|pool)$/i.test(text)) return "";
+    if (/^(?:time|instructors?|levels?|start|end|class|course|lane|pool|inclusion|tbd|vacant)$/i.test(text)) return "";
     if (/\b(?:schedule|schematic|lessons?|swim(?:mer|ming)?|splash|preschool|lifesaving|patrol)\b/i.test(text)) return "";
     return text;
 }
@@ -34,19 +34,19 @@ function detectedName(value: string, levels: Set<string>) {
 function findNameRow(rows: string[][], columns: number[], firstCode: number, levels: Set<string>): number | null {
     if (!columns.length) return null;
     const active = new Set(columns);
-    let header = -1;
     let end = firstCode;
     for (let index = 0; index < firstCode; index++) {
         const row = rows[index];
-        if (row.some((cell, column) => clock.test(cell) || (!active.has(column) && excelTime.test(cell.trim())))) {
-            end = index;
-            break;
+        // A workbook title can contain the session hours. The standard heading
+        // still identifies the names below it, even when the title has a time.
+        if (row.some(cell => heading.test(cell.trim()))) {
+            return index + 1 < firstCode ? index + 1 : null;
         }
-        if (header < 0 && row.some(cell => heading.test(cell.trim()))) header = index;
+        if (end === firstCode && row.some((cell, column) =>
+            clock.test(cell) || (!active.has(column) && excelTime.test(cell.trim())))) {
+            end = index;
+        }
     }
-
-    // An explicit heading fixes the next row, even when some instructors are missing.
-    if (header >= 0) return header + 1 < end ? header + 1 : null;
 
     let partial: number | null = null;
     let multiple = false;
