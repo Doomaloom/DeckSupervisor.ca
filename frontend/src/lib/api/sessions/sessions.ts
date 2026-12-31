@@ -122,6 +122,11 @@ export type SessionLinkAccount = {
     display_name: string | null;
 };
 
+export type InstructorQuery =
+    | { names: string[]; name?: never; email?: never }
+    | { name: string; names?: never; email?: never }
+    | { email: string; names?: never; name?: never };
+
 export type InstructorMatch = {
     id: string | null; // Missing when the visible details cannot disambiguate accounts.
     display_name: string;
@@ -256,6 +261,8 @@ export const sessionsApi = {
                 },
             ),
         ),
+    instructorMatches: (body: InstructorQuery, signal: AbortSignal) =>
+        request<{ accounts: InstructorMatch[] }>("/api/accounts/instructor-matches", { method: "POST", body, signal }),
     searchInstructorAccounts: (sessionId: string, name: string, signal: AbortSignal) => {
         const params = new URLSearchParams({ purpose: "session_link", context: sessionId, name });
         return request<{ accounts: InstructorMatch[] }>(`/api/accounts/lookup?${params}`, { signal });

@@ -25,6 +25,16 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 const init = (extra: Record<string, unknown> = {}) => ({ credentials: "include", headers: JSON_HEADERS, body: undefined, ...extra });
 
 describe("reads", () => {
+    it("keeps draft instructor searches in the request body and sends no write notification", async () => {
+        const { signal } = new AbortController();
+        const body = { names: ["Avery Lee"] };
+        await sessionsApi.instructorMatches(body, signal);
+        expect(fetchMock.mock.calls).toEqual([[
+            "/api/accounts/instructor-matches", init({ method: "POST", body: JSON.stringify(body), signal }),
+        ]]);
+        expect(writes).toEqual([]);
+    });
+
     it("sends a cancellable instructor name query and preserves the server's retry delay", async () => {
         const { signal } = new AbortController();
         fetchMock.mockResolvedValueOnce(new Response('{"error":"rate_limited"}', {
