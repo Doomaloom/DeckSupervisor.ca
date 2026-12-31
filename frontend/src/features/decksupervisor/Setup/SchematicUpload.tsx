@@ -57,7 +57,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const [manual, setManual] = useState(savedDraft?.manual);
     const [histories, setHistories] = useState(savedDraft?.histories ?? {});
 
-    function useManualEntry() {
+    function switchToManualEntry() {
         setExpanded(false);
         setExcel(false);
     }
@@ -142,14 +142,14 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                                 : "You can also enter instructor names manually below."}
                         </p>
                     </div>
-                    {excel ? <>
+                    {excel ? <div className="flex w-full flex-wrap gap-3">
                         {choice?.worksheet && usingSheet && <button type="button" className={action} disabled={disabled}
                             aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                             {expanded ? "Hide worksheet" : "Make assignment corrections"}
                         </button>}
                         <button type="button" className={action} disabled={disabled} onClick={() => input.current?.click()}>Change schematic</button>
-                        {usingSheet && <button type="button" className={action} disabled={disabled} onClick={useManualEntry}>Use manual entry</button>}
-                    </> : (
+                        {usingSheet && <button type="button" className={action} disabled={disabled} onClick={switchToManualEntry}>Use manual entry</button>}
+                    </div> : (
                         <button type="button" className={primary} disabled={disabled}
                             onClick={() => fileName ? setExcel(true) : input.current?.click()}>
                             {fileName ? "Resume Excel import" : "Upload schematic"}
@@ -259,7 +259,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                     {filled ? "Blank columns will stay unassigned." : "Enter a name to continue."}
                 </p>}
                 {needsManualChoice ? (
-                    <button type="button" className={action} disabled={disabled} onClick={useManualEntry}>Use manual entry</button>
+                    <button type="button" className={action} disabled={disabled} onClick={switchToManualEntry}>Use manual entry</button>
                 ) : <div className="flex flex-wrap items-center gap-3">
                     <button type="button" className={primary} disabled={cannotSave}
                         onClick={() => onImport(choice, names)}>Create session and continue to schedule</button>
