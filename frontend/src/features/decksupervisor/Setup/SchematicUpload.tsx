@@ -37,13 +37,17 @@ function codes(values: string[]) {
     return values.slice(0, 6).join(", ") + (values.length > 6 ? ` and ${values.length - 6} more` : "");
 }
 
+function classCount(codes: string[] = []) {
+    return `${codes.length} ${codes.length === 1 ? "class" : "classes"}`;
+}
+
 function prepare(rosters: ClassRoster[], choice?: SheetMatch) {
     try {
         const { extra, rows } = planClasses(rosters, [], [], choice?.columns);
         const names = extra.map((_, i) => choice?.columns[i]?.name ?? "");
         const sources = choice?.columns.map(column => column.name ? choice.worksheet?.nameRow ?? null : null) ?? [];
-        const counts = extra.map(slot => rows.filter(row => row.session_instructor_id === slot).length);
-        return { names, sources, counts };
+        const classCodes = extra.map(slot => rows.filter(row => row.session_instructor_id === slot).map(row => row.code));
+        return { names, sources, classCodes };
     } catch (reason) {
         return { error: reason instanceof Error ? reason.message : "Could not plan instructor assignments." };
     }
@@ -241,7 +245,7 @@ export default function SchematicUpload({ lookup, rosters, onImport, disabled, g
                         <ul className="space-y-1 [overflow-wrap:anywhere]">
                             {choice.columns.map(({ name, codes }, i) => (
                                 <li key={i}>
-                                    <span className="font-medium">{(usingSheet ? draft?.names[i] : name) || `Instructor ${i + 1}`} · {codes.length} {codes.length === 1 ? "class" : "classes"}</span>
+                                    <span className="font-medium">{(usingSheet ? draft?.names[i] : name) || `Instructor ${i + 1}`} · {classCount(codes)}</span>
                                     <span className="text-secondary/80"> · {codes.join(", ")}</span>
                                 </li>
                             ))}
@@ -280,7 +284,7 @@ export default function SchematicUpload({ lookup, rosters, onImport, disabled, g
                                     {draft.sources[i] != null && choice?.worksheet
                                         ? ` · ${columnLetter(choice.worksheet.columns[i])}${draft.sources[i] + 1}`
                                         : " · Manual"}
-                                    {" · "}{initial.counts[i]} {initial.counts[i] === 1 ? "class" : "classes"}
+                                    {" · "}{classCount(initial.classCodes[i])}
                                 </span>}
                                 <input aria-label={`Instructor ${i + 1}`} className="mt-1 block min-h-11 w-full rounded border border-secondary/30 bg-accent px-3 text-base"
                                     aria-invalid={tooLong[i] || undefined} aria-describedby={tooLong[i] ? `${errorId}-${i}` : undefined}
@@ -319,7 +323,11 @@ export default function SchematicUpload({ lookup, rosters, onImport, disabled, g
                     <p>{linked} {linked === 1 ? "account will" : "accounts will"} get access to their assigned classes. Unlinked instructors keep their names on the schedule.</p>
                     <ul className="space-y-2 [overflow-wrap:anywhere]">
                         {links.map((account, i) => account && <li key={i}>
-                            <strong>{names[i]}</strong> → {account.display_name} · {account.detail}
+                            Instructor {i + 1} · <strong>{names[i]}</strong> → {account.display_name}{account.detail && ` · ${account.detail}`}
+                            <p className="text-sm text-secondary/80">
+                                {classCount(initial.classCodes[i])}
+                                {!!initial.classCodes[i]?.length && ` · ${initial.classCodes[i].join(", ")}`}
+                            </p>
                         </li>)}
                     </ul>
                     <div className="flex flex-wrap gap-2">

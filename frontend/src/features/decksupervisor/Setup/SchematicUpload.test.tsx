@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { readSchematicFile, type SchematicSheet } from "./schematicFile";
@@ -23,20 +23,42 @@ function correctionsButton() {
 describe("SchematicUpload", () => {
     const lookup = { userId: "manager", byName: false };
     const account = { id: "account", display_name: "Avery Lee", detail: "North" };
+    const extra = { id: "other", display_name: "Morgan Chen", detail: "South" };
+    const consecutive = [rosters[0], rosters[1], { ...rosters[2], time: "16:30-17:00" }];
 
     it.each([false, true])("confirms access with the schedule name intact (save for later = %s)", later => {
         const onImport = vi.fn();
-        render(<SchematicUpload rosters={rosters} disabled={false} onImport={onImport} lookup={lookup}
-            savedDraft={{ excel: false, index: 0, histories: {}, manual: { names: ["Coach A", "", ""], sources: [] },
-                linksBySource: { manual: [account] } }} />);
+        render(<SchematicUpload rosters={consecutive} disabled={false} onImport={onImport} lookup={lookup}
+            savedDraft={{ excel: false, index: 0, histories: {}, manual: { names: ["Coach A", "", "Coach M"], sources: [] },
+                linksBySource: { manual: [account, null, extra] } }} />);
         const submit = screen.getByText(later ? "Save for later" : /Create session and continue/);
         fireEvent.click(submit);
-        expect(screen.getByRole("dialog", { name: "Confirm instructor access" })).toHaveTextContent("Coach A → Avery Lee · North");
+        const dialog = screen.getByRole("dialog", { name: "Confirm instructor access" });
+        const assignments = within(dialog).getAllByRole("listitem");
+        expect(assignments).toHaveLength(2);
+        expect(assignments[0]).toHaveTextContent("Instructor 1 · Coach A → Avery Lee · North");
+        expect(assignments[0]).toHaveTextContent("2 classes · 123456, 345678");
+        expect(assignments[1]).toHaveTextContent("Instructor 3 · Coach M → Morgan Chen · South");
+        expect(assignments[1]).toHaveTextContent("0 classes");
+        expect(dialog).not.toHaveTextContent("234567");
         fireEvent.click(screen.getByText("Keep reviewing"));
         expect(onImport).not.toHaveBeenCalled();
         fireEvent.click(submit);
         fireEvent.click(screen.getByText(later ? "Confirm and save for later" : "Confirm and create session"));
-        expect(onImport).toHaveBeenCalledWith(undefined, ["Coach A", "", ""], later, [account, null, null]);
+        expect(onImport).toHaveBeenCalledWith(undefined, ["Coach A", "", "Coach M"], later, [account, null, extra]);
+    });
+
+    it("confirms worksheet assignments separately from classes grouped in a blank column", async () => {
+        vi.mocked(readSchematicFile).mockResolvedValueOnce([other]);
+        render(<SchematicUpload rosters={consecutive} disabled={false} onImport={vi.fn()} lookup={lookup}
+            savedDraft={{ excel: true, index: 0, source: { file: new File([], "schedule.xlsx") },
+                histories: { 0: [{ names: ["Morgan", "Avery"], sources: [0, null] }] },
+                linksBySource: { 0: [extra, account] } }} />);
+        await screen.findByDisplayValue("Morgan");
+        fireEvent.click(screen.getByText(/Create session and continue/));
+        const assignments = within(screen.getByRole("dialog")).getAllByRole("listitem");
+        expect(assignments[0]).toHaveTextContent("1 class · 234567");
+        expect(assignments[1]).toHaveTextContent("2 classes · 123456, 345678");
     });
 
     it("invalidates a link when the source cell changes even if the name is identical and the edit is undone", async () => {
