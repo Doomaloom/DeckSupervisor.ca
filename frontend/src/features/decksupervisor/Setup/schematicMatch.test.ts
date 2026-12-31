@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchSchematic } from "./schematicMatch";
+import { matchSchematic, worksheetName } from "./schematicMatch";
 
 const rosters = [
     { code: "123456", serviceName: "Splash 2A" },
@@ -76,5 +76,57 @@ describe("matchSchematic", () => {
         expect(match.unmatchedCodes).toEqual(["7654321", "888888"]);
         expect(match.columns).toEqual([]);
         expect(match.matched).toBe(0);
+    });
+});
+
+describe("worksheet instructor rows", () => {
+    function detect(rows: string[][]) {
+        return matchSchematic([{ name: "Sheet", rows }], rosters)[0];
+    }
+
+    it("prefers the earliest complete row including repeats and late-starting columns", () => {
+        const rows = [
+            ["", "Ari", "", "Lee"], ["", "Sam", "", "Sam", "Lane F"], ["", "Jo", "", "Kai", "Ali"],
+            ["", "123456", "", "07654321"], ["", "", "", "", "1234567"],
+        ];
+        const match = detect(rows);
+        expect(match.worksheet).toEqual({ rows, columns: [1, 3, 4], nameRow: 1 });
+        expect(match.columns.map(column => column.name)).toEqual(["Sam", "Sam", "Lane F"]);
+    });
+
+    it("keeps lane labels across six active columns", () => {
+        const names = [..."ABCDEF"].map(letter => "Lane " + letter);
+        const courses = names.map((_, index) => ({ code: String(200000 + index), serviceName: "Otter" }));
+        const rows = [names, courses.map(course => course.code)];
+        expect(matchSchematic([{ name: "Sheet", rows }], courses)[0].columns.map(column => column.name)).toEqual(names);
+    });
+
+    it("accepts exactly half filled once, leaving blanks intact", () => {
+        const match = detect([["Sam"], ["Otter", "Swimming Private Lesson"], ["123456", "1234567"]]);
+        expect(match.worksheet?.nameRow).toBe(0);
+        expect(match.columns.map(column => column.name)).toEqual(["Sam", ""]);
+    });
+
+    it("does not combine competing partial rows or guess from a minority", () => {
+        expect(detect([["Sam"], ["", "Lee"], ["123456", "1234567"]]).worksheet?.nameRow).toBeNull();
+        expect(detect([["Sam"], ["123456", "1234567", "07654321"]]).worksheet?.nameRow).toBeNull();
+    });
+
+    it.each(["09:30", "4pm", "9 AM", "13:00", "0.375"])("stops before schedule time %s", time => {
+        const match = detect([[time, "Ari"], ["", "Jo"], ["", "123456"]]);
+        expect(match.worksheet?.nameRow).toBeNull();
+        expect(match.columns[0].name).toBe("");
+    });
+
+    it("stops at the first known code even for columns starting later", () => {
+        const match = detect([["123456"], ["Ari", "Jo"], ["", "1234567"]]);
+        expect(match.worksheet?.nameRow).toBeNull();
+    });
+
+    it("normalizes manual selections and excludes codes, counts and times", () => {
+        expect(worksheetName(" Lane  \n A ")).toBe("Lane A");
+        for (const value of ["#123456", "0 of 4", "4", "9:00 AM", "4pm", "0.375"]) {
+            expect(worksheetName(value)).toBe("");
+        }
     });
 });

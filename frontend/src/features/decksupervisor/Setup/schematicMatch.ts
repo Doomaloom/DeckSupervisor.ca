@@ -5,6 +5,7 @@ import type { SchematicSheet } from "./schematicFile";
 export type SheetMatch = {
     name: string;
     columns: { name: string; codes: string[] }[];
+    worksheet?: { rows: string[][]; columns: number[]; nameRow: number | null };
     matched: number;
     unmatchedCodes: string[];
     ambiguousCodes: string[];
@@ -12,21 +13,52 @@ export type SheetMatch = {
 
 type Course = Pick<ClassRoster, "code" | "serviceName">;
 
-const labels = /\b(instructors?|level|time|start|end|class|course|pool|lane|schedule|schematic|session|lessons?|swim(?:mer|ming)?|splash|private|preschool|parent|tots?|adult|youth|aquatics?|lifesaving|patrol|monday|tuesday|wednesday|thursday|friday|saturday|sunday|winter|spring|summer|fall|am|pm|tbd|vacant)\b/i;
+const heading = /^instructors?\s*\/\s*levels?$/i;
+const clock = /\b(?:[01]?\d|2[0-3]):[0-5]\d|\b(?:0?[1-9]|1[0-2])\s*[ap]\.?m\.?\b/i;
+const excelTime = /^0?\.\d+$/;
 
-function instructorName(rows: string[][], column: number, before: number, levels: Set<string>, header: number) {
-    // The merged instructor heading spans several columns. Names lower in the grid can be swimmers.
-    const hasHeader = header >= 0 && header < before;
-    const first = hasHeader ? header + 1 : 0;
-    const last = hasHeader ? first : before - 1;
-    for (let row = last; row >= first; row--) {
-        const value = rows[row][column]?.trim().replace(/\s+/g, " ");
-        if (!value || levels.has(value.toLowerCase())) continue;
-        if (/^instructor \d+$/i.test(value)) return value;
-        if (/^instructors?\b/i.test(value)) break;
-        if (/^\p{L}[\p{L}\p{M} .’'-]*(?:, *\p{L}[\p{L}\p{M} .’'-]*)?$/u.test(value) && !labels.test(value)) return value;
+export function worksheetName(value: string): string {
+    const text = value.trim().replace(/\s+/g, " ");
+    if (!/\p{L}/u.test(text) || clock.test(text) || /\d{6,}|^\d+\s*of\s*\d+$/i.test(text)) return "";
+    return text;
+}
+
+function detectedName(value: string, levels: Set<string>) {
+    const text = worksheetName(value);
+    if (levels.has(text.toLowerCase()) || heading.test(text)) return "";
+    if (/^(?:time|instructors?|levels?|start|end|class|course|lane|pool)$/i.test(text)) return "";
+    if (/\b(?:schedule|schematic|lessons?|swim(?:mer|ming)?|splash|preschool|lifesaving|patrol)\b/i.test(text)) return "";
+    return text;
+}
+
+function findNameRow(rows: string[][], columns: number[], firstCode: number, levels: Set<string>): number | null {
+    if (!columns.length) return null;
+    const active = new Set(columns);
+    let header = -1;
+    let end = firstCode;
+    for (let index = 0; index < firstCode; index++) {
+        const row = rows[index];
+        if (row.some((cell, column) => clock.test(cell) || (!active.has(column) && excelTime.test(cell.trim())))) {
+            end = index;
+            break;
+        }
+        if (header < 0 && row.some(cell => heading.test(cell.trim()))) header = index;
     }
-    return "";
+
+    // An explicit heading fixes the next row, even when some instructors are missing.
+    if (header >= 0) return header + 1 < end ? header + 1 : null;
+
+    let partial: number | null = null;
+    let multiple = false;
+    for (let index = 0; index < end; index++) {
+        const filled = columns.filter(column => detectedName(rows[index][column] ?? "", levels)).length;
+        if (filled === columns.length) return index;
+        if (filled >= columns.length / 2) {
+            if (partial !== null) multiple = true;
+            partial = index;
+        }
+    }
+    return multiple ? null : partial;
 }
 
 export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): SheetMatch[] {
@@ -41,15 +73,16 @@ export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): She
     return sheets.map(({ name, rows }) => {
         // Resolve conflicts before assigning anything, including codes repeated far down the sheet.
         const locations = new Map<string, number | null>();
-        const firstRows = new Map<number, number>();
+        let firstCode = rows.length;
         rows.forEach((row, index) => row.forEach((cell, column) => {
+            if (excelTime.test(cell.trim())) return;
             for (const token of cell.match(/\d{6,}/g) ?? []) {
                 const code = normalizeEventId(token);
                 if (code.length > 8) continue;
                 const known = roster.has(code);
                 // Extra padding alone shouldn't turn an unrelated short number into a warning.
                 if (!known && token.length > 8 && code.length < 6) continue;
-                if (known && !firstRows.has(column)) firstRows.set(column, index);
+                if (known) firstCode = Math.min(firstCode, index);
                 if (!locations.has(code)) locations.set(code, column);
                 else if (locations.get(code) !== column) locations.set(code, null);
             }
@@ -69,11 +102,13 @@ export function matchSchematic(sheets: SchematicSheet[], rosters: Course[]): She
                 assignments.get(column)!.push(rosterCode);
             }
         }
-        const header = rows.findIndex(row => row.some(cell => /^instructors?\s*\/\s*levels?$/i.test(cell.trim())));
-        const columns = [...assignments].sort(([a], [b]) => a - b).map(([column, codes]) => ({
-            name: instructorName(rows, column, firstRows.get(column)!, levels, header),
-            codes,
+        const indices = [...assignments.keys()].sort((a, b) => a - b);
+        const nameRow = findNameRow(rows, indices, firstCode, levels);
+        const columns = indices.map(column => ({
+            name: nameRow === null ? "" : detectedName(rows[nameRow][column] ?? "", levels),
+            codes: assignments.get(column)!,
         }));
-        return { name, columns, matched, unmatchedCodes, ambiguousCodes };
+        const worksheet = { rows, columns: indices, nameRow };
+        return { name, columns, matched, unmatchedCodes, ambiguousCodes, worksheet };
     }).sort((a, b) => b.matched - a.matched);
 }

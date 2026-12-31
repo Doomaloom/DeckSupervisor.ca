@@ -51,6 +51,18 @@ describe("readSchematicFile", () => {
         ]);
     });
 
+    it("keeps sparse source coordinates and ignores fractional Excel times that resemble codes", async () => {
+        const file = workbook(`
+            <row r="4"><c r="C4" t="s"><v>0</v></c></row>
+            <row r="5"><c r="A5"><v>0.123456</v></c><c r="C5" t="inlineStr"><is><t>Jo</t></is></c></row>
+            <row r="8"><c r="C8"><v>123456</v></c></row>
+        `);
+        const sheets = await readSchematicFile(file);
+        const [match] = matchSchematic(sheets, [{ code: "123456", serviceName: "Otter" }]);
+        expect(match.worksheet).toEqual({ rows: sheets[0].rows, columns: [2], nameRow: 3 });
+        expect(match.columns).toEqual([{ name: "José", codes: ["123456"] }]);
+    });
+
     it("matches zero-padded Excel text to the original roster code", async () => {
         const file = workbook(`
             <row><c t="s"><v>0</v></c></row>
