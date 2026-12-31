@@ -88,6 +88,8 @@ async function checkSchematicImport() {
     await fields.first().fill('Manual');
     await button('Resume Excel import').click();
     assert.equal(await fields.first().inputValue(), 'Jordan');
+    assert.equal(await button('Use row 2 for all names').count(), 0);
+    await button('Make assignment corrections').click();
     await button('Use row 2 for all names').click();
     await button('A1, Jordan').click();
     assert.deepEqual(await fields.evaluateAll(inputs => inputs.map(input => input.value)), ['Jordan', 'Alex']);

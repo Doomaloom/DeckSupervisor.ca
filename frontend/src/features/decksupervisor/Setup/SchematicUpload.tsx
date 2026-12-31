@@ -20,7 +20,6 @@ export type PreparationDraft = {
     source?: { file: File };
     index: number;
     excel: boolean;
-    expanded: boolean;
     manual?: Draft;
     histories: Record<number, Draft[]>;
 };
@@ -54,9 +53,14 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
     const [error, setError] = useState("");
     const [index, setIndex] = useState(savedDraft?.index ?? 0);
     const [excel, setExcel] = useState(savedDraft?.excel ?? false);
-    const [expanded, setExpanded] = useState(savedDraft?.expanded ?? true);
+    const [expanded, setExpanded] = useState(false);
     const [manual, setManual] = useState(savedDraft?.manual);
     const [histories, setHistories] = useState(savedDraft?.histories ?? {});
+
+    function useManualEntry() {
+        setExpanded(false);
+        setExcel(false);
+    }
 
     function replaceFile(file: File) {
         setSource({ file });
@@ -65,7 +69,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
         setIndex(0);
         setHistories({});
         setExcel(true);
-        setExpanded(true);
+        setExpanded(false);
     }
 
     useEffect(() => {
@@ -134,17 +138,17 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                         </h2>
                         <p className="col-span-2 text-sm text-secondary/80 sm:col-span-1 sm:col-start-2">
                             {!excel ? "Use a schematic (.xlsx or CSV) to fill in instructor names and class assignments."
-                                : usingSheet ? "Select names from the worksheet or edit them below."
+                                : usingSheet ? "Review the names below. If needed, select the correct cells in the worksheet or type a name directly."
                                 : "You can also enter instructor names manually below."}
                         </p>
                     </div>
                     {excel ? <>
                         {choice?.worksheet && usingSheet && <button type="button" className={action} disabled={disabled}
                             aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                            {expanded ? "Hide worksheet" : "Show worksheet"}
+                            {expanded ? "Hide worksheet" : "Make assignment corrections"}
                         </button>}
                         <button type="button" className={action} disabled={disabled} onClick={() => input.current?.click()}>Change schematic</button>
-                        {usingSheet && <button type="button" className={action} disabled={disabled} onClick={() => setExcel(false)}>Use manual entry</button>}
+                        {usingSheet && <button type="button" className={action} disabled={disabled} onClick={useManualEntry}>Use manual entry</button>}
                     </> : (
                         <button type="button" className={primary} disabled={disabled}
                             onClick={() => fileName ? setExcel(true) : input.current?.click()}>
@@ -164,7 +168,10 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                         <label className="block font-semibold">
                             Worksheet
                             <select className="mt-1 block min-h-11 w-full rounded border border-secondary/20 bg-accent px-2"
-                                value={index} disabled={disabled} onChange={event => setIndex(Number(event.target.value))}>
+                                value={index} disabled={disabled} onChange={event => {
+                                    setIndex(Number(event.target.value));
+                                    setExpanded(false);
+                                }}>
                                 {choices.map((sheet, i) => (
                                     <option key={i} value={i}>{sheet.name} ({sheet.matched} of {rosters.length})</option>
                                 ))}
@@ -252,7 +259,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                     {filled ? "Blank columns will stay unassigned." : "Enter a name to continue."}
                 </p>}
                 {needsManualChoice ? (
-                    <button type="button" className={action} disabled={disabled} onClick={() => setExcel(false)}>Use manual entry</button>
+                    <button type="button" className={action} disabled={disabled} onClick={useManualEntry}>Use manual entry</button>
                 ) : <div className="flex flex-wrap items-center gap-3">
                     <button type="button" className={primary} disabled={cannotSave}
                         onClick={() => onImport(choice, names)}>Create session and continue to schedule</button>
@@ -261,7 +268,7 @@ export default function SchematicUpload({ rosters, onImport, disabled, getSessio
                 </div>}
             </section>}
             {onBack && <button type="button" disabled={disabled}
-                onClick={() => onBack({ source, index, excel, expanded, manual, histories })}
+                onClick={() => onBack({ source, index, excel, manual, histories })}
                 className="min-h-11 justify-self-start rounded border border-secondary/25 bg-accent px-4 font-semibold disabled:opacity-50">
                 Back to sessions
             </button>}

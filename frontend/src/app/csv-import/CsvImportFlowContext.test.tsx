@@ -286,7 +286,13 @@ it("keeps manual and worksheet drafts separate per candidate until the CSV choos
     fireEvent.change(name(), { target: { value: "North manual" } });
     const file = new File(["Jordan\nSam\n123456"], "pool.csv");
     fireEvent.change(screen.getByLabelText(/Schematic file/), { target: { files: [file] } });
-    fireEvent.click(await screen.findByLabelText("A2, Sam"));
+    const openWorksheet = async () => {
+        const button = await screen.findByRole("button", { name: "Make assignment corrections", expanded: false });
+        expect(screen.queryByLabelText("A2, Sam")).toBeNull();
+        fireEvent.click(button);
+    };
+    await openWorksheet();
+    fireEvent.click(screen.getByLabelText("A2, Sam"));
     expect(name()).toHaveValue("Sam");
     back();
     await prepare("South Pool");
@@ -295,7 +301,8 @@ it("keeps manual and worksheet drafts separate per candidate until the CSV choos
     fireEvent.change(name(), { target: { value: "South manual" } });
     back();
     await prepare("North Pool");
-    expect(await screen.findByLabelText("A2, Sam")).toHaveAttribute("aria-pressed", "true");
+    await openWorksheet();
+    expect(screen.getByLabelText("A2, Sam")).toHaveAttribute("aria-pressed", "true");
     expect(name()).toHaveValue("Sam");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(name()).toHaveValue("Jordan");

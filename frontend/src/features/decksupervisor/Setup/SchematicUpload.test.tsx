@@ -16,6 +16,10 @@ function upload(name: string) {
     fireEvent.change(screen.getByLabelText(/Schematic file/), { target: { files: [new File([], name)] } });
 }
 
+function correctionsButton() {
+    return screen.getByRole("button", { name: "Make assignment corrections", expanded: false });
+}
+
 describe("SchematicUpload", () => {
     it.each(["manual", "worksheet"])("validates the trimmed 200-character limit for %s names before either action", async source => {
         const onImport = vi.fn();
@@ -28,6 +32,7 @@ describe("SchematicUpload", () => {
             }]);
             upload("instructors.xlsx");
             await screen.findByDisplayValue(invalid);
+            fireEvent.click(correctionsButton());
         } else {
             fireEvent.change(screen.getByLabelText("Instructor 1"), { target: { value: invalid } });
         }
@@ -67,9 +72,11 @@ describe("SchematicUpload", () => {
         upload("schedule.xlsx");
         await screen.findByDisplayValue("Morgan");
         edit(1, "Alex");
+        fireEvent.click(correctionsButton());
         fireEvent.click(screen.getByText("Use manual entry"));
         expect(screen.getByLabelText("Instructor 1")).toHaveValue(" Ari ");
         fireEvent.click(screen.getByText("Resume Excel import"));
+        expect(correctionsButton()).toBeVisible();
         expect(screen.getByLabelText("Instructor 1")).toHaveValue("Alex");
         fireEvent.click(screen.getByText("Use manual entry"));
         edit(2, "Sam");
@@ -87,7 +94,10 @@ describe("SchematicUpload", () => {
         }]);
         render(<SchematicUpload rosters={rosters} disabled={false} onImport={vi.fn()} />);
         upload("names.xlsx");
-        fireEvent.click(await screen.findByLabelText("Use row 3 for all names"));
+        await screen.findByDisplayValue("Sam");
+        expect(screen.queryByLabelText("Use row 3 for all names")).toBeNull();
+        fireEvent.click(correctionsButton());
+        fireEvent.click(screen.getByLabelText("Use row 3 for all names"));
         expect(screen.getByLabelText("Instructor 1")).toHaveValue("Ari");
         expect(screen.getByLabelText("Instructor 2")).toHaveValue("Lee");
         expect(screen.getByText(/B3 · 1 class/)).toBeVisible();
@@ -97,11 +107,22 @@ describe("SchematicUpload", () => {
         expect(screen.getByLabelText("Instructor 1")).toHaveValue("Kim");
         expect(screen.getByLabelText("Instructor 2")).toHaveValue("Jo");
         fireEvent.click(screen.getByText("Hide worksheet"));
+        expect(screen.queryByLabelText("B2, Jo")).toBeNull();
         fireEvent.click(screen.getByText("Undo"));
         expect(screen.getByLabelText("Instructor 2")).toHaveValue("Lee");
         fireEvent.click(screen.getByText("Reset to auto"));
         expect(screen.getByLabelText("Instructor 1")).toHaveValue("Sam");
         expect(screen.getByLabelText("Instructor 2")).toHaveValue("Jo");
+    });
+
+    it("collapses the worksheet when replacing a schematic", async () => {
+        vi.mocked(readSchematicFile).mockResolvedValueOnce([best]).mockResolvedValueOnce([other]);
+        render(<SchematicUpload rosters={rosters} disabled={false} onImport={vi.fn()} />);
+        upload("first.xlsx");
+        fireEvent.click(await screen.findByText("Make assignment corrections"));
+        upload("second.xlsx");
+        await screen.findByDisplayValue("Morgan");
+        expect(correctionsButton()).toBeVisible();
     });
 
     it("reviews the best match and imports only the confirmed worksheet", async () => {
@@ -115,7 +136,9 @@ describe("SchematicUpload", () => {
         expect(screen.getByText(/Ambiguous codes skipped: 345678/)).toBeTruthy();
         expect(screen.getByText(/Unrecognized codes: 999999/)).toBeTruthy();
         expect(screen.getAllByRole("option")).toHaveLength(2);
+        fireEvent.click(correctionsButton());
         fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+        expect(correctionsButton()).toBeVisible();
         expect(onImport).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: /Create session and continue/ })).toBeEnabled();
         fireEvent.change(screen.getByLabelText("Instructor 2"), { target: { value: "Sam" } });
