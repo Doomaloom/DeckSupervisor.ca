@@ -14,6 +14,8 @@ When opening a demo, check `rex client list` for the user's current device. Use 
 
 For each task or Linear issue, use three distinct Astra subagents in order unless the user requests a different workflow. Independent tasks may run in parallel.
 
+**High usage time** — When the user says it’s high usage time, use Astra subagents at ultra reasoning effort for implementation, independent review, and review resolution. This overrides only the three default effort levels below until the user says high usage time has ended.
+
 1. **Implementation (low reasoning effort)** — Implement the requested changes, test them against the acceptance criteria, and commit focused changes as work progresses.
 2. **Independent review (max reasoning effort)** — Review the implementation and tests for correctness, code style, readability, maintainability, and performance. Leave written comments with relevant file references, evidence, and suggested changes. Leave the implementation untouched.
 3. **Review resolution (max reasoning effort)** — Independently evaluate each comment against the requirements and code. Address only changes you judge necessary, explain which suggestions you accepted or declined, run the relevant tests, and commit fixes as you go.
