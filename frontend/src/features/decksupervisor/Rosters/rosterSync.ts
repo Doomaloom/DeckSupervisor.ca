@@ -58,7 +58,7 @@ export async function commitCsvImport(
         });
         prepared.check();
         marker.finish();
-        return saved;
+        return { ...saved, sessionRevision };
     } catch (error) {
         marker.fail();
         const conflict = (error as { status?: number })?.status === 409 ? "The roster changed during import. " : "";

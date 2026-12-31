@@ -6,7 +6,8 @@ import type { SwimmingSessionInstructor } from "../../../lib/serverApi";
 
 type Props = {
     sessionId: string;
-    accountId: string;
+    sessionRevision: number;
+    startingDraft?: StartingDraft;
     instructors: SwimmingSessionInstructor[];
     busy: boolean;
     onEdit: (dirty: boolean) => void;
@@ -31,11 +32,9 @@ function matchesImportedSlots(draft: StartingDraft, instructors: SwimmingSession
 export default function InstructorForm(props: Props) {
     const { instructors, busy } = props;
     const handoff = useContext(StartingDraftContext);
-    const [draft] = useState(() => {
-        const value = handoff?.current;
-        if (value && props.sessionId === value.sessionId && props.accountId === value.accountId) return value;
-    });
-    const [stale] = useState(() => !!draft && !matchesImportedSlots(draft, instructors));
+    const [draft] = useState(props.startingDraft);
+    const [stale] = useState(() => !!draft && (!draft.sessionRevision ||
+        draft.sessionRevision !== props.sessionRevision || !matchesImportedSlots(draft, instructors)));
     const [rows, setRows] = useState<Row[]>(() => {
         if (draft && !stale) return draft.names.map((display_name, slot) => ({ ...instructors[slot], display_name }));
         return instructors.length ? instructors : [{ display_name: "" }];
@@ -63,7 +62,7 @@ export default function InstructorForm(props: Props) {
             event.preventDefault();
             if (!duplicate) props.onSave(rows);
         }}>
-            {stale && <p role="alert">The instructor list changed during import. Review it and re-enter your names.</p>}
+            {stale && <p role="alert">The schedule or instructor list changed during import. Review it and re-enter your names.</p>}
             <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (

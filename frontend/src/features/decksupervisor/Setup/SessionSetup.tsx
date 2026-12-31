@@ -14,7 +14,7 @@ import SwimmingSchematic from "../Schematic/SwimmingSchematic";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { canEditSchematic } from "../Schematic/utils/sessionLayout";
 import { checklist, type SetupState } from "./checklist";
-import type { InstructorRow } from "./StartingDraft";
+import { StartingDraftContext, type InstructorRow } from "./StartingDraft";
 import InstructorForm from "./InstructorForm";
 import TaskList, { type Step, titles } from "./TaskList";
 
@@ -110,8 +110,13 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     const { detail, record } = state;
     const { id, revision } = detail.session;
     const status = checklist(state);
-    const [step, setStep] = useState<Step>(() =>
-        status.staffed && initial.progress.step ? initial.progress.step : status.next);
+    const pending = useContext(StartingDraftContext)?.current;
+    const draft = pending?.sessionId === id && pending.accountId === user?.id ? pending : undefined;
+    const [step, setStep] = useState<Step>(() => {
+        // Show the review message even if another supervisor already named a slot.
+        if (draft) return "instructors";
+        return status.staffed && initial.progress.step ? initial.progress.step : status.next;
+    });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ message: string; reload?: boolean }>();
     const [savedDraft, setSavedDraft] = useState(false);
@@ -233,7 +238,9 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             )}</p>}
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
-                <InstructorForm key={revision} sessionId={id} accountId={user.id} instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }} busy={busy} onSave={saveInstructors} /> : (
+                <InstructorForm key={revision} sessionId={id} sessionRevision={revision} startingDraft={draft}
+                    instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }}
+                    busy={busy} onSave={saveInstructors} /> : (
                     <>
                         {!status.count && <p>No classes yet. <Link className={link} to="/">Upload CSV on Home</Link></p>}
                         {status.warning && (

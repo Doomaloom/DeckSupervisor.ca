@@ -1,6 +1,8 @@
 // Exercise the private workspace through the real CSV parser and import coordinator.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type ContextType, useContext } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StartingDraftContext } from "../../features/decksupervisor/Setup/StartingDraft";
 import { request } from "../../lib/http/request";
 import { getCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { setStorageScope } from "../../lib/storage/storageScope";
@@ -12,6 +14,7 @@ import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext"
 const mocks = vi.hoisted(() => ({
     workspace: { isLocked: true, accountId: "user-a", workspace: {}, unlock: vi.fn(), putRoster: vi.fn() },
     pageKey: "home",
+    pageState: undefined as { importFrom: string } | undefined,
     retry: undefined as (() => void) | undefined,
     match: vi.fn(),
     current: vi.fn(),
@@ -29,7 +32,11 @@ const mocks = vi.hoisted(() => ({
     auth: { capabilities: undefined as object | undefined, accountType: "part_time" as string | null, isGuest: false, user: { id: "user-a" } as { id: string } | null },
 }));
 
-vi.mock("react-router-dom", () => ({ useBlocker: () => ({ state: "unblocked" }), useNavigate: () => mocks.navigate, useLocation: () => ({ key: mocks.pageKey }) }));
+vi.mock("react-router-dom", () => ({
+    useBlocker: () => ({ state: "unblocked" }),
+    useNavigate: () => mocks.navigate,
+    useLocation: () => ({ key: mocks.pageKey, state: mocks.pageState }),
+}));
 vi.mock("../providers/AuthContext", () => ({ useAuth: () => ({ ...mocks.auth, workflowCapabilities: { supervisor: false, instructor: true } }) }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../providers/PrivateWorkspaceContext", () => ({ registerWorkspaceClass: mocks.registerWorkspaceClass, usePrivateWorkspace: () => mocks.workspace }));
@@ -87,6 +94,7 @@ beforeEach(() => {
     mocks.workspace.isLocked = true;
     mocks.workspace.accountId = "user-a";
     mocks.pageKey = "home";
+    mocks.pageState = undefined;
 });
 
 afterEach(() => {
@@ -107,7 +115,9 @@ describe("private CSV imports", () => {
     }));
 
     let expectedRole: "Supervisor" | "Instructor" | undefined;
+    let handoff: ContextType<typeof StartingDraftContext>;
     function Target() {
+        handoff = useContext(StartingDraftContext);
         const { requestCsvFile, startingSetup } = useCsvImportFlow();
         if (startingSetup) return startingSetup;
         return <button onClick={() => requestCsvFile({ sessionId: "102", expectedRole, onImported: mocks.onImported })}>target</button>;
@@ -385,15 +395,8 @@ describe("private CSV imports", () => {
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
-    it.each(["known centre", "no centres", "same codes elsewhere", "linked elsewhere"])("creates a session and opens setup with %s", async scenario => {
-        const known = scenario === "known centre";
-        const other = { id: "other", name: "Other" };
-        const elsewhere = { ...sessions[0], centre_id: other.id, centre_name: other.name, end_time: "10:00" };
-        const centres = known ? [other, { id: "c", name: " POOL " }] : scenario === "no centres" ? [] : [other];
+    function mockCreation() {
         const session = { ...sessions[0], id: "created", end_time: "10:00", centre_name: "Pool" };
-        const linked = scenario === "linked elsewhere";
-        const rows = linked ? [{ ...elsewhere, access: "linked" }] : scenario === "same codes elsewhere" ? [elsewhere] : [];
-        mocks.match.mockResolvedValue({ sessions: rows, centres });
         mocks.create.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [], pools: [] });
         mocks.saveCsvSchedule.mockImplementation(async (_id, rows) => ({
             classes: rows.map((row: { code: string; session_instructor_id: string }) => ({
@@ -401,10 +404,46 @@ describe("private CSV imports", () => {
             })),
             slot_ids: ["a", "b"], revision: 3,
         }));
+    }
+
+    it.each(["leaving", "another CSV"])("discards pending names on %s before the instructor form mounts", async reason => {
+        mocks.match.mockResolvedValue({ sessions: [], centres: [] });
+        mockCreation();
+        const view = start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        confirmCreation();
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup", { state: { importFrom: "home" } }));
+        mocks.pageKey = "automatic-visit";
+        mocks.pageState = mocks.navigate.mock.calls[0][1].state;
+        view.rerender(tree());
+        expect(handoff?.current).toMatchObject({ sessionRevision: 3, slotIds: ["a", "b"], names: ["Jordan", ""] });
+        if (reason === "leaving") {
+            mocks.pageKey = "home";
+            mocks.pageState = undefined;
+            view.rerender(tree());
+            // Even browser Back restores the original history state.
+            mocks.pageKey = "automatic-visit";
+            mocks.pageState = mocks.navigate.mock.calls[0][1].state;
+            view.rerender(tree());
+        } else {
+            fireEvent.click(screen.getByText("target"));
+        }
+        expect(handoff?.current).toBeNull();
+    });
+
+    it.each(["known centre", "no centres", "same codes elsewhere", "linked elsewhere"])("creates a session and opens setup with %s", async scenario => {
+        const known = scenario === "known centre";
+        const other = { id: "other", name: "Other" };
+        const elsewhere = { ...sessions[0], centre_id: other.id, centre_name: other.name, end_time: "10:00" };
+        const centres = known ? [other, { id: "c", name: " POOL " }] : scenario === "no centres" ? [] : [other];
+        const linked = scenario === "linked elsewhere";
+        const rows = linked ? [{ ...elsewhere, access: "linked" }] : scenario === "same codes elsewhere" ? [elsewhere] : [];
+        mocks.match.mockResolvedValue({ sessions: rows, centres });
+        mockCreation();
         start(newCsv, false);
         fireEvent.click(await screen.findByText(linked ? "create at Pool" : /^import /));
         confirmCreation();
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup", { state: { importFrom: "home" } }));
         expect(mocks.showAppNotice).not.toHaveBeenCalled();
         expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             csv: true, ...(known ? { centre_id: "c" } : { csv_facility: "Pool" }), weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
@@ -602,7 +641,7 @@ describe("private CSV imports", () => {
         start(largeClass(299, 200), false);
         fireEvent.click(await screen.findByText(/^import /));
         confirmCreation();
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup", { state: { importFrom: "home" } }));
         expect(mocks.create).toHaveBeenCalledOnce();
         expect(mocks.saveCsvSchedule).toHaveBeenCalledOnce();
         expect(mocks.register.mock.calls[0][1][0].match_keys).toHaveLength(500);

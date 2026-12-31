@@ -151,7 +151,8 @@ export function CsvImportFlowProvider(
     { children }: { children: React.ReactNode },
 ) {
     const navigate = useNavigate();
-    const pageKey = useLocation().key;
+    const { key: pageKey, state: locationState } = useLocation();
+    const importFrom = locationState?.importFrom;
     const { isGuest, user, capabilities, workflowCapabilities, loading } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
     const canCreate = !!user && capabilities?.accountId === user.id && canCreateCsvSession(capabilities);
@@ -159,7 +160,7 @@ export function CsvImportFlowProvider(
     const storeView = useSessionStoreView();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [state, setState] = useState<ModalState>(emptyState);
-    const handoff = useRef<StartingDraft | null>(null);
+    const handoff = useRef<(StartingDraft & { from: string }) | null>(null);
     const imported = usePageHandoff<{ account: AccountCapabilities; setup: SetupSnapshot }>();
     const instructorOpening = usePageHandoff<InstructorOpening>();
     const takeImportedSetup = useCallback((sessionId: string, account: AccountCapabilities) => {
@@ -177,6 +178,7 @@ export function CsvImportFlowProvider(
     // Cancel superseded reads. Writes finish on the server, so their results
     // also need the identity and operation checks before updating this page.
     function startCsvOperation() {
+        handoff.current = null;
         analyzeAbortRef.current?.abort();
         const controller = new AbortController();
         analyzeAbortRef.current = controller;
@@ -247,7 +249,19 @@ export function CsvImportFlowProvider(
         if (state.preparing && state.preparing.pageKey !== pageKey) closeModal();
     }, [state.preparing, pageKey, closeModal]);
 
+    // Only the automatic visit can claim these names. Leaving during the
+    // access or roster checks must also discard them before a later Back.
+    useLayoutEffect(() => {
+        const pending = handoff.current;
+        if (!pending) return;
+        if (pending.from !== importFrom) handoff.current = null;
+        return () => {
+            if (handoff.current === pending) handoff.current = null;
+        };
+    }, [pageKey, importFrom]);
+
     const requestCsvFile = (target?: CsvImportTarget) => {
+        handoff.current = null;
         imported.clear();
         instructorOpening.clear();
         // Buttons may hand over their click event; only a real target counts.
@@ -471,10 +485,11 @@ export function CsvImportFlowProvider(
                 if (target) target.onImported?.();
                 else if (created && prepared.supervisor && submission) {
                     handoff.current = {
-                        sessionId: session.id, accountId: user.id, slotIds,
+                        from: pageKey, sessionId: session.id, accountId: user.id, slotIds,
+                        sessionRevision: saved.sessionRevision,
                         names: submission.names, saveForLater: submission.saveForLater,
                     };
-                    navigate("/setup");
+                    navigate("/setup", { state: { importFrom: pageKey } });
                 } else navigate(prepared.supervisor ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(session.id));
                 return;
             }

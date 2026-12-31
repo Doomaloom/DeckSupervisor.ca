@@ -239,7 +239,7 @@ describe("session setup", () => {
     it("submits confirmed names once and preserves partial schematic columns", async () => {
         const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
         const draft: { current: StartingDraft | null } = { current: {
-            accountId: "manager", sessionId: "selected", slotIds: slots.map(row => row.id),
+            accountId: "manager", sessionId: "selected", sessionRevision: 11, slotIds: slots.map(row => row.id),
             names: ["Coach A", ""], saveForLater: false,
         } };
         api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
@@ -256,19 +256,26 @@ describe("session setup", () => {
         expect(draft.current).toBeNull();
     });
 
-    it("rejects an early draft if another supervisor replaced blank slots before setup opened", async () => {
+    it.each(["blank slots", "class assignment", "saved name"])("rejects a draft after a change to the %s before setup opens", async change => {
         const draft: { current: StartingDraft | null } = { current: {
-            accountId: "manager", sessionId: "selected", slotIds: [first, "another-slot"],
+            accountId: "manager", sessionId: "selected", sessionRevision: 11,
+            slotIds: [first, change === "blank slots" ? "another-slot" : second],
             names: ["Coach A", "Coach Morgan"], saveForLater: false,
         } };
+        const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
+        if (change === "saved name") slots[0].display_name = "Already saved";
         api.snapshot.mockResolvedValue({ detail: { ...session,
-            instructors: teachers.map(row => ({ ...row, display_name: "", account_id: null })),
+            instructors: slots,
+            ...(change === "class assignment" && {
+                session: { ...session.session, revision: 12 },
+                classes: [{ ...lesson, session_instructor_id: second }],
+            }),
         }, progress, record: null });
         render(<MemoryRouter initialEntries={["/setup"]}>
             <StartingDraftContext.Provider value={draft}><SessionPage guided /></StartingDraftContext.Provider>
         </MemoryRouter>);
         expect(await screen.findByRole("alert")).toHaveTextContent(/instructor list changed/i);
-        expect(screen.getAllByRole("textbox").map(field => (field as HTMLInputElement).value)).toEqual(["", ""]);
+        expect(screen.getAllByRole("textbox").map(field => (field as HTMLInputElement).value)).toEqual(slots.map(slot => slot.display_name));
         expect(api.replaceInstructors).not.toHaveBeenCalled();
         expect(draft.current).toBeNull();
     });
