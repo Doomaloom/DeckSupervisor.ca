@@ -126,14 +126,14 @@ try {
         assert.equal(await page.getByRole("heading", { name: "Create New Session" }).count(), 0);
         await page.goto(VITE_URL + "/");
         await loadRoster(page, "Upload CSV", true);
+        await page.getByRole("button", { name: /Prepare new session .*Cedar Pool/i }).click();
+        await page.getByRole("textbox", { name: "Instructor 1" }).fill("Jordan");
         const created = await browserWrite(page, "POST", "/api/sessions",
-            () => page.getByRole("button", { name: /Create new session .*Cedar Pool/i }).click());
+            () => page.getByRole("button", { name: "Create session and continue to schedule" }).click());
         sessionId = created.session.id;
         assert.equal(created.session.team_id, null);
         assert.deepEqual(created.classes.map(cls => cls.code), ["SW101"]);
         firstClassId = created.classes[0].id;
-        await page.getByRole("textbox", { name: "Instructor 1" }).fill("Jordan");
-        await page.getByRole("button", { name: "Save and continue" }).click();
         await page.getByText("Save Schedule", { exact: true }).first().waitFor();
         await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
         await page.getByRole("link", { name: "Manage Session", exact: true }).click();

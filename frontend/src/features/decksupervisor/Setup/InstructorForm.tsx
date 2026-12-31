@@ -1,17 +1,16 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useState } from "react";
 import InstructorName from "../InstructorName";
 import { duplicateInstructorLink } from "../session-management/utils/instructorLinks";
 import { StartingDraftContext, type StartingDraft, type InstructorRow as Row } from "./StartingDraft";
 import type { SwimmingSessionInstructor } from "../../../lib/serverApi";
 
-type Props = { starting: StartingDraft } | {
-    starting?: undefined;
+type Props = {
     sessionId: string;
     accountId: string;
     instructors: SwimmingSessionInstructor[];
     busy: boolean;
     onEdit: (dirty: boolean) => void;
-    onSave: (rows: Row[], draft?: boolean) => void;
+    onSave: (rows: Row[], draft?: boolean, imported?: boolean) => void;
 };
 
 function changed(rows: Row[], instructors: SwimmingSessionInstructor[]) {
@@ -22,58 +21,35 @@ function changed(rows: Row[], instructors: SwimmingSessionInstructor[]) {
 
 function matchesImportedSlots(draft: StartingDraft, instructors: SwimmingSessionInstructor[]) {
     const { slotIds } = draft;
-    if (!slotIds || slotIds.length !== instructors.length) return false;
+    if (!slotIds || slotIds.length !== instructors.length || draft.names.length < slotIds.length) return false;
     // Names entered during import belong to the original blank slots in order.
     // A linked account or a name saved elsewhere takes precedence over the draft.
     return instructors.every((row, index) =>
         row.id === slotIds[index] && !row.account_id && !row.display_name.trim());
 }
 
-function transferFocus(draft: StartingDraft, form: HTMLFormElement | null) {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLInputElement) || !draft.form?.contains(active)) return;
-    const index = Array.from(draft.form.querySelectorAll("input")).indexOf(active);
-    const input = form?.querySelectorAll("input")[index];
-    input?.focus();
-    input?.setSelectionRange(active.selectionStart, active.selectionEnd);
-}
-
 export default function InstructorForm(props: Props) {
-    const { starting } = props;
-    const instructors = starting ? [] : props.instructors;
-    const busy = !starting && props.busy;
+    const { instructors, busy } = props;
     const handoff = useContext(StartingDraftContext);
-    const form = useRef<HTMLFormElement>(null);
     const [draft] = useState(() => {
         const value = handoff?.current;
-        if (!starting && value && props.sessionId === value.sessionId && props.accountId === value.accountId) return value;
+        if (value && props.sessionId === value.sessionId && props.accountId === value.accountId) return value;
     });
     const [stale] = useState(() => !!draft && !matchesImportedSlots(draft, instructors));
     const [rows, setRows] = useState<Row[]>(() => {
-        if (starting) return starting.rows;
-        if (draft && !stale) return draft.rows.map(({ slot, display_name }) =>
-            slot === undefined ? { display_name } : { ...instructors[slot], display_name });
+        if (draft && !stale) return draft.names.map((display_name, slot) => ({ ...instructors[slot], display_name }));
         return instructors.length ? instructors : [{ display_name: "" }];
     });
     useLayoutEffect(() => {
-        if (!starting) return;
-        starting.form = form.current;
-        return () => { starting.form = null; };
-    }, [starting]);
-    useLayoutEffect(() => {
-        if (starting || !handoff?.current) return;
-        // Consume the handoff once, while the provisional form is still mounted.
+        // Consume before saving, including when React replays effects in Strict Mode.
+        if (!draft || handoff?.current !== draft) return;
         handoff.current = null;
-        if (!draft || stale) return;
-        props.onEdit(changed(rows, instructors));
-        transferFocus(draft, form.current);
-    }, [draft, handoff, instructors, props, rows, stale, starting]);
+        if (stale) return;
+        props.onEdit(true);
+        props.onSave(rows.filter(row => row.id || row.display_name.trim()), draft.saveForLater, true);
+    }, [draft, handoff, props, rows, stale]);
     function edit(next: Row[]) {
         setRows(next);
-        if (starting) {
-            starting.rows = next;
-            return;
-        }
         props.onEdit(changed(next, instructors));
     }
     const removed = instructors.filter(original =>
@@ -83,19 +59,16 @@ export default function InstructorForm(props: Props) {
         rows.every(row => row.display_name.trim() || !row.id ||
             !instructors.find(original => original.id === row.id)?.display_name.trim());
     return (
-        <form ref={form} className="grid max-w-2xl gap-5" onSubmit={event => {
+        <form className="grid max-w-2xl gap-5" onSubmit={event => {
             event.preventDefault();
-            if (!starting && !duplicate) props.onSave(rows);
+            if (!duplicate) props.onSave(rows);
         }}>
             {stale && <p role="alert">The instructor list changed during import. Review it and re-enter your names.</p>}
-            {draft?.schematic && !stale ? (
-                <p>Check the names from <strong>{draft.schematic}</strong> and confirm any account links.
-                    You’ll review the schematic next.</p>
-            ) : <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>}
+            <p>Enter one name per instructor. You can add or remove instructors without removing classes.</p>
             <fieldset className="grid gap-3" disabled={busy}>
                 {rows.map((row, index) => (
-                    <div key={row.id ?? row.slot ?? "added-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
-                        <InstructorName row={row} sessionId={starting ? undefined : props.sessionId} busy={busy}
+                    <div key={row.id ?? "added-" + index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+                        <InstructorName row={row} sessionId={props.sessionId} busy={busy}
                             label={`Instructor ${index + 1}${row.account_id ? " · Linked account" : ""}`}
                             onChange={change => edit(rows.map((item, i) =>
                                 i === index ? { ...item, ...change } : item))}
@@ -118,18 +91,16 @@ export default function InstructorForm(props: Props) {
                     <p role="status">Saving will remove {removed.map(row => row.display_name.trim() || "a linked instructor").join(", ")} from this session and end their duty coverage.</p>
                 )}
                 {duplicate && <p role="alert">{duplicate}</p>}
-                {starting ? <p role="status">Importing the roster… You can enter names now.</p> : (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                        <button disabled={!!duplicate} className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full">
-                            {busy ? "Saving…" : "Save and continue"}
-                        </button>
-                        <button type="button" disabled={!canSaveDraft || !!duplicate}
-                            className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
-                            onClick={() => props.onSave(rows, true)}>
-                            Save for later
-                        </button>
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <button disabled={!!duplicate} className="min-h-11 rounded bg-primary px-5 py-2 font-semibold text-accent disabled:opacity-50 max-sm:w-full">
+                        {busy ? "Saving…" : "Save and continue"}
+                    </button>
+                    <button type="button" disabled={!canSaveDraft || !!duplicate}
+                        className="min-h-11 font-semibold underline disabled:opacity-50 max-sm:w-full"
+                        onClick={() => props.onSave(rows, true)}>
+                        Save for later
+                    </button>
+                </div>
             </fieldset>
         </form>
     );

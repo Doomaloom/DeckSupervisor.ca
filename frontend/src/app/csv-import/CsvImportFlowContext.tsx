@@ -44,7 +44,8 @@ import type {
     ExtractedClass,
     InstructorEntry,
 } from "../../types/app";
-import CsvSessionImportModal from "./CsvSessionImportModal";
+import StartingSetup from "../../features/decksupervisor/Setup/StartingSetup";
+import CsvSessionImportModal, { getCandidateLabel, otherSessionHint } from "./CsvSessionImportModal";
 import { showAppNotice } from "../../lib/browser/appNotice";
 
 /**
@@ -62,7 +63,7 @@ export type CsvImportTarget = {
 
 type CsvImportFlowContextValue = {
     takeImportedSetup?: (sessionId: string, account: AccountCapabilities) => SetupSnapshot | undefined;
-    startingSetup?: StartingDraft;
+    startingSetup?: React.ReactNode;
     requestCsvFile: (target?: CsvImportTarget) => void;
 };
 
@@ -83,7 +84,7 @@ type ModalState = {
     rostersByCandidate: Record<string, ClassRoster[]>;
     heading?: string;
     centres?: SwimmingCentre[];
-    startingSetup?: StartingDraft;
+    preparing?: { candidate: CsvSessionCandidate; pageKey: string; accountId: string };
 };
 
 const CsvImportFlowContext = createContext<
@@ -240,6 +241,10 @@ export function CsvImportFlowProvider(
     }, [pageKey, identityMarker, privateWorkspace.workspace, privateWorkspace.accountId, privateWorkspace.isLocked,
         loading, capabilities?.accountId, canCreate, workflowCapabilities?.instructor, closeModal]);
 
+    useLayoutEffect(() => {
+        if (state.preparing && state.preparing.pageKey !== pageKey) closeModal();
+    }, [state.preparing, pageKey, closeModal]);
+
     const requestCsvFile = (target?: CsvImportTarget) => {
         imported.clear();
         instructorOpening.clear();
@@ -390,7 +395,7 @@ export function CsvImportFlowProvider(
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
         inspection?: ReturnType<typeof startCsvOperation> & { targetDetail?: SwimmingSessionDetail },
-        schematic?: SheetMatch,
+        submission?: { sheet?: SheetMatch; names: string[]; saveForLater: boolean },
     ) => {
         if (!state.file) {
             return;
@@ -417,23 +422,13 @@ export function CsvImportFlowProvider(
                 if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
                 // Reject impossible new rosters before unlocking or creating
                 // anything. Existing imports need the current assignment first.
-                const initialPlan = matchedSession ? undefined : planClasses(analyzedRosters, [], [], schematic?.columns);
+                const initialPlan = matchedSession ? undefined : planClasses(analyzedRosters, [], [], submission?.sheet?.columns);
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
                     catch { throw new Error("Couldn’t verify your account. Check your connection and try again. No roster changes were made."); }
                     if (!isCurrent()) return;
                 }
-                let draft: StartingDraft | undefined;
-                if (initialPlan && user) {
-                    draft = {
-                        accountId: user.id,
-                        rows: initialPlan.extra.map((_, slot) => ({
-                            slot, display_name: schematic?.columns[slot]?.name ?? "",
-                        })),
-                        schematic: schematic?.name,
-                    };
-                    setState(current => ({ ...current, startingSetup: draft }));
-                }
+                let slotIds: string[] | undefined;
                 const { session, created, createdDetail } = matchedSession
                     ? { session: matchedSessionsRef.current.find(s => s.id === matchedSession.id), created: false }
                     : await openSwimmingSession(candidate, state.centres ?? [], isCurrent, controller.signal, initialPlan);
@@ -445,17 +440,13 @@ export function CsvImportFlowProvider(
                 if (selected && session.access && session.access !== selected.access?.mode) {
                     throw new Error("Your role changed. Reopen this session from Home before importing.");
                 }
-                // A retry can resolve to an existing session. Never apply provisional names to it.
-                if (draft && !created) {
-                    if (draft.rows.some(row => row.display_name.trim())) {
-                        showAppNotice("This session already exists. The names you just entered were not applied.", "info");
-                    }
-                    setState(current => ({ ...current, startingSetup: undefined }));
+                if (submission && !created) {
+                    throw new Error("This session already exists. No changes were made. Reopen the CSV to load it.");
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
                     snapshot: session, verifiedDetail: selected ?? createdDetail, signal: controller.signal,
                     initialPlan: created ? initialPlan : undefined,
-                    onSlots: ids => { if (created && draft) draft.slotIds = ids; },
+                    onSlots: ids => { slotIds = ids; },
                     centres: directoryRef.current,
                     blocks: [candidate],
                     expectedRole: target?.expectedRole,
@@ -476,9 +467,11 @@ export function CsvImportFlowProvider(
                 setSelectedDay(candidate.dayOfWeek);
                 closeModal();
                 if (target) target.onImported?.();
-                else if (created && prepared.supervisor && draft) {
-                    draft.sessionId = session.id;
-                    handoff.current = draft;
+                else if (created && prepared.supervisor && submission) {
+                    handoff.current = {
+                        sessionId: session.id, accountId: user.id, slotIds,
+                        names: submission.names, saveForLater: submission.saveForLater,
+                    };
                     navigate("/setup");
                 } else navigate(prepared.supervisor ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(session.id));
                 return;
@@ -520,8 +513,8 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 processing: false,
-                startingSetup: undefined,
-                heading: current.startingSetup?.rows.some(row => row.display_name.trim())
+                preparing: undefined,
+                heading: submission
                     ? "Import stopped. The instructor names you entered were not saved." : current.heading,
                 candidates: !isGuest || isTransportFailure(error) ? [] : current.candidates,
                 error: (error as { status?: number })?.status === 409
@@ -537,8 +530,21 @@ export function CsvImportFlowProvider(
         }
     };
 
+    const preparing = state.preparing;
+    const candidate = preparing?.candidate;
+    const startingSetup = candidate && preparing.pageKey === pageKey && canCreate && preparing.accountId === user?.id && (
+        <StartingSetup key={candidate.sessionKey} label={getCandidateLabel(candidate)}
+            rosters={state.rostersByCandidate[candidate.sessionKey] ?? []}
+            disabled={state.processing}
+            onBack={() => setState(current => ({ ...current, preparing: undefined }))}
+            getSessionHint={codes => otherSessionHint(state.candidates, candidate, codes)}
+            onImport={(sheet, names, saveForLater = false) => {
+                void importCandidate(candidate, state, null, undefined, { sheet, names, saveForLater });
+            }} />
+    );
+
     return (
-        <CsvImportFlowContext.Provider value={{ requestCsvFile, takeImportedSetup, startingSetup: state.startingSetup }}>
+        <CsvImportFlowContext.Provider value={{ requestCsvFile, takeImportedSetup, startingSetup }}>
             <InstructorOpeningContext.Provider value={instructorOpening.take}>
                 <StartingDraftContext.Provider value={handoff}>{children}</StartingDraftContext.Provider>
             </InstructorOpeningContext.Provider>
@@ -558,7 +564,7 @@ export function CsvImportFlowProvider(
             />
             <CsvSessionImportModal
                 key={opSeqRef.current}
-                open={state.open && !state.startingSetup}
+                open={state.open && !state.preparing}
                 loading={state.loading}
                 processing={state.processing}
                 error={state.error}
@@ -568,9 +574,14 @@ export function CsvImportFlowProvider(
                 candidates={state.candidates}
                 onClose={closeModal}
                 centres={state.centres}
-                schematicRosters={!isGuest && canCreate ? state.rostersByCandidate : undefined}
-                onSelectCandidate={(candidate, schematic) => {
-                    void importCandidate(candidate, state, null, undefined, schematic);
+                prepareNew={!isGuest && canCreate}
+                onSelectCandidate={candidate => {
+                    if (!isGuest && canCreate && user && !candidate.matchedSession) {
+                        const preparing = { candidate, pageKey, accountId: user.id };
+                        setState(current => ({ ...current, preparing }));
+                    } else {
+                        void importCandidate(candidate, state, null);
+                    }
                 }}
             />
         </CsvImportFlowContext.Provider>

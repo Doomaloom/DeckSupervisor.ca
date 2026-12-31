@@ -14,7 +14,6 @@ import SwimmingSchematic from "../Schematic/SwimmingSchematic";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { canEditSchematic } from "../Schematic/utils/sessionLayout";
 import { checklist, type SetupState } from "./checklist";
-import { SetupLoading } from "./StartingSetup";
 import type { InstructorRow } from "./StartingDraft";
 import InstructorForm from "./InstructorForm";
 import TaskList, { type Step, titles } from "./TaskList";
@@ -90,7 +89,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
         <div className="grid gap-4">
             {guided && <ManualLinks />}
             {state === "failed" ? <p role="alert">Could not load session setup. <button className={link} onClick={reload}>Retry</button></p> :
-                <SetupLoading>Loading session…</SetupLoading>}
+                <p role="status">Loading session…</p>}
             {!guided && <Link className={link} to="/">Home</Link>}
         </div>
     );
@@ -140,7 +139,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         }
     }
 
-    async function saveInstructors(rows: InstructorRow[], draft = false) {
+    async function saveInstructors(rows: InstructorRow[], draft = false, imported = false) {
         if (busy) return;
         // Drafts retain blank imported slots so their class assignments survive.
         const roster = rows
@@ -149,7 +148,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                 id: row.id, display_name: row.display_name.trim(), position,
                 ...(row.link_account_id && { link_account_id: row.link_account_id }),
             }));
-        if (!draft && roster.some(row => !row.display_name)) {
+        if (!draft && !imported && roster.some(row => !row.display_name)) {
             setError({ message: "Enter a name for every instructor." });
             return;
         }

@@ -13,47 +13,33 @@ try {
             '2033-09-03 to 2033-09-24', 1, 'Test Swimmer ' + i, 'Juniper Hill Pool',
         ].join(',')),
     ].join('\n');
-    // Pause both network phases, independent of the speed of the test machine.
+    // The application must defer all creation work until the names are confirmed.
     const create = Promise.withResolvers();
-    const setup = Promise.withResolvers();
-    const snapshot = /\/api\/sessions\/[^/]+\/enrolments\?include=setup$/;
     await page.route('**/api/sessions', async route => {
         await create.promise;
-        await route.continue();
-    });
-    await page.route(snapshot, async route => {
-        await setup.promise;
         await route.continue();
     });
     await page.getByRole('button', { name: 'Upload CSV', exact: true }).waitFor();
     await page.locator('input[type=file]').first().setInputFiles({
         name: 'guided.csv', mimeType: 'text/csv', buffer: Buffer.from(csv),
     });
-    await page.getByRole('button', { name: /Create new session .*Juniper/i }).click();
+    await page.getByRole('button', { name: /Prepare new session .*Juniper/i }).click();
     const main = page.locator('main');
     const fields = main.getByRole('textbox');
     await fields.first().waitFor();
     assert.equal(await fields.count(), 3);
-    await page.getByRole('button', { name: 'Remove instructor 2' }).click();
-    await fields.first().fill('Coach');
-    const checking = page.waitForRequest(snapshot);
-    create.resolve();
-    await checking;
-    assert.equal(await fields.count(), 2);
-    await page.keyboard.type(' Blake');
-    setup.resolve();
-    await main.getByText('Save and continue', { exact: true }).waitFor();
-    assert.equal(await fields.first().inputValue(), 'Coach Blake');
-    assert.ok(await fields.first().evaluate(el => document.activeElement === el));
-    assert.equal(await main.getByText('Exit setup').count(), 0);
-    assert.equal(await page.getByText('Roster loaded.', { exact: true }).count(), 0);
+    await fields.first().fill('Coach Blake');
     await fields.nth(1).fill('Coach Morgan');
-    await main.getByText('Save and continue', { exact: true }).click();
+    assert.equal(psql("select count(*) from public.classes where code = '7149'"), '0');
+    await main.getByText('Create session and continue to schedule').click();
+    await page.getByText(/Creating session and importing/).waitFor();
+    assert.ok(await fields.first().isDisabled());
+    create.resolve();
     await main.getByText('Save Schedule', { exact: true }).first().waitFor();
     assert.equal(await main.getByText(/Include cover page|Revision 0|Unsaved changes|Saving will change/).count(), 0);
     const session = "select session_id from public.classes where code = '7149'";
     assert.equal(psql('select count(*) from public.classes where active and session_id in (' + session + ')'), '6');
-    assert.equal(psql('select count(*) from public.session_instructors where active and session_id in (' + session + ')'), '2');
+    assert.equal(psql('select count(*) from public.session_instructors where active and session_id in (' + session + ')'), '3');
 
     await page.setViewportSize({ width: 390, height: 840 });
     await page.getByRole('button', { name: 'Open setup tasks' }).click();
@@ -63,9 +49,10 @@ try {
     }
     await rail.getByRole('button', { name: /Add instructors/ }).click();
     await fields.first().waitFor();
-    assert.equal(await fields.count(), 2);
+    assert.equal(await fields.count(), 3);
+    assert.equal(await fields.nth(2).inputValue(), '');
     assert.equal(await fields.nth(1).inputValue(), 'Coach Morgan');
-    console.log('Guided CSV setup, editing during import, instructor removal and mobile sidebar passed.');
+    console.log('Guided CSV setup, deferred creation, partial instructor names and mobile sidebar passed.');
     await checkSchematicImport();
 } finally {
     await browser.close();
@@ -85,14 +72,19 @@ async function checkSchematicImport() {
     await page.locator('input[type=file]').first().setInputFiles({
         name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(roster),
     });
+    await page.getByRole('button', { name: /Prepare new session .*Cedar/i }).click();
     await page.getByLabel(/Schematic file/).setInputFiles({
         name: 'pool.csv', mimeType: 'text/csv', buffer: Buffer.from('Jordan,Sam\n123457,123456\n123458,123459'),
     });
-    const { session } = await browserWrite(page, 'POST', '/api/sessions', () => button('Use schematic').click());
-    await button('Save and continue').waitFor();
-    const names = await page.locator('main input:visible').evaluateAll(inputs => inputs.map(input => input.value));
-    assert.deepEqual(names, ['Jordan', 'Sam']);
-    await button('Save and continue').click();
+    await page.locator('input[value=Jordan]').waitFor();
+    const fields = page.getByRole('textbox');
+    assert.deepEqual(await fields.evaluateAll(inputs => inputs.map(input => input.value)), ['Jordan', 'Sam']);
+    await button('Use manual entry').click();
+    await fields.first().fill('Manual');
+    await button('Resume Excel import').click();
+    assert.equal(await fields.first().inputValue(), 'Jordan');
+    const { session } = await browserWrite(page, 'POST', '/api/sessions',
+        () => button('Create session and continue to schedule').click());
     await button('Save Schedule').first().click();
     await page.waitForURL('**/print');
     const { classes, instructors } = await api(supervisor, '/api/sessions/current/' + session.id);

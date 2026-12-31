@@ -2,7 +2,8 @@ import { fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "../../test/render";
 import { customRender } from "../../test/render";
-import CsvSessionImportModal from "./CsvSessionImportModal";
+import SchematicUpload from "../../features/decksupervisor/Setup/SchematicUpload";
+import CsvSessionImportModal, { otherSessionHint } from "./CsvSessionImportModal";
 
 describe("CsvSessionImportModal", () => {
     it("identifies an existing evening session from a morning upload without applying the file", async () => {
@@ -33,12 +34,8 @@ describe("CsvSessionImportModal", () => {
             schedule: "", instructor: "", students: [],
         }));
         customRender(
-            <CsvSessionImportModal open loading={false} processing={false} error="" fileName="roster.csv"
-                candidates={[morning, evening]} onClose={vi.fn()} onSelectCandidate={select}
-                schematicRosters={{
-                    am: rosters(morning.courseCodes, "09:00-09:30"),
-                    pm: rosters(evening.courseCodes, "17:00-17:30"),
-                }} />,
+            <SchematicUpload rosters={rosters(morning.courseCodes, "09:00-09:30")} disabled={false}
+                onImport={select} getSessionHint={codes => otherSessionHint([morning, evening], morning, codes)} />,
         );
         const input = screen.getByLabelText(/Schematic file/);
         fireEvent.change(input, { target: { files: [new File(["Sam,Jo\n234567,345678"], "grid.csv")] } });
@@ -47,7 +44,7 @@ describe("CsvSessionImportModal", () => {
         expect(screen.getByText(/already exists.*creating a new session/)).toBeInTheDocument();
         expect(screen.queryByText(/0 of 1 classes matched/)).toBeNull();
         expect(screen.queryByText(/Unrecognized codes/)).toBeNull();
-        expect(screen.queryByRole("button", { name: "Use schematic" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Create session and continue/ })).toBeNull();
         expect(select).not.toHaveBeenCalled();
 
         fireEvent.change(input, { target: { files: [new File(["Sam\n999999"], "other.csv")] } });

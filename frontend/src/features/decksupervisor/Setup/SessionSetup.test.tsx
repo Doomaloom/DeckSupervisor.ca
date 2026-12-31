@@ -236,10 +236,30 @@ describe("session setup", () => {
         expect(api.replaceClasses).not.toHaveBeenCalled();
     });
 
+    it("submits confirmed names once and preserves partial schematic columns", async () => {
+        const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
+        const draft: { current: StartingDraft | null } = { current: {
+            accountId: "manager", sessionId: "selected", slotIds: slots.map(row => row.id),
+            names: ["Coach A", ""], saveForLater: false,
+        } };
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
+        api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0], slots[1]], revision: 12 });
+        render(<MemoryRouter initialEntries={["/setup"]}>
+            <StartingDraftContext.Provider value={draft}><SessionPage guided /></StartingDraftContext.Provider>
+        </MemoryRouter>);
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenCalledTimes(1);
+        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
+            { id: first, display_name: "Coach A", position: 0 },
+            { id: second, display_name: "", position: 1 },
+        ], 11, "schematic");
+        expect(draft.current).toBeNull();
+    });
+
     it("rejects an early draft if another supervisor replaced blank slots before setup opened", async () => {
         const draft: { current: StartingDraft | null } = { current: {
             accountId: "manager", sessionId: "selected", slotIds: [first, "another-slot"],
-            rows: [{ slot: 1, display_name: "Coach Morgan" }],
+            names: ["Coach A", "Coach Morgan"], saveForLater: false,
         } };
         api.snapshot.mockResolvedValue({ detail: { ...session,
             instructors: teachers.map(row => ({ ...row, display_name: "", account_id: null })),

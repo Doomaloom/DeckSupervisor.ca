@@ -139,13 +139,13 @@ async function run(trial) {
             // Use a previously unseen facility and distinct course codes on each trial.
             const file = csv.replaceAll("Cedar Pool", "Willow " + trial + " Pool")
                 .replace(/^\d+,/gm, code => (parseInt(code, 10) + trial * 100) + ",");
-            await inspect(file, "Create new session");
-            await measure("create", () => page.getByRole("button", { name: /Create new session .*Willow/i }).click(),
-                "main form button", "Save and continue");
-            const fields = page.locator("main form fieldset").getByRole("textbox");
+            await inspect(file, "Prepare new session");
+            await measure("create", () => page.getByRole("button", { name: /Prepare new session .*Willow/i }).click(),
+                "main button", "Create session and continue to schedule");
+            const fields = page.locator("main").getByRole("textbox");
             assert.equal(await fields.count(), 5);
             for (const [i, teacher] of roster.entries()) await fields.nth(i).fill(teacher.display_name);
-            await measure("saveNames", () => page.getByRole("button", { name: "Save and continue" }).click(),
+            await measure("saveNames", () => page.getByRole("button", { name: "Create session and continue to schedule" }).click(),
                 "main button", "Save Schedule");
         } else {
             await inspect(csv, "Load existing session");

@@ -2,9 +2,7 @@ import { useEffect, useRef } from "react";
 import type { SwimmingCentre } from "../../lib/serverApi";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { resolveCentre } from "../../shared/csv/importSelection";
-import SchematicUpload from "../../features/decksupervisor/Setup/SchematicUpload";
-import type { SheetMatch } from "../../features/decksupervisor/Setup/schematicMatch";
-import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
+import type { CsvSessionCandidate } from "../../types/app";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 
 export type ImportChoice = CsvSessionCandidate & { offerNewFacility?: boolean };
@@ -19,13 +17,13 @@ type CsvSessionImportModalProps = {
     onClose: () => void;
     onRetry?: () => void;
     centres?: SwimmingCentre[];
-    schematicRosters?: Record<string, ClassRoster[]>;
-    onSelectCandidate: (candidate: CsvSessionCandidate, schematic?: SheetMatch) => void;
+    prepareNew?: boolean;
+    onSelectCandidate: (candidate: CsvSessionCandidate) => void;
     /** Replaces the title when the import goes straight into one session. */
     heading?: string;
 };
 
-function getCandidateLabel(candidate: CsvSessionCandidate) {
+export function getCandidateLabel(candidate: CsvSessionCandidate) {
     const sessionLabel = formatSessionDisplayName({
         sessionDay: candidate.dayOfWeek,
         sessionSeason: candidate.sessionSeason,
@@ -39,7 +37,7 @@ function getCandidateLabel(candidate: CsvSessionCandidate) {
     return [sessionLabel, location].filter(Boolean).join(" | ");
 }
 
-function otherSessionHint(candidates: ImportChoice[], current: ImportChoice, codes: ReadonlySet<string>) {
+export function otherSessionHint(candidates: ImportChoice[], current: ImportChoice, codes: ReadonlySet<string>) {
     let best: ImportChoice | undefined;
     let count = 0;
     for (const candidate of candidates) {
@@ -67,7 +65,7 @@ function CsvSessionImportModal({
     onClose,
     onRetry,
     onSelectCandidate,
-    schematicRosters,
+    prepareNew,
     heading,
     centres,
 }: CsvSessionImportModalProps) {
@@ -124,14 +122,8 @@ function CsvSessionImportModal({
                 )}
                 {!loading && candidates.map(candidate => {
                     const unavailable = centres && !candidate.matchedSession && !candidate.location.trim();
-                    const rosters = schematicRosters?.[candidate.sessionKey];
-                    const upload = rosters?.length && !unavailable && (!candidate.matchedSession || candidate.offerNewFacility) ? (
-                        <SchematicUpload rosters={rosters} disabled={processing}
-                            getSessionHint={codes => otherSessionHint(candidates, candidate, codes)}
-                            onImport={sheet => onSelectCandidate({ ...candidate, matchedSession: null }, sheet)} />
-                    ) : null;
                     const action = candidate.matchedSession ? "Load existing session"
-                        : upload ? "Create new session from scratch" : "Create new session";
+                        : prepareNew ? "Prepare new session" : "Create new session";
                     return (
                         <div key={candidate.sessionKey} className="space-y-2 rounded-card border border-secondary/20 bg-bg p-4">
                             <h3 className="font-semibold">{getCandidateLabel(candidate)}</h3>
@@ -165,7 +157,6 @@ function CsvSessionImportModal({
                                 >
                                     {action}
                                 </button>
-                                {!candidate.matchedSession && upload}
                             </div>
                             {candidate.offerNewFacility && (
                                 <div className="space-y-2">
@@ -174,9 +165,8 @@ function CsvSessionImportModal({
                                         <button type="button" disabled={processing}
                                             className="min-h-11 w-full rounded border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-60 sm:w-auto"
                                             onClick={() => onSelectCandidate({ ...candidate, matchedSession: null })}>
-                                            Create new session at {candidate.location}
+                                            {prepareNew ? "Prepare" : "Create"} new session at {candidate.location}
                                         </button>
-                                        {upload}
                                     </div>
                                 </div>
                             )}

@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
     auth: { capabilities: undefined as object | undefined, accountType: "part_time" as string | null, isGuest: false, user: { id: "user-a" } as { id: string } | null },
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ key: mocks.pageKey }) }));
+vi.mock("react-router-dom", () => ({ useBlocker: () => ({ state: "unblocked" }), useNavigate: () => mocks.navigate, useLocation: () => ({ key: mocks.pageKey }) }));
 vi.mock("../providers/AuthContext", () => ({ useAuth: () => ({ ...mocks.auth, workflowCapabilities: { supervisor: false, instructor: true } }) }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../providers/PrivateWorkspaceContext", () => ({ registerWorkspaceClass: mocks.registerWorkspaceClass, usePrivateWorkspace: () => mocks.workspace }));
@@ -48,7 +48,8 @@ vi.mock("../../lib/serverApi", () => ({
     sanitizePrintClassDetails: (details: unknown) => details,
 }));
 vi.mock("../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
-vi.mock("./CsvSessionImportModal", () => ({
+vi.mock("./CsvSessionImportModal", async importOriginal => ({
+    ...await importOriginal<typeof import("./CsvSessionImportModal")>(),
     default: (props: {
         open: boolean;
         loading: boolean;
@@ -107,8 +108,13 @@ describe("private CSV imports", () => {
 
     let expectedRole: "Supervisor" | "Instructor" | undefined;
     function Target() {
-        const { requestCsvFile } = useCsvImportFlow();
+        const { requestCsvFile, startingSetup } = useCsvImportFlow();
+        if (startingSetup) return startingSetup;
         return <button onClick={() => requestCsvFile({ sessionId: "102", expectedRole, onImported: mocks.onImported })}>target</button>;
+    }
+    function confirmCreation() {
+        fireEvent.change(screen.getByRole("textbox", { name: "Instructor 1" }), { target: { value: "Jordan" } });
+        fireEvent.click(screen.getByRole("button", { name: /Create session and continue/ }));
     }
     const tree = () => <CsvImportFlowProvider><Target /></CsvImportFlowProvider>;
     function start(text = csv, targeted = true) {
@@ -342,6 +348,7 @@ describe("private CSV imports", () => {
             .mockResolvedValue({ sessions: [], centres: scenario === "changed" ? [{ id: "other", name: "Pool" }] : [] });
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
+        confirmCreation();
         expect(await screen.findByText(/centre access changed/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
     });
@@ -355,14 +362,16 @@ describe("private CSV imports", () => {
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it("reuses a session found on retry without centre membership", async () => {
+    it("leaves an existing session found during creation untouched", async () => {
         mocks.match.mockResolvedValueOnce({ sessions: [], centres: [] }).mockResolvedValue({ sessions: [sessions[0]], centres: [] });
         start(newCsv.split("\n").slice(0, 2).join("\n").replace("Level 1", "Swimmer 1"), false);
         fireEvent.click(await screen.findByText(/^import /));
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        confirmCreation();
+        expect(await screen.findByText(/already exists.*no changes/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
-        expect(mocks.register.mock.calls[0][1][0].class_id).toBe("class-101");
-        expect(mocks.register.mock.calls[0][3].booked_indices).toEqual([[0]]);
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
     it.each(["different", "missing"])("stops before writing when the saved facility is %s", async scenario => {
@@ -370,6 +379,7 @@ describe("private CSV imports", () => {
         mocks.create.mockResolvedValue({ session: { ...sessions[0], centre_name: scenario === "different" ? "Another Pool" : undefined } });
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
+        confirmCreation();
         expect(await screen.findByText(scenario === "different" ? /different facility/i : /could not be verified/i)).toBeInTheDocument();
         expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
@@ -393,6 +403,7 @@ describe("private CSV imports", () => {
         }));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(linked ? "create at Pool" : /^import /));
+        confirmCreation();
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
         expect(mocks.showAppNotice).not.toHaveBeenCalled();
         expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -527,6 +538,7 @@ describe("private CSV imports", () => {
         mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
+        confirmCreation();
         expect(await screen.findByText(/couldn’t verify your account/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
@@ -589,6 +601,7 @@ describe("private CSV imports", () => {
         }] });
         start(largeClass(299, 200), false);
         fireEvent.click(await screen.findByText(/^import /));
+        confirmCreation();
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
         expect(mocks.create).toHaveBeenCalledOnce();
         expect(mocks.saveCsvSchedule).toHaveBeenCalledOnce();

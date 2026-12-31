@@ -1,7 +1,6 @@
 import { ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { type ReactNode, useEffect } from "react";
 import { Link, matchRoutes, useLocation, useMatch, useNavigate } from "react-router-dom";
-import { SetupHandoff } from "../../features/decksupervisor/Setup/StartingSetup";
 import { useCsvImportFlow } from "../csv-import/CsvImportFlowContext";
 import { useAuth } from "../providers/AuthContext";
 import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
@@ -41,7 +40,7 @@ function Layout({ children }: { children: ReactNode }) {
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     // Keep the guest roster and navigation closed while restricted routes redirect to sign-in.
     const standaloneSignIn = isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path);
-    const { selectedSessionId, currentSessionName, showRosterUpload } = useGuestLayoutSession(
+    const { currentSessionName, showRosterUpload } = useGuestLayoutSession(
         isGuest && !privateUnavailable && !standaloneSignIn,
     );
     const { menuOpen, setMenuOpen, panelRef, menuButtonRef } = useNavigationDrawer(location.pathname);
@@ -54,7 +53,7 @@ function Layout({ children }: { children: ReactNode }) {
             : `${pageTitle} | DeckSupervisor.ca`;
     }, [pageTitle]);
 
-    const preparing = signedIn && startingSetup && startingSetup.accountId === user?.id ? startingSetup : undefined;
+    const preparing = signedIn && startingSetup;
     const setup = signedIn && (!!preparing || path === "/setup");
     const board = signedIn && (path === "/session" || path === "/setup" || path === "/schematic");
     const blocked = board && (privateWorkspace.isLocked || privateWorkspace.state !== "unlocked" ||
@@ -70,12 +69,7 @@ function Layout({ children }: { children: ReactNode }) {
         page = <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     }
     const session = preparing ? undefined : navigation.session;
-    // Keep the subtree mounted during the automatic redirect to guided setup.
-    if (setup || (signedIn && path === "/session")) page = (
-        <SetupHandoff starting={preparing} accountId={user?.id} sessionId={setup ? selectedSessionId : undefined}>
-            {page}
-        </SetupHandoff>
-    );
+    if (preparing) page = preparing;
     if (signedIn) page = <NavigationSessionContext.Provider value={navigation}>{page}</NavigationSessionContext.Provider>;
 
     function closeMenu() {

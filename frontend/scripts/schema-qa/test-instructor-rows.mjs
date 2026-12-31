@@ -20,9 +20,12 @@ try {
             "SW101,Swimmer 1,Saturday,10:00 AM - 10:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,Synthetic First,1",
         ].join("\n")),
     });
+    await button(/Prepare new session .*Cedar Pool/i).click();
+    await page.getByRole("textbox", { name: "Instructor 1" }).fill("Coach");
     const { session } = await browserWrite(page, "POST", "/api/sessions",
-        () => button(/Create new session .*Cedar Pool/i).click());
+        () => button("Save for later").click());
     const current = () => api(supervisor, "/api/sessions/current/" + session.id);
+    await page.getByText(/Progress saved/).waitFor();
     const field = page.getByRole("combobox", { name: "Instructor 1" });
     await field.fill("Alex");
     const matches = page.getByRole("option", { name: /^Alex Chen,/ });

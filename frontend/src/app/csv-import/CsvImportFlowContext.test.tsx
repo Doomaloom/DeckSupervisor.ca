@@ -6,7 +6,7 @@ import { loadSessions } from "../../lib/storage/sessionStorage";
 import { getStudentsForDay, setInstructorsForDay } from "../../lib/storage/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import type { ClassRoster } from "../../types/app";
-import { CsvImportFlowProvider } from "./CsvImportFlowContext";
+import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
     isGuest: true,
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ key: "home" }) }));
+vi.mock("react-router-dom", () => ({ useBlocker: () => ({ state: "unblocked" }), useNavigate: () => mocks.navigate, useLocation: () => ({ key: "home" }) }));
 vi.mock("../providers/AuthContext", () => ({
     useAuth: () => ({
         accountType: mocks.isGuest ? null : "part_time",
@@ -45,10 +45,14 @@ const roster: ClassRoster = {
     ],
 };
 
+function SetupPage() {
+    return useCsvImportFlow().startingSetup ?? null;
+}
+
 function upload(text: string) {
     const { container } = render(
         <CsvImportFlowProvider>
-            <span />
+            <SetupPage />
         </CsvImportFlowProvider>,
     );
     const input = container.querySelector("input[type=file]") as HTMLInputElement;
@@ -166,7 +170,7 @@ it("retries a dropped session check once and lets the user retry the same file",
     expect(await screen.findByRole("alert")).toHaveTextContent("No changes were made");
     expect(mocks.match).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("button", { name: /^Create new session / })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Prepare new session / })).toBeInTheDocument();
     expect(mocks.match).toHaveBeenCalledTimes(3);
 });
 
@@ -174,7 +178,7 @@ it("recovers from a single dropped session check without user action", async () 
     mocks.isGuest = false;
     mocks.match.mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [], centres: [] });
     uploadRoster();
-    expect(await screen.findByRole("button", { name: /^Create new session / })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Prepare new session / })).toBeInTheDocument();
     expect(mocks.match).toHaveBeenCalledTimes(2);
 });
 
@@ -187,11 +191,13 @@ it("can retry the last read before session creation but never replays the creati
         "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
         "98001,Swimmer 1,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Avery Test,Lakeside Demo Pool",
     ].join("\n"));
-    fireEvent.click(await screen.findByRole("button", { name: /^Create new session / }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Prepare new session / }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Instructor 1" }), { target: { value: "Sam" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create session and continue/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Some changes may have been saved");
     expect(mocks.match).toHaveBeenCalledTimes(3);
     expect(mocks.create).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: /Try again|Create new session/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again|Prepare new session/ })).toBeNull();
 });
 
 it("aborts an in-flight schedule lookup on close without replaying it", async () => {
@@ -239,10 +245,14 @@ it("confirms a schematic before creating the session and keeps unmatched classes
         "123458,Swimmer 3,Th,16:00 - 16:30,2026-09-17 to 2026-12-10,1,Casey Test,Lakeside Demo Pool",
         "123459,Swimmer 4,Th,16:00 - 16:30,2026-09-17 to 2026-12-10,1,Drew Test,Lakeside Demo Pool",
     ].join("\n"));
-    await screen.findByRole("button", { name: "Upload schematic" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Prepare new session / }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to sessions" }));
+    expect(mocks.create).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: /^Prepare new session / }));
     const file = new File(["Jordan,Sam\n123457,123456\n123458,"], "pool.csv");
     fireEvent.change(screen.getByLabelText(/Schematic file/), { target: { files: [file] } });
-    const use = await screen.findByRole("button", { name: "Use schematic" });
+    await screen.findByDisplayValue("Jordan");
+    const use = screen.getByRole("button", { name: /Create session and continue/ });
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.match).toHaveBeenCalledTimes(1);
     fireEvent.click(use);

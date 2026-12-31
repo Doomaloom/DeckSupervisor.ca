@@ -1,4 +1,3 @@
-import { SetupLoading } from "../features/decksupervisor/Setup/StartingSetup";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useMatch } from "react-router-dom";
 import { useOptionalInstructorSession } from "../features/instructor/session/InstructorSessionContext";
@@ -42,7 +41,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     if (loading || !user || capabilities?.accountId !== user.id) {
         return <p role="status">Loading account…</p>;
     }
-    if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <SetupLoading>Loading sessions…</SetupLoading>;
+    if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <p role="status">Loading sessions…</p>;
     if (navigation.retry) return <section role="alert">
         Couldn’t verify your session access.
         <button className="mx-3 min-h-11 underline" onClick={navigation.retry}>Retry</button>
@@ -128,7 +127,7 @@ function RosterCheck({ account, id, role, archived, teaching, children }: {
     }, [teaching, locked, status, id]);
 
     if (state === "preparing" || (!locked && status === "checking")) {
-        return <SetupLoading>Checking this session’s roster…</SetupLoading>;
+        return <p role="status">Checking this session’s roster…</p>;
     }
     if (locked) return <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     if (status === "loaded") return <ClassCountsContext.Provider value={counts}>

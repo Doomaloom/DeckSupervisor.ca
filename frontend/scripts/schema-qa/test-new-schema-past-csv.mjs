@@ -25,9 +25,9 @@ const upload = async () => {
 try {
     assert.equal((await api(owner, '/api/account')).capabilities.designations.length, 0);
     await upload();
-    await page.getByRole('button', { name: /Create new session .*Lake Pool/i }).click();
+    await page.getByRole('button', { name: /Prepare new session .*Lake Pool/i }).click();
     await page.getByRole('textbox', { name: 'Instructor 1' }).fill('Taylor');
-    await page.getByRole('button', { name: 'Save and continue' }).click();
+    await page.getByRole('button', { name: 'Create session and continue to schedule' }).click();
     await page.getByText('Save Schedule', { exact: true }).first().waitFor();
     const mine = await api(owner, '/api/sessions/mine');
     assert.equal(mine.sessions.length, 1);
@@ -53,7 +53,7 @@ try {
     await page.goto(VITE_URL + '/');
     await upload();
     await page.getByText(/Existing session/).first().waitFor();
-    assert.equal(await page.getByRole('button', { name: /Create new session .*Lake Pool/i }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: /Prepare new session .*Lake Pool/i }).count(), 0);
     assert.deepEqual(errors, []);
     console.log('Past CSV creation, supervisor setup, isolation, reopening, roster and repeat matching passed.');
 } catch (error) {
