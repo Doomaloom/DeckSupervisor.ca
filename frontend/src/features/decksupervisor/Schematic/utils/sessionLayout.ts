@@ -10,7 +10,8 @@ import type {
 import { timeToMinutes } from "../../../../shared/schedule/time";
 import { normalizeTimeInput } from "../../session-management/utils/swimmingSessions";
 import type { Course } from "../types";
-import { assignmentLockError, resolveLock } from "./confirmedLocks";
+import { resolveLock } from "../../../../shared/session/confirmedLocks";
+import { assignmentLockError } from "./confirmedLocks";
 import { coursesOverlap } from "./courses";
 import type { StoredCourseLayout } from "./layout";
 

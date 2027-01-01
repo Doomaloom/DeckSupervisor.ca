@@ -39,7 +39,7 @@ import {
     isConflictError,
     normalizeTimeInput,
 } from "../session-management/utils/swimmingSessions";
-import { resolveLock } from "./utils/confirmedLocks";
+import { resolveLock } from "../../../shared/session/confirmedLocks";
 import { reviewAssignments } from "./utils/teachingAssignments";
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
 import { pageWidthForSchematic, useSchematicEditor } from "./Schematic.logic";

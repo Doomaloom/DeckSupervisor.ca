@@ -285,3 +285,56 @@ it("rejects a cancelled selection even if the lookup succeeds", async () => {
     await expect(openSwimmingSession(parse(1).candidates[0], [pool], () => pending)).rejects.toThrow(/cancelled/);
     expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each(["unique", "ambiguous", "wrong slot"])("verifies a server-split instructor slot with %s identities", async mode => {
+    const { candidates, rosters, classes } = parse(2);
+    rosters[1].time = "09:30-10:00";
+    classes[1].start_time = "09:30";
+    classes[1].end_time = "10:00";
+    candidates[0].sessionEndTime24 = "10:00";
+    const session = { ...schedule, end_time: "10:00" };
+    const initialPlan = planClasses(rosters, [], []);
+    expect(initialPlan.extra).toEqual(["new-0"]);
+    const instructors = ["", "Alex", mode === "ambiguous" ? "ALEX" : "Blair"].map((display_name, position) => ({
+        id: "slot" + position, active: true, position, display_name, account_id: null,
+    }));
+    const locked = classes.map((row, i) => ({
+        ...row, requested_instructor_label: i ? "Blair" : "Alex",
+        session_instructor_id: "slot" + (mode === "wrong slot" ? 2 - i : i + 1),
+    }));
+    const prepared = prepareSessionImport(session.id, rosters, current, {
+        snapshot: session, blocks: candidates, centres: [pool], initialPlan,
+        verifiedDetail: {
+            session, access: { mode: "responsible" }, pools: [], instructors, classes: locked, initial_slots: ["slot0"],
+        },
+    });
+    if (mode !== "unique") {
+        await expect(prepared).rejects.toThrow(/classes were not saved/);
+        return;
+    }
+    const result = await prepared;
+    if (!result.shared) throw new Error("Expected a shared schedule");
+    expect((await result.apply()).classes).toEqual(locked);
+});
+
+it("reconciles a newly confirmed instructor on a later import even when the class did not change", async () => {
+    const { candidates, rosters, classes } = parse(1);
+    const requested = { ...classes[0], requested_instructor_label: "Alex" };
+    const assigned = { ...requested, session_instructor_id: "locked-slot" };
+    const detail = {
+        session: schedule, access: { mode: "responsible" }, classes: [requested], pools: [],
+        instructors: [{ id: "slot0", active: true, account_id: null, position: 0, display_name: "Blair" }],
+    };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ classes: [assigned], slot_ids: [], revision: 2 }))
+        .mockResolvedValueOnce(Response.json({
+            ...detail, session: { ...schedule, revision: 2 }, classes: [assigned],
+            instructors: [...detail.instructors, { id: "locked-slot", display_name: "Alex", active: true }],
+        }));
+    vi.stubGlobal("fetch", fetch);
+    const prepared = await prepareSessionImport(schedule.id, rosters, current, {
+        snapshot: schedule, blocks: candidates, centres: [pool], verifiedDetail: detail,
+    });
+    if (!prepared.shared) throw new Error("Expected a shared schedule");
+    expect((await prepared.apply()).classes).toEqual([assigned]);
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/sessions/s/csv-schedule", "/api/sessions/current/s"]);
+});

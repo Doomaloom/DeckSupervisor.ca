@@ -2,6 +2,7 @@ import {
     fetchInstructorClasses, sessionsApi, type SwimmingCentre, type SwimmingSessionInstructor,
     type SwimmingClass, type SwimmingClassInput, type CsvSchedule, type SwimmingSession,
 } from "../../lib/serverApi";
+import { resolveLock } from "../session/confirmedLocks";
 import { getSessionRole } from "../session/sessionAccess";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { normalizeMatchKeyInput, normalizeEventId, validateRosterReplacement } from "./csvUtils";
@@ -162,6 +163,11 @@ export function planClasses(
         const existing = current.get(normalizeEventId(roster.code));
         const row = classFromRoster(roster, existing);
         if (!existing || existing.level !== row.level) changed = true;
+        if (existing?.requested_instructor_label &&
+            resolveLock(existing.requested_instructor_label, instructors)?.id !== existing.session_instructor_id) {
+            // Let the schedule transaction resolve this lock even on a roster-only refresh.
+            changed = true;
+        }
         return row;
     });
     const schematic = columns.length ? schematicAssignments(rosters, columns) : undefined;
@@ -175,6 +181,7 @@ function verifySavedSchedule(
     { rows, extra }: ClassPlan,
     instructors: SwimmingSessionInstructor[],
     saved: Awaited<ReturnType<typeof sessionsApi.saveCsvSchedule>>,
+    currentRoster: SwimmingSessionInstructor[],
 ) {
     const slots = saved.slot_ids;
     if (!Array.isArray(slots) || slots.length !== extra.length || new Set(slots).size !== extra.length ||
@@ -187,7 +194,14 @@ function verifySavedSchedule(
     const byCode = indexClasses(saved.classes);
     const assignmentMatches = (row: SwimmingClassInput) => {
         const expected = slotIds.get(row.session_instructor_id) ?? row.session_instructor_id;
-        return byCode.get(normalizeEventId(row.code))?.session_instructor_id === expected;
+        const cls = byCode.get(normalizeEventId(row.code));
+        // The server can split a provisional slot for consecutive classes
+        // locked to different instructors. Verify the resulting identity.
+        if (cls?.requested_instructor_label) {
+            const slot = resolveLock(cls.requested_instructor_label, currentRoster);
+            return !!slot?.id && cls.session_instructor_id === slot.id;
+        }
+        return cls?.session_instructor_id === expected;
     };
     if (byCode.size !== rows.length || !rows.every(assignmentMatches)) {
         throw new Error("Some classes were not saved. Reload this session and try again.");
@@ -200,11 +214,14 @@ function verifySavedSchedule(
 function initialSchedule(detail: Current, plan: ClassPlan, slots: string[]) {
     const { instructors, session } = detail;
     const revision = session.revision;
-    const blank = new Set(instructors.filter(i => i.active && !i.account_id && !i.display_name).map(i => i.id));
-    if (instructors.length !== slots.length || slots.some(id => !blank.has(id))) {
+    const classes = verifySavedSchedule(plan, [], { classes: detail.classes, slot_ids: slots, revision }, instructors);
+    const locked = new Set(classes.filter(cls => cls.requested_instructor_label).map(cls => cls.session_instructor_id));
+    const validSlots = new Set(instructors.map(i => i.id));
+    if (validSlots.size !== instructors.length || slots.some(id => !validSlots.has(id)) ||
+        instructors.some(i => !i.active || i.account_id ||
+        (!locked.has(i.id) && (i.display_name || !slots.includes(i.id))))) {
         throw new Error("The new instructor slots changed. Reload this session before continuing.");
     }
-    const classes = verifySavedSchedule(plan, [], { classes: detail.classes, slot_ids: slots, revision });
     const expected = new Map(plan.rows.map(row => [normalizeEventId(row.code), row]));
     for (const cls of classes) {
         const row = expected.get(normalizeEventId(cls.code));
@@ -225,7 +242,22 @@ async function syncClasses(detail: Current, plan: ClassPlan, check: () => void, 
     }
     const saved = await sessionsApi.saveCsvSchedule(session.id, plan.rows, plan.extra.length, session.revision);
     check();
-    const classes = verifySavedSchedule(plan, detail.instructors, saved);
+    let roster = detail.instructors;
+    if (saved.classes.some(cls => cls.requested_instructor_label)) {
+        const snapshot = await sessionsApi.current(session.id);
+        check();
+        const current = indexClasses(snapshot.classes);
+        if (snapshot.session.id !== session.id || snapshot.session.revision !== saved.revision ||
+            snapshot.access.mode !== "responsible" || saved.classes.some(row => {
+                const cls = current.get(normalizeEventId(row.code));
+                return !cls || cls.id !== row.id || cls.session_instructor_id !== row.session_instructor_id ||
+                    (cls.requested_instructor_label ?? "") !== (row.requested_instructor_label ?? "");
+            })) {
+            throw new Error("The schedule changed. Reload to verify the locked instructors.");
+        }
+        roster = snapshot.instructors;
+    }
+    const classes = verifySavedSchedule(plan, detail.instructors, saved, roster);
     if (saved.slot_ids.length) onSlots?.(saved.slot_ids);
     return { classes, revision: saved.revision, repairLessons: false };
 }
