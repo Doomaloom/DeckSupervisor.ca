@@ -1,5 +1,6 @@
 import { canonicalName } from "../../../shared/csv/importSelection";
 import { normalizeEventId } from "../../../shared/csv/localRosterCsv";
+import type { SchematicAssignment } from "../../../lib/serverApi";
 import type { ManagedClass, ManagedSession } from "../../../lib/api/sessions/managedReviews";
 import { formatSessionTimeRange } from "../../../shared/session/sessionLabels";
 import { getWeekdayLabel } from "../session-management/utils/swimmingSessions";
@@ -12,7 +13,8 @@ export type ReviewClass = ManagedClass & {
     time: string;
 };
 
-export type ReviewSession = Omit<ManagedSession, "classes"> & {
+export type ReviewSession = Omit<ManagedSession, "classes" | "assignments"> & {
+    assignments: SchematicAssignment[] | null;
     changed?: boolean;
     pool: string;
     name: string;
@@ -23,17 +25,24 @@ export type ReviewSession = Omit<ManagedSession, "classes"> & {
     classes: ReviewClass[];
 };
 
+export function instructorLabel(instructor?: ManagedSession["instructors"][number]) {
+    return instructor?.display_name.trim() || (instructor?.account_id ? "Linked instructor" : "Unassigned");
+}
+
 export function reviewSession(session: ManagedSession): ReviewSession {
     const staff = new Map(session.instructors.map(person => [person.id, person]));
+    const assignments = session.assignments?.map(({ instructorId, classIds = [], lane = 0, order = 0 }) =>
+        ({ instructorId, classIds, lane, order })) ?? null;
     // Unassigned and conflicting placements must never count towards a teacher.
     const placements = new Map<string, string | undefined>();
-    for (const placement of session.assignments ?? []) {
+    for (const placement of assignments ?? []) {
         for (const id of placement.classIds) {
             placements.set(id, placements.has(id) ? undefined : placement.instructorId);
         }
     }
     return {
         ...session,
+        assignments,
         pool: session.centre_name,
         day: getWeekdayLabel(session.weekday),
         name: session.supervisor?.trim() || "Supervisor unavailable",
@@ -41,12 +50,12 @@ export function reviewSession(session: ManagedSession): ReviewSession {
         time: formatSessionTimeRange(session.start_time.slice(0, 5), session.end_time.slice(0, 5)),
         term: [session.season, session.year].filter(Boolean).join(" ") || "No term",
         classes: session.classes.map(course => {
-            const placement = session.assignments ? placements.get(course.id) : course.session_instructor_id;
+            const placement = assignments ? placements.get(course.id) : course.session_instructor_id;
             const instructor = placement ? staff.get(placement) : undefined;
             return {
                 ...course,
                 time: formatSessionTimeRange(course.start_time.slice(0, 5), course.end_time.slice(0, 5)),
-                teacher: instructor?.display_name.trim() || (instructor?.account_id ? "Linked instructor" : "Unassigned"),
+                teacher: instructorLabel(instructor),
                 instructorId: instructor?.id ?? null,
                 count: course.levels === null ? null : Object.values(course.levels).reduce((n, v) => n + v, 0),
             };

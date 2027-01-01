@@ -19,7 +19,8 @@ export type ManagedSession = Pick<SwimmingSession,
     responsible: boolean;
     instructors: Pick<SwimmingSessionInstructor, "id" | "display_name" | "account_id" | "position">[];
     classes: ManagedClass[];
-    assignments: SchematicAssignment[] | null;
+    // Saved layouts allow empty columns with omitted fields.
+    assignments: Partial<SchematicAssignment>[] | null;
 };
 
 export function managedReviews(signal: AbortSignal) {

@@ -67,7 +67,11 @@ function Scope({ sessions, page, pending, refresh, refreshed }: {
         .sort((a, b) => a.weekday - b.weekday || a.pool.localeCompare(b.pool) || a.start_time.localeCompare(b.start_time)),
     [term, scope]);
     const changes = rows.filter(r => r.changed).length;
-    const row = rows.find(r => r.id === selection) ?? rows[0];
+    const selected = term.find(r => r.id === selection);
+    const row = rows.find(r => r.id === selection)
+        ?? rows.find(r => r.weekday === selected?.weekday && r.period === selected.period)
+        ?? rows.find(r => r.weekday === selected?.weekday)
+        ?? rows[0];
     const roster = page === "Rosters";
     const reset = () => { change({ ...all, term: terms.includes(scope.term) ? scope.term : terms[0] }); search(""); };
     function field(key: keyof typeof scope, title: string, options: string[], placeholder?: string, labels?: Map<string,string>) {

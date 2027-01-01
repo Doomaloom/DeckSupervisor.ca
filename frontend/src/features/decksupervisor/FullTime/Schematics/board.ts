@@ -3,7 +3,7 @@ import { SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import type { Course } from "../../Schematic/types";
 import { buildColumns } from "../../Schematic/utils/courses";
 import { findInstructorOverlaps } from "../../Schematic/utils/sessionLayout";
-import type { ReviewClass, ReviewSession } from "../reviews";
+import { instructorLabel, type ReviewClass, type ReviewSession } from "../reviews";
 
 function boardCourse(course: ReviewClass): Course {
     const startTime = course.start_time.slice(0, 5);
@@ -20,7 +20,7 @@ function boardCourse(course: ReviewClass): Course {
 export function reviewBoard(row: ReviewSession) {
     const columns: Course[][] = [];
     const instructorIds: (string | null)[] = [];
-    const staff = new Map(row.instructors.map(i => [i.id, i.display_name.trim()]));
+    const staff = new Map(row.instructors.map(i => [i.id, instructorLabel(i)]));
     const remaining = new Map(row.classes.map(c => [c.id, c]));
     const times = [row.start_time.slice(0, 5), row.end_time.slice(0, 5)];
 

@@ -36,6 +36,20 @@ it("inspects saved placements, including omitted classes, with no editing contro
     fireEvent.click(screen.getByText("Close roster a"));
 });
 
+it("keeps an empty instructor column and labels the linked instructor on the populated column", () => {
+    const row = reviewSession({
+        ...session,
+        instructors: [...session.instructors, { id: "j", display_name: " ", account_id: "linked", position: 2 }],
+        assignments: [{ instructorId: "m" }, { instructorId: "j", classIds: ["a"], order: 1 }],
+    });
+    expect(row.classes[0].teacher).toBe("Linked instructor");
+    render(<Schematics row={row} />);
+    expect(screen.getByText("Mina")).toBeVisible();
+    expect(screen.getByText("Linked instructor")).toBeVisible();
+    expect(screen.getByText("1 unassigned")).toBeVisible();
+    expect(screen.getByRole("button", { name: /K0 0 of 6/ })).toBeVisible();
+});
+
 it("keeps simultaneous roster classes visible and clears dialogs when the shift changes", () => {
     const { rerender } = render(<Schematics row={reviewSession({ ...session, assignments: null })} />);
     expect(screen.getByText(/Missing schematic/)).toBeTruthy();
