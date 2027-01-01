@@ -38,7 +38,7 @@ function RequestsPage() {
                     {model.analysis && (
                         <span className="ml-auto text-sm">
                             {model.analysis.matchedDayEntries} matched · {model.analysis.unmatched.length}{" "}
-                            need review
+                            unmatched or ambiguous
                         </span>
                     )}
                 </nav>
