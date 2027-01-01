@@ -1,0 +1,72 @@
+.request-review :is(input[type="search"], select) {
+    max-width: 100%;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 35%, transparent);
+    border-radius: 0.75rem;
+    background: var(--color-bg);
+}
+.request-review :is(td, th) {
+    padding: 0.55rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-secondary) 20%, transparent);
+}
+.request-review td:last-child {
+    text-align: right;
+}
+.request-review button:disabled:not(.review-course) {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.review-course {
+    position: absolute;
+    inset-inline: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    padding-top: 0.125rem;
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 50%, transparent);
+    overflow: auto;
+    line-height: 1.15;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+.review-course > * {
+    flex-shrink: 0;
+}
+.review-course:is([aria-current="true"], :focus-visible, :enabled:hover) {
+    outline: 3px solid var(--color-primary);
+    outline-offset: -3px;
+}
+.request-dialog {
+    margin: auto;
+    width: min(62rem, 95vw);
+    max-height: 90dvh;
+    color: inherit;
+}
+.request-dialog::backdrop {
+    background: rgb(8 30 54 / 0.5);
+}
+.request-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: 0.75rem;
+}
+@media (max-width: 680px) {
+    .request-review section > table :is(tbody, th),
+    .request-review section > table {
+        display: block;
+    }
+    .request-review section > table tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+    }
+    .request-review section > table :is(th, td:last-child) {
+        grid-column: 1/-1;
+    }
+    .request-review section > table td:last-child button {
+        width: 100%;
+    }
+}

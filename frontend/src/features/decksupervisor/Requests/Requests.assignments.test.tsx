@@ -79,6 +79,45 @@ describe("Requests local matching & scoped assignments", () => {
         });
     });
 
+    it("reviews a tie locally, confirms one class, and reopens its lock", async () => {
+        const user=userEvent.setup();
+        vi.spyOn(window,"confirm").mockReturnValue(true);
+        vi.mocked(requestAssignmentsApi.create).mockResolvedValue({assignment:{
+            id:"new-lock",program_id:SWIMMING,centre_id:CENTRE_ID,event_id:"101",term:"Fall 2026",instructor_label:"Alex",
+        }});
+        vi.mocked(requestAssignmentsApi.remove).mockResolvedValue(undefined);
+        render(<Requests/>);
+        const files=document.querySelectorAll('input[type="file"]');
+        await user.upload(files[0] as HTMLInputElement,new File([[
+            "First Name,Last Name,Instructor Requested,Day Of Week",
+            "Alice,Smith,Alex,Saturday","Bob,Jones,Alex,Saturday","Missing,Swimmer,Pat,Saturday",
+        ].join("\n")],"requests.csv",{type:"text/csv"}));
+        await user.upload(files[1] as HTMLInputElement,new File([[
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Loafer\'s Lake,"Smith, Alice"',
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Loafer\'s Lake,"Davis, Kelly"',
+            '102,Swimmer 2,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Loafer\'s Lake,"Jones, Bob"',
+        ].join("\n")],"roster.csv",{type:"text/csv"}));
+        await screen.findByText(/Loaded 2 classes locally/);
+        await user.click(screen.getByRole("button",{name:"Build Summary"}));
+        expect(screen.getByRole("button",{name:"Auto Assign Missing"})).toBeDisabled();
+        expect(screen.getByText(/Unmatched or ambiguous requests/)).toBeVisible();
+        await user.click(screen.getByRole("button",{name:/View Swimmer 1 101/}));
+        await user.click(screen.getByRole("button",{name:/Swimmer 1 101 Alex double-booked/}));
+        expect(screen.getByText("Kelly Davis")).toBeVisible();
+        await user.click(screen.getAllByRole("radio",{name:/Alex/})[0]);
+        await user.click(screen.getByRole("button",{name:"Save for confirmation"}));
+        expect(requestAssignmentsApi.create).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button",{name:/Swimmer 1 101 Alex double-booked/}));
+        await user.click(screen.getByRole("button",{name:"Confirm and lock"}));
+        expect(await screen.findByText(/Confirmed and locked 1/)).toBeVisible();
+        expect(requestAssignmentsApi.create).toHaveBeenCalledTimes(1);
+        await user.click(screen.getByRole("button",{name:/Swimmer 1 101 Confirmed/}));
+        await user.click(screen.getByRole("button",{name:"Reopen"}));
+        expect(requestAssignmentsApi.remove).toHaveBeenCalledWith("new-lock");
+        vi.restoreAllMocks();
+    });
+
     it("parses roster CSV locally without /api/analyzeCSV and creates scoped request assignments", async () => {
         const user = userEvent.setup();
         vi.mocked(requestAssignmentsApi.create).mockResolvedValue({
@@ -136,6 +175,7 @@ describe("Requests local matching & scoped assignments", () => {
                 event_id: "101",
                 term: "Fall 2026",
                 instructor_label: "Coach Alex",
+                weekday: 6, start_time: "09:00", end_time: "09:30",
             })
         );
         expect(requestAssignmentsApi.create).toHaveBeenCalledTimes(1);

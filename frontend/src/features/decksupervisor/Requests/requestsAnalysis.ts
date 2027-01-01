@@ -95,16 +95,26 @@ export function analyzeInstructorRequests(
                 return;
             }
 
+            if (matches.length > 1) {
+                unmatched.push({
+                    request,
+                    requestedDay,
+                    reason: "Ambiguous swimmer match: " + matches.map(c => c.code + " at " + c.location + " " + c.time).join(", "),
+                });
+                return;
+            }
+
             const dayClasses = daySummaries.get(requestedDay) ?? new Map();
             matches.forEach((classRoster) => {
-                const summary = dayClasses.get(classRoster.code) ??
+                const classKey = JSON.stringify([classRoster.sessionKey, classRoster.location, classRoster.code, classRoster.time]);
+                const summary = dayClasses.get(classKey) ??
                     { roster: classRoster, matches: [] };
                 summary.matches.push({
                     request,
                     requestedDay,
                     classRoster,
                 });
-                dayClasses.set(classRoster.code, summary);
+                dayClasses.set(classKey, summary);
                 matchedStudentKeys.add(
                     `${requestedDay}::${request.normalizedName}`,
                 );
@@ -164,6 +174,7 @@ export function analyzeInstructorRequests(
         }));
 
     return {
+        matches: [...daySummaries.values()].flatMap(classes => [...classes.values()].flatMap(entry => entry.matches)),
         totalRequests: requestRows.length,
         totalDayEntries,
         matchedDayEntries: totalDayEntries -

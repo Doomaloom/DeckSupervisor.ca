@@ -8,17 +8,16 @@ export default function RequestsUpload({ model }: Props) {
         isLoading,
         handleRequestsUpload,
         handleRosterUpload,
-        status,
-        error,
+
     } = model;
-    return (<section className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
+    return (<section className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
-                    Import Files
+                    Local CSV matching
                 </p>
                 <h3 className="mt-2 text-lg font-semibold">
-                    Two-file workflow
+                    Match swimmer requests to registrations
                 </h3>
                 <p className="mt-2 max-w-2xl text-sm text-secondary/70">
                     The requests file needs first name, last name,
@@ -96,19 +95,5 @@ export default function RequestsUpload({ model }: Props) {
             </label>
         </div>
 
-        {status
-            ? (
-                <p className="mt-4 text-sm font-semibold text-secondary/80">
-                    {status}
-                </p>
-            )
-            : null}
-        {error
-            ? (
-                <div className="mt-4 rounded-card border-2 border-danger/40 bg-danger/10 p-4 text-sm font-semibold text-danger">
-                    {error}
-                </div>
-            )
-            : null}
     </section>);
 }

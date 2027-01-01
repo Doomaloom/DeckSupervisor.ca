@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { useRequestsLogic } from "../Requests.logic";
 
 type Props = Pick<
@@ -13,6 +14,8 @@ export default function SavedAssignments({
     handleEditAssignment,
     handleDeleteAssignment,
 }: Props) {
+    const [query,search] = useState("");
+    const visible = assignments.filter(a=>[a.eventId,a.term,a.location,a.instructor].some(v=>v.toLowerCase().includes(query.trim().toLowerCase())));
     return (
         <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -27,13 +30,14 @@ export default function SavedAssignments({
                 </p>
             </div>
 
+            <input type="search" className="mt-3 w-full rounded-xl border border-secondary/30 bg-bg p-2" aria-label="Search saved assignments" placeholder="Search event, instructor, location or term" value={query} onChange={e=>search(e.target.value)} />
             {assignmentsLoading ? (
                 <p className="mt-4 text-sm text-secondary/70">Loading assignments...</p>
             ) : assignments.length === 0 ? (
                 <p className="mt-4 text-sm text-secondary/70">
-                    No saved assignments yet. Add one manually or use the add button from the summary tab.
+                    No saved assignments yet.
                 </p>
-            ) : (
+            ) : !visible.length ? <p>No matching assignments.</p> : (
                 <div className="mt-5 overflow-hidden rounded-2xl border border-secondary/20 max-lg:overflow-x-auto">
                     <table className="min-w-full border-collapse text-left text-sm max-sm:block">
                         <thead className="bg-bg max-sm:hidden">
@@ -46,7 +50,7 @@ export default function SavedAssignments({
                             </tr>
                         </thead>
                         <tbody className="max-sm:block">
-                            {assignments.map((assignment) => (
+                            {visible.map((assignment) => (
                                 <tr
                                     key={assignment.id}
                                     className="border-t border-secondary/15 max-sm:block max-sm:py-2 max-sm:first:border-t-0"

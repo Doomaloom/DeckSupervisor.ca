@@ -22,12 +22,13 @@ import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/
 
 import type { RequestAssignment } from "../../../types/app";
 
-import { assignmentIssues, mapAssignment, saveMissingAssignments } from "./assignmentSaves";
+import { reviewClasses, comparisons, candidate } from "./review";
+import { type Candidate, assignmentIssues, mapAssignment, saveMissingAssignments } from "./assignmentSaves";
 import { analyzeInstructorRequests, parseRequestsCsv } from "./requestsAnalysis";
 
 import type { RequestsAnalysisResult } from "./requestsAnalysisTypes";
 
-import { buildAssignmentKey, buildRosterClassKey, sortAssignments } from "./utils/assignmentKeys";
+import { buildAssignmentKey, sortAssignments } from "./utils/assignmentKeys";
 
 import {
     type AssignmentDraft,
@@ -117,6 +118,7 @@ export function useRequestsLogic() {
         setRequestsFile(null);
         setRosterFile(null);
         setAnalysis(null);
+        setAssignmentDraft(emptyAssignmentDraft);
         setStatus("");
         setError("");
     }
@@ -191,65 +193,11 @@ export function useRequestsLogic() {
         };
     }, [generation, scopeOf, centreFilter, verified, user?.id]);
 
-    const availableDays = useMemo(
-        () => analysis?.days.map((entry) => entry.day) ?? [],
-        [analysis],
+    const classes = useMemo(
+        () => analysis && rosterFile ? reviewClasses(rosterFile, analysis.matches, assignments) : [],
+        [analysis, rosterFile, assignments],
     );
-    const autoAssignmentCandidates = useMemo(() => {
-        if (!analysis || !rosterFile) {
-            return [];
-        }
-
-        const existingKeys = new Set(
-            assignments.map((assignment) =>
-                buildAssignmentKey(
-                    assignment.eventId,
-                    assignment.term,
-                    assignment.location,
-                )
-            ),
-        );
-
-        return analysis.days.flatMap((dayGroup) =>
-            dayGroup.classes.flatMap((classSummary) => {
-                const instructor =
-                    classSummary.instructorCounts[0]?.instructor?.trim() ?? "";
-                const location = classSummary.location.trim();
-                const term = rosterFile
-                    .classTerms[
-                    buildRosterClassKey(
-                        dayGroup.day,
-                        classSummary.eventId,
-                        classSummary.location,
-                    )
-                ] ??
-                    rosterFile.defaultTerm ??
-                    "";
-                if (
-                    !classSummary.eventId.trim() || !instructor || !location ||
-                    !term.trim()
-                ) {
-                    return [];
-                }
-                const key = buildAssignmentKey(
-                    classSummary.eventId,
-                    term,
-                    location,
-                );
-                if (existingKeys.has(key)) {
-                    return [];
-                }
-                existingKeys.add(key);
-                return [{
-                    eventId: classSummary.eventId.trim(),
-                    term: term.trim(),
-                    location,
-                    instructor,
-                }];
-            })
-        );
-    }, [analysis, assignments, rosterFile]);
-
+    const groups = useMemo(() => comparisons(classes), [classes]);
     const handleRequestsUpload = async (file: File | null) => {
         if (!file) {
             return;
@@ -371,51 +319,6 @@ export function useRequestsLogic() {
         setActiveTab("assignments");
     };
 
-    const handleAddFromSummary = (
-        day: string,
-        classSummary: RequestsAnalysisResult["days"][number]["classes"][number],
-    ) => {
-        const key = buildRosterClassKey(
-            day,
-            classSummary.eventId,
-            classSummary.location,
-        );
-        const term = rosterFile?.classTerms[key] ?? rosterFile?.defaultTerm ??
-            "";
-        const existing = assignments.find(
-            (assignment) =>
-                assignment.eventId === classSummary.eventId &&
-                assignment.location === classSummary.location &&
-                assignment.term === term,
-        );
-        const topInstructor = classSummary.instructorCounts[0]?.instructor ??
-            "";
-
-        beginAssignmentDraft(
-            existing
-                ? {
-                    id: existing.id,
-                    eventId: existing.eventId,
-                    term: existing.term,
-                    location: existing.location,
-                    instructor: existing.instructor,
-                }
-                : {
-                    id: "",
-                    eventId: classSummary.eventId,
-                    term,
-                    location: classSummary.location,
-                    instructor: topInstructor,
-                },
-        );
-        setStatus(
-            existing
-                ? "Loaded existing assignment for editing."
-                : "Assignment draft created from summary.",
-        );
-        setError("");
-    };
-
     const handleEditAssignment = (assignment: RequestAssignment) => {
         beginAssignmentDraft({
             id: assignment.id,
@@ -460,7 +363,8 @@ export function useRequestsLogic() {
         setAssignmentSaving(true);
         const startedGeneration = generationRef.current;
         try {
-            const fields = { event_id: eventId, term, instructor_label: instructor };
+            const course = classes.find(c=>c.key===buildAssignmentKey(eventId,term,location));
+            const fields = { event_id: eventId, term, instructor_label: instructor, ...(course && candidate(course,instructor).schedule) };
             let response;
             if (assignmentDraft.id) {
                 response = await requestAssignmentsApi.update(assignmentDraft.id, fields);
@@ -513,14 +417,14 @@ export function useRequestsLogic() {
         }
     };
 
-    const handleDeleteAssignment = async (assignment: RequestAssignment) => {
+    const handleDeleteAssignment = async (assignment: RequestAssignment, reopen = false) => {
         if (!canEditAssignments) {
             setError("You do not have permission to delete request assignments.");
             return;
         }
         if (
             !confirm(
-                `Delete assignment for ${assignment.eventId} (${assignment.term})?`,
+                reopen ? `Reopen ${assignment.eventId} and remove the supervisor lock for ${assignment.instructor}?` : `Delete assignment for ${assignment.eventId} (${assignment.term})?`,
             )
         ) {
             return;
@@ -540,7 +444,7 @@ export function useRequestsLogic() {
             if (assignmentDraft.id === assignment.id) {
                 resetAssignmentDraft();
             }
-            setStatus("Assignment deleted.");
+            setStatus(reopen ? "Assignment reopened. Review before locking again." : "Assignment deleted.");
         } catch (deleteError) {
             if (startedGeneration !== generationRef.current) {
                 return;
@@ -558,12 +462,12 @@ export function useRequestsLogic() {
         }
     };
 
-    const handleAutoAssignMissing = async () => {
+    const saveChoices = async (selected: Candidate[], automatic = false) => {
         if (!canEditAssignments) {
             setError("You do not have permission to save request assignments.");
             return;
         }
-        if (autoAssignmentCandidates.length === 0) {
+        if (selected.length === 0) {
             setStatus(
                 "No missing assignments were found in the current summary.",
             );
@@ -582,7 +486,7 @@ export function useRequestsLogic() {
         setAssignmentSaving(true);
         try {
             const result = await saveMissingAssignments(
-                autoAssignmentCandidates,
+                selected,
                 centres,
                 active,
             );
@@ -592,8 +496,8 @@ export function useRequestsLogic() {
                 setAssignments(current => sortAssignments([...current, ...created]));
             }
             setError(assignmentIssues(skipped, failures));
-            const count = `${created.length} missing assignment${created.length === 1 ? "" : "s"}`;
-            setStatus(`Saved ${count}${failures.length ? "" : " automatically"}.`);
+            const count = `${created.length} assignment${created.length === 1 ? "" : "s"}`;
+            setStatus(`Confirmed and locked ${count}${automatic ? " automatically" : ""}.`);
         } finally {
             if (active()) {
                 pendingAutoSave.current = null;
@@ -617,11 +521,12 @@ export function useRequestsLogic() {
         status,
         error,
         analysis,
-        autoAssignmentCandidates,
-        handleAutoAssignMissing,
+
+        saveChoices,
+        classes,
+        groups,
         assignmentSaving,
-        availableDays,
-        handleAddFromSummary,
+
         handleSaveAssignment,
         assignmentDraft,
         setAssignmentDraft,

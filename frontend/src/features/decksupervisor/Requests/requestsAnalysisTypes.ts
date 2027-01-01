@@ -45,6 +45,7 @@ type DayRequestSummary = {
 };
 
 export type RequestsAnalysisResult = {
+    matches: RequestMatch[];
     totalRequests: number;
     totalDayEntries: number;
     matchedDayEntries: number;

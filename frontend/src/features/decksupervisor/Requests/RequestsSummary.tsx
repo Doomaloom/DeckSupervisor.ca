@@ -1,86 +1,276 @@
-import type { useRequestsLogic } from "./Requests.logic";
-import RequestsDaySummary from "./RequestsDaySummary/RequestsDaySummary.component";
+import { useMemo, useState } from "react";
+import { tabButtonClass, type useRequestsLogic } from "./Requests.logic";
 import RequestsUnmatched from "./RequestsUnmatched/RequestsUnmatched.component";
 import { formatDayLabel } from "./utils/assignmentKeys";
+import { candidate, overlap, type ReviewClass, type Comparison } from "./review";
+import { ReviewBoard } from "./ReviewBoard";
+import { ReviewDialog } from "./ReviewDialog";
+import "./requests.css";
 
-type Props = { model: ReturnType<typeof useRequestsLogic> };
+type Model = ReturnType<typeof useRequestsLogic>;
+type Props = {
+    board: boolean;
+    showBoard: (value: boolean) => void;
+    model: Model & { analysis: NonNullable<Model["analysis"]> };
+};
 
-export default function RequestsSummary({ model }: Props) {
-    const { analysis, autoAssignmentCandidates, handleAutoAssignMissing, assignmentSaving, availableDays } =
-        model;
-    if (!analysis) {
-        return (
-            <div className="rounded-card border-2 border-secondary/20 bg-bg p-6 text-secondary">
-                Upload both CSV files, then build the summary to review request counts by class.
-            </div>
-        );
+export default function RequestsSummary({ model, board, showBoard }: Props) {
+    const { classes, groups, analysis, assignmentSaving, assignmentsLoading, canEditAssignments } = model;
+    const [focus, setFocus] = useState<ReviewClass>();
+    const [opened, open] = useState<ReviewClass>();
+    const [drafts, setDrafts] = useState(new Map<string, string>());
+    const tasks = useMemo(
+        () =>
+            groups.map((group) => {
+                const choices = new Map(group.choices);
+                const ties = new Set(group.ties);
+                for (const c of group.classes) {
+                    if (c.saved || !drafts.has(c.key)) continue;
+                    const draft = drafts.get(c.key);
+                    // An editor change can lock a teacher while a local choice is waiting.
+                    if (
+                        draft &&
+                        group.classes.some((other) => other.saved?.instructor === draft && overlap(c, other))
+                    ) {
+                        choices.delete(c);
+                        continue;
+                    }
+                    if (draft) choices.set(c, draft);
+                    else choices.delete(c);
+                    ties.delete(c);
+                }
+                return { ...group, choices, ties };
+            }),
+        [groups, drafts],
+    );
+    const byClass = useMemo(
+        () => new Map(tasks.flatMap((t) => t.classes.map((c) => [c, t] as const))),
+        [tasks],
+    );
+    const selected = opened && byClass.get(opened);
+    const disabled = assignmentSaving || assignmentsLoading || !canEditAssignments;
+    function jump(c: ReviewClass) {
+        setFocus(c);
+        showBoard(true);
     }
-    const summary = { ...model, analysis };
-    const counts = [
-        ["Rows", analysis.totalRequests, "Request rows loaded from the requests CSV."],
-        [
-            "Day Entries",
-            analysis.totalDayEntries,
-            "Expanded request entries after splitting multi-day values.",
-        ],
-        ["Matched", analysis.matchedDayEntries, "Request/day entries that mapped to at least one class."],
-        ["Unmatched", analysis.unmatched.length, "Rows needing cleanup or manual review."],
-        [
-            "Days",
-            analysis.days.length,
-            availableDays.length > 0 ? availableDays.map(formatDayLabel).join(", ") : "No matched days",
-        ],
-    ] as const;
-
+    function save(task: Comparison, choices: Comparison["choices"]) {
+        const next = new Map(drafts);
+        for (const c of task.classes) if (!c.saved) next.set(c.key, choices.get(c) ?? "");
+        setDrafts(next);
+        open(undefined);
+    }
+    const missing = tasks.flatMap((t) =>
+        t.ties.size ? [] : [...t.choices].filter(([c]) => !c.saved).map(([c, name]) => candidate(c, name)),
+    );
+    const unique = [
+        ...new Map(missing.map((v) => [JSON.stringify([v.eventId, v.term, v.location]), v])).values(),
+    ];
     return (
-        <>
-            <section className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
-                            Assignment Automation
-                        </p>
-                        <h3 className="mt-2 text-lg font-semibold">Auto-save missing assignments</h3>
-                        <p className="mt-2 text-sm text-secondary/70">
-                            Save every matched class to the assignments table using its top requested
-                            instructor, while skipping rows that already exist.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <p className="text-sm font-semibold text-secondary/70">
-                            {autoAssignmentCandidates.length} missing assignment
-                            {autoAssignmentCandidates.length === 1 ? "" : "s"}
-                        </p>
-                        <button
-                            type="button"
-                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
-                            onClick={() => void handleAutoAssignMissing()}
-                            disabled={assignmentSaving || autoAssignmentCandidates.length === 0}
-                        >
-                            {assignmentSaving ? "Saving..." : "Auto Assign Missing"}
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                {counts.map(([label, count, detail]) => (
-                    <div
-                        key={label}
-                        className="rounded-card border-2 border-secondary/20 bg-accent p-5 text-secondary shadow-md"
+        <div className="request-review flex flex-col gap-4">
+            <div hidden={board}>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <p>
+                        {unique.length} missing assignments. Auto assign locks recommendations and saved
+                        choices, skipping ties and existing locks.
+                    </p>
+                    <button
+                        className={tabButtonClass(false)}
+                        disabled={disabled || !unique.length}
+                        onClick={() => void model.saveChoices(unique, true)}
                     >
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
-                            {label}
-                        </p>
-                        <p className="mt-3 text-3xl font-semibold">{count}</p>
-                        <p className="mt-2 text-sm text-secondary/70">{detail}</p>
-                    </div>
-                ))}
-            </section>
+                        Auto Assign Missing
+                    </button>
+                </div>
+                {!!analysis.unmatched.length && (
+                    <details className="mb-3">
+                        <summary className="cursor-pointer py-2 font-semibold">
+                            Unmatched or ambiguous requests ({analysis.unmatched.length})
+                        </summary>
+                        <RequestsUnmatched model={model} />
+                    </details>
+                )}
+                <InlineRequests {...{ classes, byClass, jump }} />
+            </div>
+            {board && (
+                <ReviewBoard
+                    {...{ classes, byClass, open }}
+                    focus={focus && classes.find((c) => c.key === focus.key && c.day === focus.day)}
+                    disabled={disabled}
+                    confirmBatch={(choices) =>
+                        void model.saveChoices([...choices].map(([c, name]) => candidate(c, name)))
+                    }
+                    clearFocus={() => setFocus(undefined)}
+                />
+            )}
+            {opened && selected && (
+                <ReviewDialog
+                    task={selected}
+                    source={opened}
+                    disabled={disabled}
+                    close={() => open(undefined)}
+                    save={(choices) => save(selected, choices)}
+                    confirmChoices={(choices) => {
+                        save(selected, choices);
+                        void model.saveChoices(
+                            [...choices].filter(([c]) => !c.saved).map(([c, name]) => candidate(c, name)),
+                        );
+                    }}
+                    reopen={(c) => {
+                        if (c.saved) {
+                            open(undefined);
+                            void model.handleDeleteAssignment(c.saved, true);
+                        }
+                    }}
+                />
+            )}
+        </div>
+    );
+}
 
-            <RequestsDaySummary model={summary} />
-
-            <RequestsUnmatched model={summary} />
-        </>
+function InlineRequests({
+    classes,
+    byClass,
+    jump,
+}: {
+    classes: ReviewClass[];
+    byClass: Map<ReviewClass, Comparison>;
+    jump: (c: ReviewClass) => void;
+}) {
+    const [query, search] = useState("");
+    const [pool, filter] = useState("");
+    const [teacher, choose] = useState("");
+    const groups = new Map<string, Map<string, ReviewClass[]>>();
+    const needle = query.toLowerCase().trim();
+    for (const c of classes) {
+        if (pool && c.roster.location !== pool) continue;
+        for (const name of c.votes.keys()) {
+            if (
+                ![
+                    name,
+                    c.roster.serviceName,
+                    c.roster.code,
+                    c.roster.location,
+                    ...c.matches
+                        .filter((m) => m.request.requestedInstructor.toLowerCase() === name.toLowerCase())
+                        .map((m) => m.request.fullName),
+                ].some((v) => v.toLowerCase().includes(needle))
+            )
+                continue;
+            const days = groups.get(name) ?? new Map<string, ReviewClass[]>();
+            days.set(c.day, [...(days.get(c.day) ?? []), c]);
+            groups.set(name, days);
+        }
+    }
+    const names = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    const current = groups.has(teacher) ? teacher : names[0];
+    return (
+        <section className="rounded-card border border-secondary/20 bg-accent p-3">
+            <div className="mb-3 flex flex-wrap gap-2">
+                <input
+                    type="search"
+                    aria-label="Search requests"
+                    placeholder="Instructor, swimmer or class"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                />
+                <select aria-label="Filter location" value={pool} onChange={(e) => filter(e.target.value)}>
+                    <option value="">All locations</option>
+                    {[...new Set(classes.map((c) => c.roster.location))].map((p) => (
+                        <option key={p}>{p}</option>
+                    ))}
+                </select>
+                {current && (
+                    <label>
+                        Instructor{" "}
+                        <select value={current} onChange={(e) => choose(e.target.value)}>
+                            {names.map((n) => (
+                                <option key={n} value={n}>
+                                    {n} ·{" "}
+                                    {[...groups.get(n)!.values()]
+                                        .flat()
+                                        .reduce((count, c) => count + c.votes.get(n)!, 0)}{" "}
+                                    requests
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+            </div>
+            {!current ? (
+                <p>No matching requests.</p>
+            ) : (
+                <table key={current} className="w-full text-left text-sm">
+                    {[...groups.get(current)!].map(([day, items]) => (
+                        <tbody key={day}>
+                            <tr>
+                                <th scope="rowgroup" colSpan={5} className="bg-bg">
+                                    {formatDayLabel(day)}
+                                </th>
+                            </tr>
+                            {items.map((c) => {
+                                const task = byClass.get(c)!;
+                                const who = task.choices.get(c);
+                                const count = c.votes.get(current)!;
+                                return (
+                                    <tr key={c.key}>
+                                        <td>
+                                            {c.roster.time}
+                                            <div>
+                                                {c.roster.location} · {c.term}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <strong>{c.roster.serviceName}</strong>
+                                            <div>#{c.roster.code}</div>
+                                        </td>
+                                        <td>
+                                            <details>
+                                                <summary className="cursor-pointer py-2">
+                                                    {count} request{count === 1 ? "" : "s"}
+                                                </summary>
+                                                {c.matches
+                                                    .filter(
+                                                        (m) =>
+                                                            m.request.requestedInstructor.toLowerCase() ===
+                                                            current.toLowerCase(),
+                                                    )
+                                                    .map((m) => m.request.fullName)
+                                                    .join(", ")}
+                                            </details>
+                                        </td>
+                                        <td>
+                                            {c.saved
+                                                ? "Confirmed · " + who
+                                                : task.ties.has(c)
+                                                  ? "Tie · choose"
+                                                  : who === current
+                                                    ? "Waiting confirmation"
+                                                    : who
+                                                      ? "Alternative · " + who + " selected"
+                                                      : "Open"}
+                                        </td>
+                                        <td>
+                                            <button
+                                                className={tabButtonClass(false)}
+                                                aria-label={
+                                                    "View " +
+                                                    c.roster.serviceName +
+                                                    " " +
+                                                    c.roster.code +
+                                                    " on board"
+                                                }
+                                                onClick={() => jump(c)}
+                                            >
+                                                View class
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    ))}
+                </table>
+            )}
+        </section>
     );
 }

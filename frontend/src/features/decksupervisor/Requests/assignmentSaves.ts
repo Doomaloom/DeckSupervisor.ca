@@ -7,7 +7,7 @@ import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import type { RequestAssignment } from "../../../types/app";
 import type { AssignmentDraft } from "./requestsTypes";
 
-type Candidate = Omit<AssignmentDraft, "id">;
+export type Candidate = Omit<AssignmentDraft, "id"> & { schedule?: { weekday:number; start_time:string; end_time:string } };
 type CentreIndex = {
     ids: Map<string, string | null>;
     names: Map<string, string>;
@@ -61,6 +61,7 @@ export async function saveMissingAssignments(
                 event_id: candidate.eventId,
                 term: candidate.term,
                 instructor_label: candidate.instructor,
+                ...candidate.schedule,
             },
         });
     }
