@@ -41,6 +41,30 @@ it("drops additions for a cancellation, waitlist, class change or new official b
     }
 });
 
+it.each([true, false])("retires a duplicate manual ID only on a shared CSV save (shared=%s)", async shared => {
+    vi.spyOn(enrolmentsApi, "resolveBatch").mockResolvedValue({
+        classes: [{ class_id: "class", revision: shared ? 8 : null, enrolment_ids: ["original", "official"] }],
+        revisions: { class: "proof" },
+    });
+    const change = vi.spyOn(enrolmentsApi, "changeFamilyMember").mockResolvedValue({ revision: 10, level: null });
+    const workspace = {
+        listRosterHandles: async () => [{ workId: "session" }],
+        loadRoster: async () => ({ sessionId: "session", updatedAt: 1, students: [original, member] }),
+        putRoster: vi.fn(),
+    };
+    const saved = await commitCsvImport({
+        sessionId: "session", shared, check: vi.fn(),
+        rosters: [{ ...roster, students: [...roster.students, { ...roster.students[0], name: "Pat King" }] }],
+        apply: async () => ({ classes: [{ code: "101", id: "class" }], revision: 2 }),
+    } as never, workspace as never);
+    expect(saved.students.map(s => s.id)).toEqual(["original", "official"]);
+    if (shared) {
+        expect(change).toHaveBeenCalledExactlyOnceWith("class", 9, {
+            bookingId: "original", enrolmentId: "sibling", add: false,
+        });
+    } else expect(change).not.toHaveBeenCalled();
+});
+
 it("retains guest additions for the same booking with the current instructor", () => {
     const guest = makeFamilyMember(booking, "Pat King", "Splash 2A", "guest");
     expect(retainFamilyMembers([{ ...booking, instructor: "Sam" }], [guest])[1]).toMatchObject({

@@ -138,7 +138,26 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
             const previous = await options.previousMembers();
             assertCurrent();
             for (const row of rows) {
-                row.students = retainFamilyMembers(row.students, previous.filter(member => member.class_id === row.id));
+                const registered: RosterStudent[] = [];
+                row.students = retainFamilyMembers(row.students, previous.filter(member => member.class_id === row.id),
+                    member => registered.push(member));
+                if (matchOnly || !registered.length) continue;
+
+                // Only the device can recognize a new CSV row with the same
+                // name as an addition. Retire its manual ID, using the exact
+                // revision written by this import to guard intervening edits.
+                const before = response.classes.find(c => c.class_id === row.id)?.revision;
+                if (before == null) throw new Error("Missing roster revision.");
+                let revision = before + 1;
+                for (const member of registered) {
+                    if (!member.booking_id || !member.enrolment_id) continue;
+                    assertCurrent();
+                    const receipt = await enrolmentsApi.changeFamilyMember(row.id, revision, {
+                        bookingId: member.booking_id, enrolmentId: member.enrolment_id, add: false,
+                    });
+                    assertCurrent();
+                    revision = receipt.revision;
+                }
             }
         }
         const students = rows.flatMap(row => row.students);

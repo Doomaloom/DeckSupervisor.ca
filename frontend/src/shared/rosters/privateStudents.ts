@@ -15,7 +15,8 @@ export function makeFamilyMember(original: PrivateStudent, name: string, level: 
 
 // The CSV remains authoritative for the booking and its schedule. Only carry
 // additions attached to a still-booked swimmer in this exact private class.
-export function retainFamilyMembers(imported: PrivateStudent[], previous: PrivateStudent[]) {
+export function retainFamilyMembers(imported: PrivateStudent[], previous: PrivateStudent[],
+    onRegistered?: (member: PrivateStudent) => void) {
     const additions = previous.filter(s => s.manual && s.booking_id);
     if (!additions.length) return imported;
     const booked = new Map(imported.filter(s => !s.waitlist && isPrivateLesson(s.service_name))
@@ -25,7 +26,13 @@ export function retainFamilyMembers(imported: PrivateStudent[], previous: Privat
     for (const member of additions) {
         const original = booked.get(member.booking_id!);
         if (!original || original.class_id !== member.class_id || original.code !== member.code) continue;
-        if (rows.some(s => s.code === original.code && clean(s.name) === clean(member.name))) continue;
+        const duplicate = rows.find(s => s.code === original.code && clean(s.name) === clean(member.name));
+        if (duplicate) {
+            if (!duplicate.manual && duplicate.enrolment_id && duplicate.enrolment_id !== member.enrolment_id) {
+                onRegistered?.(member);
+            }
+            continue;
+        }
         rows.push({
             ...makeFamilyMember(original, member.name, member.level, member.id),
             enrolment_id: member.enrolment_id, match_key: member.match_key,
