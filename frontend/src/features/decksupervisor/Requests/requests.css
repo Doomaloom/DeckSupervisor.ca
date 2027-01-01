@@ -70,3 +70,26 @@
         width: 100%;
     }
 }
+.request-dialog:has(.request-cards)[open] {
+    display: flex;
+    flex-direction: column;
+    max-height: 94dvh;
+}
+.request-dialog .request-cards {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.request-dialog fieldset label:has(:enabled) {
+    cursor: pointer;
+}
+.request-dialog fieldset label:has(:checked) {
+    border-color: var(--color-secondary);
+    font-weight: 500;
+}
+.request-dialog footer button:disabled {
+    opacity: 0.55;
+}
+@media (max-height: 540px) {
+    .request-dialog:has(.request-cards)[open] { display: block; }
+    .request-dialog .request-cards { overflow: visible; }
+}

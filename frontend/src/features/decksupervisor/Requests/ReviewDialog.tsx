@@ -19,7 +19,10 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
     const [choices, setChoices] = useState(task.choices);
     const [previous, undo] = useState<typeof choices>();
     const classes = [source, ...task.classes.filter((c) => c !== source)];
-    const main = [...task.conflicts][0];
+    const main = [...task.conflicts].find(name => source.votes.has(name)) ?? [...task.conflicts][0];
+    const shared = main && classes.filter(c => c.votes.has(main)).length;
+    const sameShift = classes.every(c => c.roster.location === source.roster.location &&
+        c.day === source.day && c.roster.time === source.roster.time);
     const available = [...choices.keys()].filter((c) => !c.saved);
     const changed = classes.some((c) => task.choices.get(c) !== choices.get(c));
     const total = classes.reduce((n, c) => n + c.matches.length, 0);
@@ -74,28 +77,24 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
             className="request-dialog rounded-2xl bg-accent shadow-xl"
             onCancel={close}
         >
-            <header className="sticky top-0 z-10 border-b border-secondary/20 bg-accent p-4">
-                <div className="flex items-center justify-between gap-3">
-                    <h2 id="review-heading" className="text-xl font-semibold">
-                        {main && (task.ties.size || available.length)
+            <header className="border-b border-line bg-accent p-4 max-sm:p-3">
+                <div className="flex items-start justify-between gap-3">
+                    <h2 id="review-heading" className="text-xl font-semibold max-sm:text-lg">
+                        {main && task.ties.size
                             ? "Which class should " + main + " teach?"
-                            : task.ties.size
-                              ? "Choose an instructor"
-                              : "Review assignments"}
+                            : task.ties.size ? "Choose an instructor" : "Review assignments"}
                     </h2>
-                    <button className={tabButtonClass(false)} onClick={close}>
-                        Close
-                    </button>
+                    <button className={tabButtonClass(false) + " shrink-0"} onClick={close}>Close</button>
                 </div>
-                {!!task.conflicts.size && (
-                    <p className="font-semibold text-red-800">
-                        Double-booked · {[...task.conflicts].join(", ")}
-                    </p>
-                )}
-                <p className="text-sm">
-                    {task.ties.size ? "Equal requests need a decision. " : ""}Private lessons take priority,
-                    then the higher request count. Saved choices stay here until you lock them or replace the
-                    files.
+                {sameShift && <p className="text-sm text-muted">
+                    {source.roster.location} · {formatDayLabel(source.day)} {source.roster.time} · {source.term}
+                </p>}
+                <p className="mt-2 text-sm">
+                    {main && task.ties.size
+                        ? main + " was requested in " + shared + " overlapping classes. Choose one instructor per class."
+                        : task.ties.size ? "The requests are tied. Choose an instructor to continue."
+                        : available.length ? "Confirm your choices to lock them for the supervisor."
+                        : "Reopen an assignment to change it."}
                 </p>
             </header>
             <div className="request-cards p-4">
@@ -104,9 +103,9 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                         <h3 className="text-base font-semibold">
                             {c.roster.serviceName} · {c.roster.code}
                         </h3>
-                        <p>
+                        {!sameShift && <p className="text-muted">
                             {c.roster.location} · {formatDayLabel(c.day)} {c.roster.time} · {c.term}
-                        </p>
+                        </p>}
                         {c.saved ? (
                             <div className="my-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-100 p-2 text-emerald-900">
                                 <strong>Confirmed · {c.saved.instructor}</strong>
@@ -153,7 +152,7 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                                             />
                                             <span className="flex-1">
                                                 {name || "Leave open"}
-                                                {name && !c.saved && task.choices.get(c) === name && (
+                                                {name && checked && !c.saved && task.choices.get(c) === name && (
                                                     <small className="block">Waiting confirmation</small>
                                                 )}
                                                 {!!others.length && (
@@ -177,6 +176,9 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                             <summary className="cursor-pointer py-2 font-semibold">
                                 Swimmers ({c.roster.students.length})
                             </summary>
+                            <div className="flex justify-between gap-2 bg-bg px-2 py-1 text-xs text-muted">
+                                <span>Swimmer</span><span>Requested instructor</span>
+                            </div>
                             {c.roster.students.map((student, i) => {
                                 const names = c.matches
                                     .filter(
@@ -189,7 +191,7 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                                     <div
                                         key={i}
                                         className={
-                                            "flex justify-between gap-2 border-t border-secondary/15 py-1 " +
+                                            "flex justify-between gap-2 border-t border-secondary/15 px-2 py-1 " +
                                             (highlight ? "bg-yellow-100 font-semibold text-yellow-950" : "")
                                         }
                                     >
@@ -217,10 +219,10 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                         Undo
                     </button>
                 )}
-                {changed && (
+                {(changed || task.ties.size > 0) && (
                     <button
                         disabled={disabled || !available.length}
-                        className={tabButtonClass(false)}
+                        className={tabButtonClass(!!task.ties.size)}
                         onClick={() => submit(save)}
                     >
                         Save for confirmation

@@ -14,7 +14,7 @@ export default function RequestsUpload({ model }: Props) {
         <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
-                    Local CSV matching
+                    {model.importLocked ? "Waiting for the private workspace…" : "Local CSV matching"}
                 </p>
                 <h3 className="mt-2 text-lg font-semibold">
                     Match swimmer requests to registrations
@@ -56,6 +56,7 @@ export default function RequestsUpload({ model }: Props) {
                 <input
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     type="file"
+                    disabled={model.importLocked}
                     accept=".csv"
                     onChange={(event) => {
                         void handleRequestsUpload(
@@ -84,6 +85,7 @@ export default function RequestsUpload({ model }: Props) {
                 <input
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     type="file"
+                    disabled={model.importLocked}
                     accept=".csv"
                     onChange={(event) => {
                         void handleRosterUpload(

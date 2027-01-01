@@ -212,7 +212,7 @@ export function ReviewBoard({ classes, byClass, open, focus, clearFocus, disable
                     })}
                 </section>
                 <div
-                    className="min-w-0 overflow-x-auto rounded-2xl border border-secondary/20 bg-accent"
+                    className="min-w-0 self-start overflow-x-auto rounded-2xl border border-secondary/20 bg-accent"
                     aria-label="Class schematic"
                 >
                     <div
@@ -279,7 +279,7 @@ export function ReviewBoard({ classes, byClass, open, focus, clearFocus, disable
                                                 aria-current={focus === c || undefined}
                                                 className={
                                                     "review-course " +
-                                                    (task?.ties.has(c) ? "bg-yellow-200" : "bg-accent")
+                                                    (task?.ties.has(c) ? "bg-yellow-100 text-yellow-950" : "bg-accent")
                                                 }
                                                 style={{
                                                     top: `calc(${(c.start - start) / SLOT_MINUTES} * ${SCHEDULE_SLOT_HEIGHT})`,
@@ -290,7 +290,7 @@ export function ReviewBoard({ classes, byClass, open, focus, clearFocus, disable
                                                     <strong>{course.level}</strong> · {course.code}
                                                 </span>
                                                 {conflict && (
-                                                    <strong className="w-full truncate text-xs text-red-800">
+                                                    <strong className="w-full truncate text-xs text-danger">
                                                         {conflict} double-booked
                                                     </strong>
                                                 )}
@@ -302,7 +302,7 @@ export function ReviewBoard({ classes, byClass, open, focus, clearFocus, disable
                                                                 ? "bg-emerald-700 text-white"
                                                                 : name
                                                                   ? "bg-yellow-300 text-black"
-                                                                  : "bg-bg")
+                                                                  : task.ties.has(c) ? "bg-yellow-300 text-yellow-950" : "bg-bg")
                                                         }
                                                     >
                                                         {name
@@ -312,10 +312,11 @@ export function ReviewBoard({ classes, byClass, open, focus, clearFocus, disable
                                                               (c.votes.get(name) ?? 0) +
                                                               ")"
                                                             : task.ties.has(c)
-                                                              ? "Tie · choose"
+                                                              ? (conflict ? c.votes.get(conflict) + (c.votes.get(conflict) === 1 ? " request" : " requests") : "Tie · choose")
                                                               : "Open · review"}
-                                                        {c.votes.size > 1 &&
-                                                            " · " + (c.votes.size - 1) + " other"}
+                                                        {!c.saved && c.votes.size > 1 &&
+                                                            " · " + (c.votes.size - 1) + " other" + (name ? "" : " instructor") + (c.votes.size > 2 ? "s" : "")}
+                                                        <span aria-hidden="true"> ›</span>
                                                     </span>
                                                 )}
                                                 <span

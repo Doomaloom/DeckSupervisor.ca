@@ -508,6 +508,7 @@ export function useRequestsLogic() {
 
     return {
         view: "ready" as const,
+        importLocked: workspace.isLocked,
         canEditAssignments,
         centreNames: [...centreNameById.values()].filter(name => resolveCentreId(name)),
         activeTab,
