@@ -30,7 +30,7 @@ func serve(t *testing.T, stack string) (int, string, string) {
 }
 
 // The default and "legacy" are the legacy router; "candidate" names itself with
-// the owner counts and the framework owns all 180 route pairs.
+// the owner counts and the framework owns all 181 route pairs.
 // Both answer the same health body, so only the mounting differs.
 func TestBuildNamesTheStackThatServes(t *testing.T) {
 	t.Setenv("DATA_VERSION", "")
@@ -38,7 +38,7 @@ func TestBuildNamesTheStackThatServes(t *testing.T) {
 	for stack, want := range map[string]string{
 		"":          "instructor-qa: stack=legacy",
 		"legacy":    "instructor-qa: stack=legacy",
-		"candidate": "instructor-qa: stack=candidate routes owned by framework=180 legacy=0",
+		"candidate": "instructor-qa: stack=candidate routes owned by framework=181 legacy=0",
 	} {
 		code, body, line := serve(t, stack)
 		if line != want {
