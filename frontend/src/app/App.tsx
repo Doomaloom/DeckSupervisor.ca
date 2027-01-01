@@ -7,6 +7,7 @@ import InstructorLayout from "../features/instructor/InstructorLayout/Instructor
 import Layout from "../components/Layout/Layout";
 import { CsvImportFlowProvider } from "./CsvImportFlowContext";
 import AppRoutes from "./routes";
+import TestSiteInvitation from "./TestSiteInvitation";
 import "../styles/index.css";
 
 function Workspace() {
@@ -34,7 +35,15 @@ function Workspace() {
     );
 }
 
-const router = createBrowserRouter([{ path: "*", element: <Workspace /> }]);
+const router = createBrowserRouter([{
+    path: "*",
+    element: (
+        <>
+            <Workspace />
+            <TestSiteInvitation />
+        </>
+    ),
+}]);
 function App() {
     return <RouterProvider router={router} />;
 }
