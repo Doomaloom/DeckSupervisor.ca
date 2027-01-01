@@ -1,7 +1,13 @@
 import { request } from "../../http/request";
 import type { MatchedSessionSummary } from "../rosters/rosters";
 
-export type RequestAssignmentRecord = {
+type RequestTime = {
+    weekday?: number;
+    start_time?: string;
+    end_time?: string;
+};
+
+export type RequestAssignmentRecord = RequestTime & {
     id: string;
     program_id: string;
     centre_id: string;
@@ -13,7 +19,7 @@ export type RequestAssignmentRecord = {
     updated_at?: string;
 };
 
-export type CreateRequestAssignment = Pick<
+export type CreateRequestAssignment = RequestTime & Pick<
     RequestAssignmentRecord,
     "program_id" | "centre_id" | "event_id" | "term" | "instructor_label"
 >;
@@ -56,7 +62,7 @@ export const requestAssignmentsApi = {
 
     update: (
         id: string,
-        body: { instructor_label?: string; term?: string; event_id?: string },
+        body: RequestTime & { instructor_label?: string; term?: string; event_id?: string },
     ) =>
         request<{ assignment: RequestAssignmentRecord }>(
             `/api/request-assignments/${encodeURIComponent(id)}`,
