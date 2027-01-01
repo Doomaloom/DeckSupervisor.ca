@@ -6,6 +6,7 @@ import type { Course } from "../types";
 
 export type CourseCardProps = {
     overlap?: boolean;
+    readOnly?: boolean;
     course: Course;
     capacity: number;
     capacityClass: string;

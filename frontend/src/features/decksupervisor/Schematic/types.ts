@@ -8,6 +8,7 @@ export type Course = {
     startMinutes: number;
     endMinutes: number;
     studentCount: number;
+    rosterUnavailable?: boolean;
     studentName?: string;
     assignedInstructor?: string;
     // null preserves a confirmed lock whose roster identity is unresolved.

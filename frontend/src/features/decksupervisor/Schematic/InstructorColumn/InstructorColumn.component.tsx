@@ -105,6 +105,7 @@ function InstructorColumn(props: InstructorColumnProps) {
                     const capacityClass = getCapacityClass(course, capacity);
                     return (
                         <CourseCard
+                            readOnly={readOnly}
                             overlap={props.overlaps?.has(course)}
                             key={courseKey(course)}
                             course={course}

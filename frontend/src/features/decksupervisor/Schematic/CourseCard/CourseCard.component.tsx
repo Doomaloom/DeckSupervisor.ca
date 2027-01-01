@@ -16,7 +16,15 @@ function CourseCard(props: CourseCardProps) {
     } = viewModel;
     return (
         <div
-            className={`absolute inset-x-0 flex cursor-pointer flex-col overflow-x-hidden overflow-y-auto border border-secondary/50 text-[clamp(0.8125rem,0.95vw,1.05rem)] leading-tight text-secondary transition-colors ${props.overlap ? "ring-2 ring-inset ring-amber-600" : ""} ${backgroundClass} ${requestClass} ${draggable ? "lg:touch-none max-lg:select-none max-lg:[-webkit-touch-callout:none]" : ""}`}
+            className={`absolute inset-x-0 flex cursor-pointer flex-col overflow-x-hidden overflow-y-auto border border-secondary/50 text-[clamp(0.8125rem,0.95vw,1.05rem)] leading-tight text-secondary transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${props.overlap ? "ring-2 ring-inset ring-amber-600" : ""} ${backgroundClass} ${requestClass} ${draggable ? "lg:touch-none max-lg:select-none max-lg:[-webkit-touch-callout:none]" : ""}`}
+            role={props.readOnly ? "button" : undefined}
+            tabIndex={props.readOnly ? 0 : undefined}
+            onKeyDown={props.readOnly ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onClick();
+                }
+            } : undefined}
             title={props.overlap ? "Instructor has overlapping classes" : undefined}
             data-course-code={course.code}
             data-course-key={courseKey(course)}
@@ -54,9 +62,9 @@ function CourseCard(props: CourseCardProps) {
                     )}
             </div>
             <div
-                className={`shrink-0 border-t border-secondary/50 px-1 py-0.5 text-center text-[clamp(0.6875rem,0.75vw,0.875rem)] font-semibold ${capacityClass}`}
+                className={`shrink-0 border-t border-secondary/50 px-1 py-0.5 text-center text-[clamp(0.6875rem,0.75vw,0.875rem)] font-semibold ${course.rosterUnavailable ? "bg-bg" : capacityClass}`}
             >
-                {course.studentCount} of {capacity}
+                {course.rosterUnavailable ? "Unavailable" : `${course.studentCount} of ${capacity}`}
             </div>
         </div>
     );
