@@ -235,7 +235,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
                 <InstructorForm key={revision} sessionId={id} sessionRevision={revision} startingDraft={startingDraft}
-                    instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }}
+                    instructors={status.instructors} classes={detail.classes} onEdit={changed => { setSavedDraft(false); setDirty(changed); }}
                     busy={busy} onSave={saveInstructors} /> : (
                     <>
                         {!status.count && <p>No classes yet. <Link className={link} to="/">Upload CSV on Home</Link></p>}

@@ -41,7 +41,7 @@ function CourseCard(props: CourseCardProps) {
                 {course.isRequested && course.assignedInstructor
                     ? (
                         <p className="max-w-full rounded-full bg-yellow-400 px-1 py-0.5 text-[0.625rem] font-semibold">
-                            Request: {course.assignedInstructor}
+                            {course.confirmedInstructorId !== undefined ? "Locked" : "Request"}: {course.assignedInstructor}
                         </p>
                     )
                     : null}

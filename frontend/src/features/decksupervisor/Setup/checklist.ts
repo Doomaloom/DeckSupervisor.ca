@@ -14,17 +14,17 @@ export function checklist({ detail, record, progress }: SetupState) {
         .sort((a, b) => a.position - b.position);
     const named = instructors.filter(row => row.display_name.trim());
     const staffed = named.length > 0;
-    const { rows, changes, gaps } = reviewAssignments(
+    const { rows, changes, gaps, lockError } = reviewAssignments(
         detail.classes, instructors, record?.data.assignments ?? [],
     );
     const confirmed = !!record && record.revision === progress.acceptedRevision;
     const complete = staffed && rows.length > 0 && !!record &&
-        !changes.length && (!gaps || confirmed);
+        !lockError && !changes.length && (!gaps || confirmed);
 
     return {
         instructors, named, staffed, complete, confirmed,
         count: rows.length,
-        warning: record ? gaps : "",
+        warning: record && !lockError ? gaps : "",
         differences: changes,
         next: !staffed ? "instructors" : "schematic",
     } as const;

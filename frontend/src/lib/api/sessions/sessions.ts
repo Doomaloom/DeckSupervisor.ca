@@ -58,6 +58,7 @@ export type SwimmingSessionInstructor = {
 };
 
 export type SwimmingClass = {
+    requested_instructor_label?: string;
     id?: string;
     session_id?: string;
     code: string;

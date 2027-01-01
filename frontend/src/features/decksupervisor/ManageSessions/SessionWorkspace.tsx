@@ -3,11 +3,14 @@ import { ActionButton, Card, Notice } from "../../../general-components";
 import {
     sessionsApi,
     type SwimmingCentre,
+    type SwimmingClass,
+    type SwimmingSessionInstructor,
     type SwimmingSession,
     type SwimmingSessionAccess,
 } from "../../../lib/serverApi";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { formatSessionTermLabel } from "../../../shared/session/sessionLabels";
+import { rosterLockError } from "../Schematic/utils/confirmedLocks";
 import { instructorLinkConflict } from "../session-management/utils/instructorLinks";
 import {
     formatAccessBadge,
@@ -28,6 +31,8 @@ import { SessionInstructorEditor } from "./SessionInstructorEditor";
 
 type SessionDetail = {
     session: SwimmingSession;
+    classes: SwimmingClass[];
+    instructors: SwimmingSessionInstructor[];
     access: SwimmingSessionAccess;
 };
 
@@ -71,7 +76,7 @@ export function SessionWorkspace({
             .then((data) => {
                 if (controller.signal.aborted) return;
                 if (data.session.id !== sessionId) throw new Error("Session changed.");
-                setDetail({ session: data.session, access: data.access });
+                setDetail({ session: data.session, access: data.access, classes: data.classes ?? [], instructors: data.instructors ?? [] });
                 setDraft(draftFromSession(data.session));
                 setInstructorRows(instructorDrafts(data.instructors ?? []));
             })
@@ -156,6 +161,19 @@ export function SessionWorkspace({
             setDraft(draftFromSession(updatedSession));
             onSessionUpdated(updatedSession);
             setStatusMessage("Session saved.");
+            if (session.centre_id !== updatedSession.centre_id || session.season !== updatedSession.season ||
+                session.year !== updatedSession.year) {
+                // Refresh scoped request labels without discarding pending instructor edits.
+                try {
+                    const snapshot = await sessionsApi.current(session.id);
+                    if (snapshot.session.id !== session.id || snapshot.session.revision !== updatedSession.revision) {
+                        throw new Error("Session changed");
+                    }
+                    setDetail({ ...detail, session: updatedSession, classes: snapshot.classes ?? [] });
+                } catch {
+                    setLoadError("Session saved. Reload to check the instructor requests for this session.");
+                }
+            }
         } catch (err) {
             if (isConflictError(err)) {
                 setConflictDetected(true);
@@ -212,7 +230,7 @@ export function SessionWorkspace({
             );
             const nextRevision = response.revision ?? session.revision + 1;
             const updatedSession = { ...session, revision: nextRevision };
-            setDetail({ ...detail, session: updatedSession });
+            setDetail({ ...detail, session: updatedSession, instructors: response.instructors ?? [] });
             setInstructorRows(instructorDrafts(response.instructors ?? []));
             onSessionUpdated(updatedSession);
             setStatusMessage("Instructors saved.");
@@ -309,6 +327,7 @@ export function SessionWorkspace({
                     <SessionInstructorEditor
                         sessionId={session.id}
                         instructorRows={instructorRows}
+                        lockError={rosterLockError(detail.classes, detail.instructors, instructorRows)}
                         setInstructorRows={setInstructorRows}
                         busy={busy}
                         onLink={handleLink}

@@ -576,6 +576,10 @@ describe("SwimmingManageSessions", () => {
             classes: [{ id: "cls-1", code: "SW101", session_instructor_id: "inst-1", pool_id: "pool-1" }],
             pools: [{ id: "pool-1", name: "Cedar Pool" }],
         });
+        mocks.current.mockResolvedValueOnce({
+            session: updated,
+            classes: [{ id: "cls-1", code: "SW101", requested_instructor_label: "Alex" }],
+        });
         mocks.update.mockResolvedValueOnce({ session: updated });
         setCurrentSessionId(baseSession.id);
         renderPage();
@@ -591,6 +595,10 @@ describe("SwimmingManageSessions", () => {
         expect(screen.getByRole("heading", { name: /Spring.* - Cedar Centre$/ })).toBeVisible();
         expect(screen.getByLabelText("Season")).toHaveValue("Spring");
         expect(screen.getByLabelText("Instructor 1 name")).toHaveValue("Alex");
+        await user.clear(screen.getByLabelText("Instructor 1 name"));
+        await user.type(screen.getByLabelText("Instructor 1 name"), "Blair");
+        expect(screen.getByText(/SW101 is locked to Alex/)).toBeVisible();
+        expect(screen.getByRole("button", { name: "Save instructors" })).toBeDisabled();
         expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("classes");
         expect(mocks.replaceClasses).not.toHaveBeenCalled();
         expect(mocks.replaceInstructors).not.toHaveBeenCalled();

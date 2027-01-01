@@ -8,6 +8,7 @@ import type { EditableInstructorRow } from "./sessionDrafts";
 
 type Props = {
     sessionId: string;
+    lockError: string;
     instructorRows: EditableInstructorRow[];
     setInstructorRows: Dispatch<SetStateAction<EditableInstructorRow[]>>;
     busy: boolean;
@@ -17,6 +18,7 @@ type Props = {
 
 export function SessionInstructorEditor({
     sessionId,
+    lockError,
     instructorRows,
     setInstructorRows,
     busy,
@@ -47,7 +49,7 @@ export function SessionInstructorEditor({
 
     return (
         <Card className="space-y-4">
-            <form className="space-y-4" onSubmit={event => duplicate ? event.preventDefault() : onSave(event)}>
+            <form className="space-y-4" onSubmit={event => duplicate || lockError ? event.preventDefault() : onSave(event)}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-lg font-semibold">Schedule Instructors</h4>
                     <ActionButton
@@ -101,8 +103,9 @@ export function SessionInstructorEditor({
                         })}
                     </div>
                 )}
+                {lockError && <Notice tone="danger" role="alert">{lockError}</Notice>}
                 {duplicate && <Notice tone="danger" role="alert">{duplicate}</Notice>}
-                <ActionButton type="submit" variant="primary" disabled={busy || !!duplicate}>
+                <ActionButton type="submit" variant="primary" disabled={busy || !!duplicate || !!lockError}>
                     Save instructors
                 </ActionButton>
             </form>

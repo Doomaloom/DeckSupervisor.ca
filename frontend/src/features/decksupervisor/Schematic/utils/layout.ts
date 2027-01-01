@@ -57,6 +57,10 @@ function restoreStoredLayout(
         for (const key of keys[index] ?? []) {
             const course = courseMap.get(key);
             if (!key || !course || seen.has(key)) continue;
+            // A stale column can contain other classes. Leave those in place
+            // and let the locked course rejoin its instructor below.
+            if (course.confirmedInstructorId !== undefined &&
+                (!course.confirmedInstructorId || course.confirmedInstructorId !== stored.instructorIds?.[index])) continue;
             seen.add(key);
             columnCourses.push(course);
         }
@@ -208,7 +212,11 @@ export function createRequestAwareLayout(
     lockedCourses.forEach((course) => {
         const targetIndex = getBestFitColumnIndex(columns, course, {
             lockedInstructor: course.assignedInstructor,
-            lockedInstructors,
+            lockedInstructors: course.confirmedInstructorId
+                ? instructors.map((name, index) =>
+                    stored?.instructorIds?.[index] === course.confirmedInstructorId
+                        ? course.assignedInstructor ?? name : lockedInstructors[index])
+                : lockedInstructors,
         });
 
         if (targetIndex >= 0) {

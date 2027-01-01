@@ -39,6 +39,7 @@ import {
     isConflictError,
     normalizeTimeInput,
 } from "../session-management/utils/swimmingSessions";
+import { resolveLock } from "./utils/confirmedLocks";
 import { reviewAssignments } from "./utils/teachingAssignments";
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
 import { pageWidthForSchematic, useSchematicEditor } from "./Schematic.logic";
@@ -265,8 +266,8 @@ export default function SwimmingSchematic({
     }, [preloaded, selectedSessionId, reloadTick, direct, opening]);
 
     const courses = useMemo(
-        () => coursesFromSwimmingClasses(detail?.classes ?? []),
-        [detail?.classes],
+        () => coursesFromSwimmingClasses(detail?.classes ?? [], detail?.instructors),
+        [detail?.classes, detail?.instructors],
     );
 
     const storedLayout = useMemo(
@@ -322,6 +323,9 @@ export default function SwimmingSchematic({
         })),
     );
 
+    const lockError = review.lockError || (Array.from(overlaps).some(course => course.confirmedInstructorId)
+        ? "A locked instructor has overlapping classes. Resolve the overlap before saving." : "");
+
     const accessTime = useSessionAccessTime(
         detail ? [detail.session, detail.access] : undefined,
     );
@@ -353,7 +357,7 @@ export default function SwimmingSchematic({
     }, [centres, detail]);
 
     const handleSaveSchedule = async () => {
-        if (taskBusy || savingRef.current || !detail || isReadOnly) return;
+        if (taskBusy || savingRef.current || !detail || isReadOnly || lockError || conflictDetected) return;
         const request = Symbol();
         savingRef.current = request;
         setIsSaving(true);
@@ -361,7 +365,9 @@ export default function SwimmingSchematic({
         setStatusMessage("");
         setConflictDetected(false);
 
-        const reassign = sessionId !== undefined && review.changes.length > 0;
+        const locks = new Map(detail.classes.filter(row => row.active !== false && row.requested_instructor_label)
+            .map(row => [row.code.trim(), row.requested_instructor_label]));
+        const reassign = review.changes.length > 0 && (sessionId !== undefined || locks.size > 0);
         try {
             const nextLayout = buildSchematicLayout({
                 columns,
@@ -383,8 +389,22 @@ export default function SwimmingSchematic({
                     setErrorMessage("Could not verify the saved assignments. Reload the schedule before editing.");
                     return;
                 }
+                // The class-write response omits the session snapshot's request metadata.
+                const classes = saved.classes.map(row => {
+                    const label = row.requested_instructor_label ?? locks.get(row.code.trim());
+                    return label ? { ...row, requested_instructor_label: label } : row;
+                });
+                if (Array.from(locks).some(([code, label]) => {
+                    const slot = label && resolveLock(label, detail.instructors);
+                    return !slot || !classes.some(row => row.active !== false && row.code.trim() === code &&
+                        row.session_instructor_id === slot.id && (!row.session_id || row.session_id === detail.session.id));
+                })) {
+                    setConflictDetected(true);
+                    setErrorMessage("Could not verify the saved instructor locks. Reload the schedule before editing.");
+                    return;
+                }
                 updated = {
-                    ...detail, classes: saved.classes,
+                    ...detail, classes,
                     session: { ...detail.session, revision: saved.session_revision },
                 };
                 setDetail(updated);
@@ -535,6 +555,7 @@ export default function SwimmingSchematic({
                                 </Notice>
                             )}
 
+                            {lockError && <Notice tone="danger" role="alert">{lockError}</Notice>}
                             {overlaps.size > 0 && (
                                 <Notice tone="warning" role="status">
                                     An instructor has overlapping classes. Review the highlighted classes
@@ -557,7 +578,7 @@ export default function SwimmingSchematic({
                                         type="button"
                                         className="rounded-2xl bg-primary px-6 py-3 text-accent transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                         onClick={() => void handleSaveSchedule()}
-                                        disabled={taskBusy || isSaving || (sessionId !== undefined && (conflictDetected || courses.length === 0))}
+                                        disabled={taskBusy || isSaving || !!lockError || conflictDetected || (sessionId !== undefined && courses.length === 0)}
                                     >
                                         {isSaving ? "Saving..." : "Save Schedule"}
                                     </button>

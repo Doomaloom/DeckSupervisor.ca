@@ -1,3 +1,4 @@
+import { assignmentLockError } from "./confirmedLocks";
 import type { SchematicLayout, SwimmingClass, SwimmingSessionInstructor } from "../../../../lib/serverApi";
 
 /** Only a named, active column can change who teaches a class.
@@ -39,5 +40,5 @@ export function reviewAssignments(
         missing.length && "Unplaced classes — " + missing.join(", "),
         unnamed.length && "Classes without a named column instructor — " + unnamed.join(", "),
     ].filter(Boolean).join(". ");
-    return { rows, changes, gaps };
+    return { rows, changes, gaps, lockError: assignmentLockError(classes, instructors, assignments) };
 }

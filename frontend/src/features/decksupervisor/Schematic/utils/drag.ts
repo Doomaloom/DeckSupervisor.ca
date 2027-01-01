@@ -8,7 +8,7 @@ export function findContiguousSwapIndices(column: Course[], course: Course) {
         .filter(({ entry }) => coursesOverlap(entry, course))
         .sort((a, b) => a.entry.startMinutes - b.entry.startMinutes);
 
-    if (overlapping.length === 0) {
+    if (overlapping.length === 0 || overlapping.some(({ entry }) => entry.isLockedToInstructor)) {
         return [];
     }
 

@@ -10,6 +10,7 @@ import type {
 import { timeToMinutes } from "../../../../shared/schedule/time";
 import { normalizeTimeInput } from "../../session-management/utils/swimmingSessions";
 import type { Course } from "../types";
+import { assignmentLockError, resolveLock } from "./confirmedLocks";
 import { coursesOverlap } from "./courses";
 import type { StoredCourseLayout } from "./layout";
 
@@ -42,6 +43,7 @@ export function canEditSchematic(access: SwimmingSessionAccess | null | undefine
 
 export function coursesFromSwimmingClasses(
     classes: SwimmingClass[],
+    instructors: SwimmingSessionInstructor[] = [],
 ): Course[] {
     return classes
         .filter((cls) => cls.active !== false)
@@ -54,7 +56,15 @@ export function coursesFromSwimmingClasses(
                 ? rawEndMinutes
                 : rawEndMinutes + 24 * 60;
             const runningTime = Math.max(endMinutes - startMinutes, 0);
+            const label = cls.requested_instructor_label;
+            const slot = label && resolveLock(label, instructors);
             return {
+                ...(label && {
+                    assignedInstructor: slot ? slot.display_name : label,
+                    confirmedInstructorId: slot ? slot.id ?? null : null,
+                    isRequested: true,
+                    isLockedToInstructor: true,
+                }),
                 classId: normalizeSchematicUuid(cls.id),
                 code: cls.code,
                 level: cls.level || cls.code,
@@ -263,6 +273,9 @@ export function buildSchematicLayout(args: {
         }
         assignments.push(entry);
     }
+
+    const lockError = assignmentLockError(activeClasses, args.instructors, assignments);
+    if (lockError) throw new Error(lockError);
 
     const spaces = (args.spaces ?? [])
         .map((space) =>

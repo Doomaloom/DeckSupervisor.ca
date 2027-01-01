@@ -10,6 +10,8 @@ export type Course = {
     studentCount: number;
     studentName?: string;
     assignedInstructor?: string;
+    // null preserves a confirmed lock whose roster identity is unresolved.
+    confirmedInstructorId?: string | null;
     isRequested?: boolean;
     isLockedToInstructor?: boolean;
 };

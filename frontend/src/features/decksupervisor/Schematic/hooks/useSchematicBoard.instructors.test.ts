@@ -53,3 +53,18 @@ it("selects distinct identities for duplicate names and can assign one instructo
     act(() => result.current.setInstructorAt(1, "a"));
     expect(result.current.instructorIds).toEqual(["a", "a"]);
 });
+
+it("keeps an unresolved full-time lock when a duplicate name or a stale instructor ID is selected", () => {
+    const roster = [{ id: "a", name: "Alex" }, { id: "b", name: "Alex" }];
+    const courses = [{ ...course, confirmedInstructorId: null }];
+    const storedLayout = { instructorIds: ["b"], instructors: ["Alex"], codes: ["A"] };
+    const { result } = renderHook(() =>
+        useSchematicBoard({ courses, storedLayout, instructorRoster: roster })
+    );
+    const index = result.current.columns.findIndex(column => column.length);
+    expect(result.current.lockedInstructors[index]).toBe("Alex");
+    act(() => result.current.setInstructorAt(index, "a"));
+    expect(result.current.instructorIds[index]).toBeNull();
+    act(() => result.current.handleDragStart(courses[0], index));
+    expect(result.current.draggedCourseCodes).toEqual([]);
+});

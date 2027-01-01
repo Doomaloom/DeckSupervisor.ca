@@ -66,3 +66,8 @@ describe("drag utils", () => {
         ).toBe(true);
     });
 });
+
+it("cannot swap a block that contains a locked class through its unlocked neighbour", () => {
+    const target = [makeCourse("A", 540, 555), { ...makeCourse("B", 555, 570), isLockedToInstructor: true }];
+    expect(findContiguousSwapIndices(target, makeCourse("X", 540, 570))).toEqual([]);
+});

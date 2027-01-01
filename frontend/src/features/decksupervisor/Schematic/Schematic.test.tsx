@@ -668,3 +668,67 @@ it("displays enrolled counts by class without rebuilding unsaved columns", async
     expect(screen.getByLabelText("Delete empty column 2")).toBeVisible();
     expect(mocks.saveSchematic).not.toHaveBeenCalled();
 });
+
+describe("confirmed full-time locks", () => {
+    const locked = { ...sessionClasses[0], requested_instructor_label: " alex   lee " };
+    const alex = { ...secondInstructor, display_name: "Alex Lee" };
+    const stale = {
+        revision: 4,
+        data: { version: 1, spaces: [], assignments: [
+            { lane: 0, order: 0, classIds: [CLASS_ID_1, CLASS_ID_2], instructorId: INSTRUCTOR_ID },
+        ] },
+    };
+    function open(instructors = [...sessionInstructors, alex]) {
+        mocks.current.mockResolvedValueOnce({
+            session: baseSession, access: { mode: "responsible" },
+            instructors, classes: [locked, sessionClasses[1]],
+        });
+        return render(<MemoryRouter>
+            <SwimmingSchematic sessionId={SESSION_ID} userId={mocks.auth.user.id}
+                capabilities={mocks.auth.capabilities} workflowCapabilities={mocks.auth.workflowCapabilities} />
+        </MemoryRouter>);
+    }
+
+    it.each(["initial", "stored"])("corrects a conflicting %s column, blocks dragging and preserves the lock after saving", async source => {
+        if (source === "stored") mocks.getSchematic.mockResolvedValueOnce(stale);
+        mocks.saveSchematic.mockResolvedValueOnce({
+            session_revision: 2,
+            classes: [{ ...sessionClasses[0], session_instructor_id: SECOND_ID }, sessionClasses[1]],
+        });
+        open();
+        const badge = await screen.findByText("Locked: Alex Lee");
+        expect(badge.closest("[data-schematic-column]")?.querySelector("select")).toBeNull();
+        expect(screen.getByRole("combobox")).toHaveValue(INSTRUCTOR_ID);
+        dragToColumn(locked.code, 0);
+        fireEvent.click(screen.getByText("Save Schedule"));
+        await screen.findByText("Schematic saved.");
+        expect(mocks.saveSchematic).toHaveBeenCalledWith(SESSION_ID, expect.objectContaining({
+            data: expect.objectContaining({ assignments: [
+                expect.objectContaining({ instructorId: INSTRUCTOR_ID, classIds: [CLASS_ID_2] }),
+                expect.objectContaining({ instructorId: SECOND_ID, classIds: [CLASS_ID_1] }),
+            ] }),
+            classes: [
+                expect.objectContaining({ session_instructor_id: SECOND_ID }),
+                expect.objectContaining({ session_instructor_id: INSTRUCTOR_ID }),
+            ],
+        }));
+        expect(screen.getByText("Locked: Alex Lee")).toBeVisible();
+    });
+
+    it.each(["missing", "ambiguous"])("keeps a %s instructor locked and prevents saving", async problem => {
+        mocks.getSchematic.mockResolvedValueOnce(stale);
+        open(problem === "missing" ? sessionInstructors : [alex, { ...sessionInstructors[0], display_name: "ALEX LEE" }]);
+        const badge = await screen.findByText(/Locked: alex lee/i);
+        expect(badge.closest("[data-schematic-column]")?.querySelector("select")).toBeNull();
+        expect(screen.getByRole("alert")).toHaveTextContent("missing or duplicate name");
+        expect(screen.getByText("Save Schedule")).toBeDisabled();
+        expect(mocks.saveSchematic).not.toHaveBeenCalled();
+    });
+
+    it("rejects a dropped or reassigned lock even when a caller strips the course flags", () => {
+        const columns = [coursesFromSwimmingClasses(sessionClasses)];
+        const args = { classes: [locked, sessionClasses[1]], instructors: [...sessionInstructors, alex] };
+        expect(() => buildSchematicLayout({ ...args, columns, instructorIds: [INSTRUCTOR_ID] })).toThrow(/must stay/);
+        expect(() => buildSchematicLayout({ ...args, columns: [], instructorIds: [] })).toThrow(/must stay/);
+    });
+});

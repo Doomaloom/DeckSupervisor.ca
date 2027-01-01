@@ -53,6 +53,7 @@ export function useSchematicBoard({
         );
         const effectiveCourses = instructorRoster
             ? courses.map((course) => {
+                if (course.confirmedInstructorId !== undefined) return course;
                 const storedId = storedInstructorByKey.get(courseKey(course));
                 if (storedId !== undefined) {
                     const row = instructorRoster.find((entry) =>
@@ -115,6 +116,8 @@ export function useSchematicBoard({
         );
         setColumns(layout.columns);
         const ids = visibleBaseIndices.map((index, visibleIndex) => {
+            const confirmed = layout.columns[visibleIndex].find(course => course.confirmedInstructorId !== undefined);
+            if (confirmed) return confirmed.confirmedInstructorId ?? null;
             if (
                 storedLayout?.instructorIds &&
                 index < storedLayout.instructorIds.length
@@ -305,7 +308,7 @@ export function useSchematicBoard({
             const [sourceCourse] = sourceColumn.splice(sourceIndex, 1);
             if (
                 sourceCourse.isLockedToInstructor ||
-                targetCourse.isLockedToInstructor
+                targetColumn[targetIndex].isLockedToInstructor
             ) {
                 sourceColumn.splice(sourceIndex, 0, sourceCourse);
                 return current;
@@ -426,7 +429,8 @@ export function useSchematicBoard({
         const lockedInstructor = getLockedInstructorForColumn(
             columns[index] ?? [],
         );
-        if (lockedInstructor && name !== lockedInstructor) {
+        if (lockedInstructor && (name !== lockedInstructor ||
+            columns[index].some(course => course.confirmedInstructorId !== undefined && value !== course.confirmedInstructorId))) {
             showAppNotice(
                 `This column is locked to ${lockedInstructor} because it contains a requested class.`,
                 "info",

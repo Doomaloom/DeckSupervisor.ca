@@ -2,13 +2,15 @@ import { useContext, useLayoutEffect, useState } from "react";
 import InstructorName from "../InstructorName";
 import { duplicateInstructorLink } from "../session-management/utils/instructorLinks";
 import { StartingDraftContext, type StartingDraft, type InstructorRow as Row } from "./StartingDraft";
-import type { SwimmingSessionInstructor } from "../../../lib/serverApi";
+import { rosterLockError } from "../Schematic/utils/confirmedLocks";
+import type { SwimmingClass, SwimmingSessionInstructor } from "../../../lib/serverApi";
 
 type Props = {
     sessionId: string;
     sessionRevision: number;
     startingDraft?: StartingDraft;
     instructors: SwimmingSessionInstructor[];
+    classes: SwimmingClass[];
     busy: boolean;
     onEdit: (dirty: boolean) => void;
     onSave: (rows: Row[], draft?: boolean) => void;
@@ -47,7 +49,8 @@ export default function InstructorForm(props: Props) {
     const removed = namedOrLinked.filter(original => !rows.some(row => row.id === original.id));
     const duplicate = duplicateInstructorLink(rows);
     const cleared = rows.some(row => needsName(row) && !row.display_name.trim());
-    const canSave = !duplicate && !cleared && rows.some(row => row.display_name.trim());
+    const lockError = rosterLockError(props.classes, instructors, rows);
+    const canSave = !lockError && !duplicate && !cleared && rows.some(row => row.display_name.trim());
     useLayoutEffect(() => {
         // Consume before saving, including when React replays effects in Strict Mode.
         if (!draft || handoff?.current !== draft) return;
@@ -92,6 +95,7 @@ export default function InstructorForm(props: Props) {
                 {removed.length > 0 && (
                     <p role="status">Saving will remove {removed.map(row => row.display_name.trim() || "a linked instructor").join(", ")} from this session and end their duty coverage.</p>
                 )}
+                {lockError && <p role="alert">{lockError}</p>}
                 {duplicate && <p role="alert">{duplicate}</p>}
                 {cleared && <p role="alert">Enter a name for each saved or linked instructor, or remove their row.</p>}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
