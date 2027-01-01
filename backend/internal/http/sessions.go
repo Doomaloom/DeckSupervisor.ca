@@ -71,7 +71,17 @@ func (s *server) currentSession(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
-	res, err := authz.LoadSessionPage(r.Context(), c, c.User.ID, routeparams.Param(r, "id"), r.URL.Query().Get("include"))
+	sessionID, include := routeparams.Param(r, "id"), r.URL.Query().Get("include")
+	if include == "review-rosters" {
+		groups, err := authz.ManagedReviewGroups(r.Context(), c, c.User.ID, sessionID)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"groups": groups})
+		return
+	}
+	res, err := authz.LoadSessionPage(r.Context(), c, c.User.ID, sessionID, include)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
