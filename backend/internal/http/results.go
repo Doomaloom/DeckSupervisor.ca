@@ -75,8 +75,9 @@ func (s *server) resultsRegistry(w http.ResponseWriter, r *http.Request) {
 }
 
 type resultRosterInput struct {
-	ExpectedRevision *int     `json:"expectedRevision"`
-	EnrolmentIDs     []string `json:"enrolmentIds"`
+	ExpectedRevision *int                       `json:"expectedRevision"`
+	EnrolmentIDs     []string                   `json:"enrolmentIds"`
+	FamilyMember     *authz.PrivateLessonChange `json:"familyMember"`
 }
 
 func (s *server) resultRoster(w http.ResponseWriter, r *http.Request) {
@@ -99,8 +100,19 @@ func (s *server) resultRoster(w http.ResponseWriter, r *http.Request) {
 	if !decodeLimit(w, r, &in, false, 64<<10) {
 		return
 	}
-	if in.ExpectedRevision == nil || *in.ExpectedRevision < 0 || in.EnrolmentIDs == nil || len(in.EnrolmentIDs) > 500 {
+	// A family change must never double as a full roster replacement.
+	if in.ExpectedRevision == nil || *in.ExpectedRevision < 0 || len(in.EnrolmentIDs) > 500 ||
+		(in.EnrolmentIDs == nil) == (in.FamilyMember == nil) {
 		fail(w, authz.ErrInvalid)
+		return
+	}
+	if in.FamilyMember != nil {
+		receipt, err := authz.ChangePrivateLessonMember(r.Context(), c, class, *in.ExpectedRevision, *in.FamilyMember)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, receipt)
 		return
 	}
 	var rev int
