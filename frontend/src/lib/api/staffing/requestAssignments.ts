@@ -62,7 +62,7 @@ export const requestAssignmentsApi = {
 
     update: (
         id: string,
-        body: RequestTime & { instructor_label?: string; term?: string; event_id?: string },
+        body: RequestTime & { expected_updated_at: string; instructor_label?: string; term?: string; event_id?: string },
     ) =>
         request<{ assignment: RequestAssignmentRecord }>(
             `/api/request-assignments/${encodeURIComponent(id)}`,
@@ -75,9 +75,10 @@ export const requestAssignmentsApi = {
             return res;
         }),
 
-    remove: (id: string) =>
+    remove: (id: string, updatedAt: string) =>
         request<void>(`/api/request-assignments/${encodeURIComponent(id)}`, {
             method: "DELETE",
+            body: { expected_updated_at: updatedAt },
         }).then((res) => {
             revision += 1;
             return res;

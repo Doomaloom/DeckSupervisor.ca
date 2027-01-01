@@ -485,6 +485,13 @@ func TestCustomRostersOwnerFilteringAndLifecycle(t *testing.T) {
 
 func TestRequestAssignmentsUniformRefusal(t *testing.T) {
 	ctx := context.Background()
+	const version = "2026-01-01T00:00:00.123456+00:00"
+	checkVersion := func(q url.Values) {
+		t.Helper()
+		if q.Get("id") != "eq."+rostReq1 || q.Get("updated_at") != "eq."+version {
+			t.Fatalf("mutation missing loaded assignment version: %v", q)
+		}
+	}
 	rm := &restMock{
 		sessMock: sessMock{
 			getFn: func(path string, _ url.Values) (string, error) {
@@ -501,8 +508,14 @@ func TestRequestAssignmentsUniformRefusal(t *testing.T) {
 			}
 			return `[{"id":"` + rostReq1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","event_id":"101","term":"Spring 2026","instructor_label":"Alex","created_by_account_id":"` + rostAcc + `","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]`, nil
 		},
-		patchFn:  func(string, url.Values, any, string) (string, error) { return `[]`, nil },
-		deleteFn: func(string, url.Values, string) (string, error) { return `[]`, nil },
+		patchFn: func(_ string, q url.Values, _ any, _ string) (string, error) {
+			checkVersion(q)
+			return `[]`, nil
+		},
+		deleteFn: func(_ string, q url.Values, _ string) (string, error) {
+			checkVersion(q)
+			return `[]`, nil
+		},
 	}
 
 	created, err := CreateRequestAssignment(ctx, rm, rostAcc, CreateRequestAssignmentInput{
@@ -513,11 +526,11 @@ func TestRequestAssignmentsUniformRefusal(t *testing.T) {
 	}
 	lbl := "Sam"
 	if _, err := UpdateRequestAssignment(ctx, rm, rostReq1, UpdateRequestAssignmentInput{
-		InstructorLabel: Opt[string]{Set: true, Val: &lbl},
+		ExpectedUpdatedAt: version, InstructorLabel: Opt[string]{Set: true, Val: &lbl},
 	}); err != ErrNotAllowed {
 		t.Fatalf("empty PATCH slice = %v, want ErrNotAllowed", err)
 	}
-	if err := DeleteRequestAssignment(ctx, rm, rostReq1); err != ErrNotAllowed {
+	if err := DeleteRequestAssignment(ctx, rm, rostReq1, version); err != ErrNotAllowed {
 		t.Fatalf("empty DELETE slice = %v, want ErrNotAllowed", err)
 	}
 	if _, err := UpdateRequestAssignment(ctx, rm, rostReq1, UpdateRequestAssignmentInput{}); err != ErrInvalid {

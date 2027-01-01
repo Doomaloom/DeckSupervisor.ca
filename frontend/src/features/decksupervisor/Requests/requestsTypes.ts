@@ -15,6 +15,7 @@ export type LoadedRosterFile = {
 
 export type AssignmentDraft = {
     id: string;
+    updatedAt: string;
     eventId: string;
     term: string;
     location: string;
@@ -23,6 +24,7 @@ export type AssignmentDraft = {
 
 export const emptyAssignmentDraft: AssignmentDraft = {
     id: "",
+    updatedAt: "",
     eventId: "",
     term: "",
     location: "",

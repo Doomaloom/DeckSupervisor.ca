@@ -108,6 +108,7 @@ export function useRequestsLogic() {
     const [isLoading, setIsLoading] = useState(false);
     const [assignmentsLoading, setAssignmentsLoading] = useState(false);
     const [assignmentSaving, setAssignmentSaving] = useState(false);
+    const [reload, setReload] = useState(0);
 
     function clearPrivateFiles() {
         privateGeneration.current += 1;
@@ -191,7 +192,7 @@ export function useRequestsLogic() {
             // Stop further chunks after leaving Requests or changing access.
             pendingAutoSave.current = null;
         };
-    }, [generation, scopeOf, centreFilter, verified, user?.id]);
+    }, [generation, scopeOf, centreFilter, verified, user?.id, reload]);
 
     const classes = useMemo(
         () => analysis && rosterFile ? reviewClasses(rosterFile, analysis.matches, assignments) : [],
@@ -253,9 +254,9 @@ export function useRequestsLogic() {
                 .match({ programId: SWIMMING, centreId: centreFilter })
                 .catch(() => ({ sessions: [] }));
             if (generation !== privateGeneration.current) return;
-            // Validate schedule and class conflicts, but never use partial facility matches as write destinations.
+            // Check scheduling conflicts without replacing the managed centre
+            // index. A location can have registered classes before its first session.
             matchLocalCsvToSessions(parsed.candidates, matchRes.sessions ?? []);
-            setCentres(indexCentres(matchRes.sessions ?? []));
             setRosterFile({
                 file,
                 classes: parsed.rosters,
@@ -322,6 +323,7 @@ export function useRequestsLogic() {
     const handleEditAssignment = (assignment: RequestAssignment) => {
         beginAssignmentDraft({
             id: assignment.id,
+            updatedAt: assignment.updatedAt,
             eventId: assignment.eventId,
             term: assignment.term,
             location: assignment.location,
@@ -334,6 +336,16 @@ export function useRequestsLogic() {
     const resetAssignmentDraft = () => {
         setAssignmentDraft(emptyAssignmentDraft);
     };
+
+    function refreshRefusedAssignment(error: unknown) {
+        // Stale versions and assignments outside the current scope both return
+        // 403. Only the normal scoped list can tell us what is still visible.
+        if (!(error instanceof Error) || !("status" in error) || error.status !== 403) return false;
+        resetAssignmentDraft();
+        setStatus("This assignment changed or is no longer available. Review the latest choices before trying again.");
+        setReload(value => value + 1);
+        return true;
+    }
 
     const resolveCentreId = (location: string) =>
         centres.ids.get(location.trim().toLowerCase());
@@ -367,11 +379,14 @@ export function useRequestsLogic() {
             const fields = { event_id: eventId, term, instructor_label: instructor, ...(course && candidate(course,instructor).schedule) };
             let response;
             if (assignmentDraft.id) {
-                response = await requestAssignmentsApi.update(assignmentDraft.id, fields);
+                response = await requestAssignmentsApi.update(assignmentDraft.id, {
+                    ...fields,
+                    expected_updated_at: assignmentDraft.updatedAt,
+                });
             } else {
                 const centreId = resolveCentreId(location);
                 if (!centreId) {
-                    setError("Enter a unique centre name from the available swimming sessions.");
+                    setError("Enter a unique centre name from your swimming locations.");
                     return;
                 }
                 response = await requestAssignmentsApi.create({
@@ -404,6 +419,7 @@ export function useRequestsLogic() {
             if (startedGeneration !== generationRef.current) {
                 return;
             }
+            if (assignmentDraft.id && refreshRefusedAssignment(saveError)) return;
             console.error(saveError);
             setError(
                 saveError instanceof Error
@@ -434,7 +450,7 @@ export function useRequestsLogic() {
         setAssignmentSaving(true);
         const startedGeneration = generationRef.current;
         try {
-            await requestAssignmentsApi.remove(assignment.id);
+            await requestAssignmentsApi.remove(assignment.id, assignment.updatedAt);
             if (startedGeneration !== generationRef.current) {
                 return;
             }
@@ -449,6 +465,7 @@ export function useRequestsLogic() {
             if (startedGeneration !== generationRef.current) {
                 return;
             }
+            if (refreshRefusedAssignment(deleteError)) return;
             console.error(deleteError);
             setError(
                 deleteError instanceof Error

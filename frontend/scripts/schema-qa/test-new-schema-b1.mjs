@@ -149,10 +149,12 @@ const { assignment } = await api(programmer, "/api/request-assignments", {
 }, 201);
 assert.equal(queryAs(mapleProgrammer, `select count(*) from public.request_assignments where id = '${assignment.id}'`), "0");
 assert.equal(queryAs(campsProgrammer, `select count(*) from public.request_assignments where id = '${assignment.id}'`), "0");
-await api(programmer, `/api/request-assignments/${assignment.id}`, {
-    method: "PATCH", body: { instructor_label: "Jordan Two" },
-});
-await api(programmer, `/api/request-assignments/${assignment.id}`, { method: "DELETE" }, 204);
+const assignmentPath = `/api/request-assignments/${assignment.id}`;
+const editAssignment = { instructor_label: "Jordan Two", expected_updated_at: assignment.updated_at };
+const { assignment: revised } = await api(programmer, assignmentPath, { method: "PATCH", body: editAssignment });
+await api(programmer, assignmentPath, { method: "PATCH", body: editAssignment }, 403);
+await api(programmer, assignmentPath, { method: "DELETE", body: { expected_updated_at: assignment.updated_at } }, 403);
+await api(programmer, assignmentPath, { method: "DELETE", body: { expected_updated_at: revised.updated_at } }, 204);
 
 // 6. Explicit 15m AES-GCM names handoff + concurrent claim race + cancel.
 const ho = await api(supervisor, "/api/handoffs", {

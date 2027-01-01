@@ -322,13 +322,20 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			}, 201)
 			var raRes struct {
 				Assignment struct {
-					ID string `json:"id"`
+					ID        string `json:"id"`
+					UpdatedAt string `json:"updated_at"`
 				} `json:"assignment"`
 			}
 			_ = json.Unmarshal([]byte(raBody), &raRes)
-			call(progb, "DELETE", "request-assignments/"+raRes.Assignment.ID, nil, 403)
-			call(proga, "PATCH", "request-assignments/"+raRes.Assignment.ID, map[string]any{"instructor_label": "Sam Two"}, 200)
-			call(proga, "DELETE", "request-assignments/"+raRes.Assignment.ID, nil, 204)
+			assignmentPath := "request-assignments/" + raRes.Assignment.ID
+			version := map[string]any{"expected_updated_at": raRes.Assignment.UpdatedAt}
+			call(progb, "DELETE", assignmentPath, version, 403)
+			edit := map[string]any{"instructor_label": "Sam Two", "expected_updated_at": raRes.Assignment.UpdatedAt}
+			updated := call(proga, "PATCH", assignmentPath, edit, 200)
+			call(proga, "PATCH", assignmentPath, edit, 403)
+			call(proga, "DELETE", assignmentPath, version, 403)
+			_ = json.Unmarshal([]byte(updated), &raRes)
+			call(proga, "DELETE", assignmentPath, map[string]any{"expected_updated_at": raRes.Assignment.UpdatedAt}, 204)
 
 			// 8. Workspace keys & explicit 15-min handoffs (bytea \x <-> base64 roundtrip).
 			wkBody := call(supv, "POST", "workspace-keys", map[string]any{

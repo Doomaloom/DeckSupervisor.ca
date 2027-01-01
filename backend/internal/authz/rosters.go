@@ -1120,9 +1120,10 @@ type CreateRequestAssignmentInput struct {
 // UpdateRequestAssignmentInput is the payload for PATCH /api/request-assignments/{id}.
 type UpdateRequestAssignmentInput struct {
 	AssignmentTime
-	InstructorLabel Opt[string] `json:"instructor_label"`
-	Term            Opt[string] `json:"term"`
-	EventID         Opt[string] `json:"event_id"`
+	ExpectedUpdatedAt string      `json:"expected_updated_at"`
+	InstructorLabel   Opt[string] `json:"instructor_label"`
+	Term              Opt[string] `json:"term"`
+	EventID           Opt[string] `json:"event_id"`
 }
 
 func validAssignmentLabel(s string) bool {
@@ -1190,9 +1191,19 @@ func CreateRequestAssignment(ctx context.Context, c RestCaller, accountID string
 	return &rows[0], nil
 }
 
+// Match the exact loaded timestamp in the mutation itself. A stale lock and
+// an inaccessible lock deliberately have the same empty response under RLS.
+func assignmentVersion(id, updatedAt string) (url.Values, error) {
+	if _, err := time.Parse(time.RFC3339Nano, updatedAt); err != nil || !validID(id) {
+		return nil, ErrInvalid
+	}
+	return url.Values{"id": {"eq." + id}, "updated_at": {"eq." + updatedAt}}, nil
+}
+
 // UpdateRequestAssignment updates a request assignment under caller RLS (empty result -> ErrNotAllowed).
 func UpdateRequestAssignment(ctx context.Context, c RestCaller, id string, in UpdateRequestAssignmentInput) (*RequestAssignment, error) {
-	if !validID(id) || !in.AssignmentTime.valid() || (!in.InstructorLabel.Set && !in.Term.Set && !in.EventID.Set && in.Weekday == nil) {
+	version, err := assignmentVersion(id, in.ExpectedUpdatedAt)
+	if err != nil || !in.AssignmentTime.valid() || (!in.InstructorLabel.Set && !in.Term.Set && !in.EventID.Set && in.Weekday == nil) {
 		return nil, ErrInvalid
 	}
 	patch := map[string]any{}
@@ -1216,9 +1227,7 @@ func UpdateRequestAssignment(ctx context.Context, c RestCaller, id string, in Up
 		patch["event_id"] = *in.EventID.Val
 	}
 	var rows []RequestAssignment
-	if err := c.Patch(ctx, "/rest/v1/request_assignments", url.Values{
-		"id": {"eq." + id},
-	}, patch, "return=representation", &rows); err != nil {
+	if err := c.Patch(ctx, "/rest/v1/request_assignments", version, patch, "return=representation", &rows); err != nil {
 		return nil, Map(err)
 	}
 	if len(rows) == 0 {
@@ -1228,16 +1237,15 @@ func UpdateRequestAssignment(ctx context.Context, c RestCaller, id string, in Up
 }
 
 // DeleteRequestAssignment deletes a request assignment under caller RLS (empty result -> ErrNotAllowed).
-func DeleteRequestAssignment(ctx context.Context, c RestCaller, id string) error {
-	if !validID(id) {
-		return ErrInvalid
+func DeleteRequestAssignment(ctx context.Context, c RestCaller, id, updatedAt string) error {
+	version, err := assignmentVersion(id, updatedAt)
+	if err != nil {
+		return err
 	}
 	var rows []struct {
 		ID string `json:"id"`
 	}
-	if err := c.Delete(ctx, "/rest/v1/request_assignments", url.Values{
-		"id": {"eq." + id},
-	}, "return=representation", &rows); err != nil {
+	if err := c.Delete(ctx, "/rest/v1/request_assignments", version, "return=representation", &rows); err != nil {
 		return Map(err)
 	}
 	if len(rows) == 0 {

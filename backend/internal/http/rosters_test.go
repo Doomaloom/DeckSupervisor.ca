@@ -138,7 +138,10 @@ func TestRostersAuthAndStrictDecode(t *testing.T) {
 		{"POST", "/api/request-assignments", "null"},
 		{"POST", "/api/request-assignments", `{"program_id":"` + rostHTTPProg + `","centre_id":"` + rostHTTPCentre + `","event_id":"1","term":"Spring 2026","instructor_label":"Alex","extra":true}`},
 		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{}`},
-		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":null}`},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":null,"expected_updated_at":"2026-01-01T00:00:00Z"}`},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":"Lee"}`},
+		{"DELETE", "/api/request-assignments/" + rostHTTPReq, `{}`},
+		{"DELETE", "/api/request-assignments/" + rostHTTPReq, `{"expected_updated_at":"yesterday"}`},
 	}
 	for i, tc := range badRequests {
 		w := doRostersReq(r, tc.method, tc.path, tc.body, true)
@@ -385,17 +388,17 @@ func TestRostersEndToEndHTTPHandlers(t *testing.T) {
 	if w := doRostersReq(r, "POST", "/api/request-assignments", `{"program_id":"`+rostHTTPProg+`","centre_id":"`+rostHTTPCentre+`","event_id":"101","term":"Spring 2026","instructor_label":"Alex"}`, true); w.Code != 201 {
 		t.Fatalf("POST request-assignments = %d %s", w.Code, w.Body.String())
 	}
-	if w := doRostersReq(r, "PATCH", "/api/request-assignments/"+rostHTTPReq, `{"instructor_label":"Sam"}`, true); w.Code != 200 {
+	if w := doRostersReq(r, "PATCH", "/api/request-assignments/"+rostHTTPReq, `{"instructor_label":"Sam","expected_updated_at":"2026-01-01T00:00:00Z"}`, true); w.Code != 200 {
 		t.Fatalf("PATCH request-assignments = %d %s", w.Code, w.Body.String())
 	}
-	if w := doRostersReq(r, "DELETE", "/api/request-assignments/"+rostHTTPReq, "", true); w.Code != 204 {
+	if w := doRostersReq(r, "DELETE", "/api/request-assignments/"+rostHTTPReq, `{"expected_updated_at":"2026-01-01T00:00:00Z"}`, true); w.Code != 204 {
 		t.Fatalf("DELETE request-assignments = %d %s", w.Code, w.Body.String())
 	}
 	reqEmpty = true
-	if w := doRostersReq(r, "PATCH", "/api/request-assignments/"+rostHTTPReq, `{"instructor_label":"Sam"}`, true); w.Code != 403 {
+	if w := doRostersReq(r, "PATCH", "/api/request-assignments/"+rostHTTPReq, `{"instructor_label":"Sam","expected_updated_at":"2026-01-01T00:00:00Z"}`, true); w.Code != 403 {
 		t.Fatalf("empty PATCH request-assignments = %d %s", w.Code, w.Body.String())
 	}
-	if w := doRostersReq(r, "DELETE", "/api/request-assignments/"+rostHTTPReq, "", true); w.Code != 403 {
+	if w := doRostersReq(r, "DELETE", "/api/request-assignments/"+rostHTTPReq, `{"expected_updated_at":"2026-01-01T00:00:00Z"}`, true); w.Code != 403 {
 		t.Fatalf("empty DELETE request-assignments = %d %s", w.Code, w.Body.String())
 	}
 }
@@ -463,8 +466,8 @@ func TestRosterHTTPMethodsAndRetiredEndpoints(t *testing.T) {
 	}{
 		{"GET", "/api/request-assignments", "", 200},
 		{"POST", "/api/request-assignments", `{"program_id":"` + rostHTTPProg + `","centre_id":"` + rostHTTPCentre + `","event_id":"101","term":"Spring 2026","instructor_label":"Alex"}`, 201},
-		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":"Sam"}`, 200},
-		{"DELETE", "/api/request-assignments/" + rostHTTPReq, "", 204},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":"Sam","expected_updated_at":"2026-01-01T00:00:00Z"}`, 200},
+		{"DELETE", "/api/request-assignments/" + rostHTTPReq, `{"expected_updated_at":"2026-01-01T00:00:00Z"}`, 204},
 		{"GET", "/api/roster-edits?sessionId=" + rostHTTPSess, "", 200},
 		{"POST", "/api/roster-edits/level", `{"class_id":"` + rostHTTPCls + `","level":"Swimmer 1"}`, 204},
 		{"POST", "/api/roster-edits/student", `{"class_id":"` + rostHTTPCls + `","enrolment_id":"` + rostHTTPEnr + `","level":"Swimmer 1"}`, 204},

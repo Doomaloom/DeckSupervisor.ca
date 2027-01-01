@@ -8,7 +8,7 @@ const assignment = {
     program_id: "swim", centre_id: "pool", event_id: "1",
     term: "Fall 2026", instructor_label: "Coach",
 };
-const row = { ...assignment, id: "a1" };
+const row = { ...assignment, id: "a1", updated_at: "2026-03-05T09:30:00.123456+00:00" };
 const json = (body: unknown) => Response.json(body);
 const fetchMock = vi.fn<typeof fetch>();
 const pending: Array<{ resolve: (r: Response) => void; reject: (e: unknown) => void }> = [];
@@ -70,8 +70,8 @@ describe("Request assignment reads", () => {
     it.each([
         { name: "create", write: () => requestAssignmentsApi.create(assignment), method: "POST", path: "", body: assignment },
         { name: "batch", write: () => requestAssignmentsApi.createBatch([assignment]), method: "POST", path: "/batch", body: { assignments: [assignment] } },
-        { name: "update", write: () => requestAssignmentsApi.update(row.id, { term: "Winter 2027" }), method: "PATCH", path: "/a1", body: { term: "Winter 2027" } },
-        { name: "remove", write: () => requestAssignmentsApi.remove(row.id), method: "DELETE", path: "/a1", body: undefined },
+        { name: "update", write: () => requestAssignmentsApi.update(row.id, { term: "Winter 2027", expected_updated_at: row.updated_at }), method: "PATCH", path: "/a1", body: { term: "Winter 2027", expected_updated_at: row.updated_at } },
+        { name: "remove", write: () => requestAssignmentsApi.remove(row.id, row.updated_at), method: "DELETE", path: "/a1", body: { expected_updated_at: row.updated_at } },
     ])("refreshes after a successful $name even when an older read is still pending", async ({ write, method, path, body }) => {
         const before = loadRequestAssignments(scope);
         fetchMock.mockResolvedValueOnce(json({ assignment: row, assignments: [row] }));

@@ -18,7 +18,8 @@ vi.mock("../../../app/providers/AuthContext", () => {
 const program = "00000000-0000-0000-0000-000000005001";
 const path = "/api/request-assignments?programId=" + program + "&centreId=pool&include=centres";
 const centres = [{ centre_id: "pool", centre_name: "Pool" }];
-const row = (id: string, over: Record<string, unknown> = {}) => ({ id, program_id: program, centre_id: "pool", event_id: "1001", term: "Fall 2026", instructor_label: "Alex", ...over });
+const version = "2026-03-05T09:30:00.123456+00:00";
+const row = (id: string, over: Record<string, unknown> = {}) => ({ id, program_id: program, centre_id: "pool", event_id: "1001", term: "Fall 2026", instructor_label: "Alex", updated_at: version, ...over });
 let backend: ReturnType<typeof installFakeBackend>;
 const gets = () => backend.calls.filter((c) => c.method === "GET" && c.path === path).length;
 const writes = () => backend.calls.filter((c) => c.method !== "GET");
@@ -105,6 +106,26 @@ it("delete after confirmation: DELETE /api/request-assignments/<id>; the row goe
     await screen.findByText(/Alex/);
     await user.click(screen.getByRole("button", { name: /Delete/i }));
     expect(await screen.findByText("Assignment deleted.")).toBeVisible();
-    expect(writes()).toEqual([{ method: "DELETE", path: "/api/request-assignments/a1", body: undefined }]);
+    expect(writes()).toEqual([{ method: "DELETE", path: "/api/request-assignments/a1", body: { expected_updated_at: version } }]);
     expect(gets()).toBe(1);
+});
+
+it("refreshes the scoped list after an edit to an older version is refused", async () => {
+    const user = await open();
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.clear(screen.getByLabelText("Instructor"));
+    await user.type(screen.getByLabelText("Instructor"), "Chris");
+    backend.route("PATCH /api/request-assignments/a1", () => textResponse("not allowed", 403));
+    backend.route("GET " + path, () => jsonResponse({
+        centres, assignments: [row("a1", { instructor_label: "Lee", updated_at: "2026-03-06T09:30:00Z" })],
+    }));
+    await user.click(screen.getByRole("button", { name: "Update Assignment" }));
+    expect(await screen.findByText("Lee")).toBeVisible();
+    expect(screen.getByText(/assignment changed or is no longer available/i)).toBeVisible();
+    expect(screen.getByLabelText("Instructor")).toHaveValue("");
+    expect(writes()).toEqual([{
+        method: "PATCH", path: "/api/request-assignments/a1",
+        body: { event_id: "1001", term: "Fall 2026", instructor_label: "Chris", expected_updated_at: version },
+    }]);
+    expect(gets()).toBe(2);
 });

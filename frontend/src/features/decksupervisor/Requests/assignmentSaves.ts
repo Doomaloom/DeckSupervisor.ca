@@ -7,7 +7,7 @@ import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import type { RequestAssignment } from "../../../types/app";
 import type { AssignmentDraft } from "./requestsTypes";
 
-export type Candidate = Omit<AssignmentDraft, "id"> & { schedule?: { weekday:number; start_time:string; end_time:string } };
+export type Candidate = Omit<AssignmentDraft, "id" | "updatedAt"> & { schedule?: { weekday:number; start_time:string; end_time:string } };
 type CentreIndex = {
     ids: Map<string, string | null>;
     names: Map<string, string>;

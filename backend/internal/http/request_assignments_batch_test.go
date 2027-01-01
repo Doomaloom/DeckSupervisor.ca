@@ -102,7 +102,7 @@ func TestRequestAssignmentWindows(t *testing.T) {
 	for _, tc := range []struct{ method, path, body string }{
 		{"POST", assignmentBatchURL, `{"assignments":[` + input + `]}`},
 		{"POST", "/api/request-assignments", input},
-		{"PATCH", "/api/request-assignments/" + rostHTTPReq, "{" + window + "}"},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"expected_updated_at":"2026-01-01T00:00:00Z",` + window + "}"},
 	} {
 		w := doRostersReq(r, tc.method, tc.path, tc.body, true)
 		if w.Code < 200 || w.Code >= 300 || !strings.Contains(w.Body.String(), window) {

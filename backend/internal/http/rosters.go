@@ -431,7 +431,13 @@ func (s *server) deleteRequestAssignment(w http.ResponseWriter, r *http.Request)
 	if !good {
 		return
 	}
-	if err := authz.DeleteRequestAssignment(r.Context(), c, routeparams.Param(r, "id")); err != nil {
+	var body struct {
+		ExpectedUpdatedAt string `json:"expected_updated_at"`
+	}
+	if !decode(w, r, &body, false) {
+		return
+	}
+	if err := authz.DeleteRequestAssignment(r.Context(), c, routeparams.Param(r, "id"), body.ExpectedUpdatedAt); err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
