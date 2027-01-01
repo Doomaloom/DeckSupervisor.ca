@@ -382,12 +382,14 @@ func TestUniformDenialBodies(t *testing.T) {
 					"appoint": {
 						b.do("POST", "/api/admin/appointments/programmers", map[string]string{"staff_id": W.ids["S-006"], "program_id": swimming}),
 						b.do("POST", "/api/admin/appointments/programmers", map[string]string{"staff_id": unknown, "program_id": swimming})},
-					"revoke": {
-						b.do("POST", "/api/appointments/supervisors/"+W.ids["supv_designation"]+"/revoke", map[string]string{}),
-						b.do("POST", "/api/appointments/supervisors/"+unknown+"/revoke", map[string]string{})},
 				}
-				if who == "proga" {
-					delete(cases, "revoke") // the appointing programmer may revoke his own designation
+				// The appointing programmer is allowed to revoke this designation.
+				// Skip the request itself so it stays live for other tests.
+				if who != "proga" {
+					cases["revoke"] = pair{
+						b.do("POST", "/api/appointments/supervisors/"+W.ids["supv_designation"]+"/revoke", map[string]string{}),
+						b.do("POST", "/api/appointments/supervisors/"+unknown+"/revoke", map[string]string{}),
+					}
 				}
 				for name, p := range cases {
 					if p.known.Status != 403 || p.known.Body != p.unknown.Body || p.known.Status != p.unknown.Status {
