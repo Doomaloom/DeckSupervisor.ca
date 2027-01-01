@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ManagedSession } from "../../../lib/api/sessions/managedReviews";
-import { reviewSession } from "./reviews";
+import { reviewSession, reviewSessions } from "./reviews";
 
 const session: ManagedSession = {
     id: "session", season: "Fall", year: 2026, centre_id: "east", centre_name: "East",
@@ -23,4 +23,9 @@ it("does not credit a provisional slot for unassigned, duplicate or retired plac
         expect(reviewSession({ ...session, assignments }).classes[0].instructorId).toBeNull();
     }
     expect(reviewSession({ ...session, assignments: [placement] }).classes[0].instructorId).toBe("m");
+});
+it("checks duplicate codes across overlapping sessions before filters hide a match", () => {
+    const other = { ...session, id: "second", classes: [{ ...session.classes[0], code: "0042" }] };
+    const rows = reviewSessions([session, other, { ...other, id: "third", centre_name: "West" }]);
+    expect(rows.map(row => row.classes[0].csvAmbiguous)).toEqual([true, true, undefined]);
 });

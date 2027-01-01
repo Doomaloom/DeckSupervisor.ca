@@ -160,7 +160,7 @@ describe("mobile menu", () => {
     it("the mobile menu and the desktop sidebar are one element: same nav, same account block", async () => {
         renderShell("/", auth.fullTime());
         await user().click(openButton());
-        expect(navNames()).toContain("Requests");
+        expect(navNames()).toContain("Instructor Requests");
         expect(within(sidebar()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
         expect(screen.getAllByRole("complementary")).toHaveLength(1);
     });

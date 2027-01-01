@@ -88,10 +88,13 @@ const inventory: Record<string, string> = {
     "/staff-notes": "StaffNotesPage",
     "/coverage": "CoveragePage",
     "/session-planning": "SessionPlanningPage",
+    "/full-time/schematics": "Schematics",
+    "/full-time/rosters": "Rosters",
+    "/full-time/report-cards": "Report Cards",
     "/requests": "RequestsPage",
     "/full-timer-tools": "FullTimerToolsPage",
 };
-const fullTimeOnly = ["/requests", "/full-timer-tools"];
+const fullTimeOnly = ["/full-time/schematics", "/full-time/rosters", "/full-time/report-cards", "/requests", "/full-timer-tools"];
 const staffOnly = ["/staff"];
 const expectedPaths = [...Object.keys(inventory), "*"];
 
@@ -125,7 +128,7 @@ describe("route inventory", () => {
         expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
         expect(new Set(found).size).toBe(found.length);
         // Includes both coverage workspaces and the session setup routes.
-        expect(found).toHaveLength(28);
+        expect(found).toHaveLength(31);
     });
 
     it("has no index routes, nested routes or redirects", () => {
@@ -137,9 +140,9 @@ describe("route inventory", () => {
         expect(direct).toBe(all.length);
     });
 
-    it("wraps exactly the two full-time routes in RequireFullTime and the wildcard comes last", () => {
+    it("wraps all full-time routes in RequireFullTime and the wildcard comes last", () => {
         const gated = routes().filter((r) => r.wrapped === "RequireFullTime").map((r) => r.path).sort();
-        expect(gated).toEqual(["/full-timer-tools", "/requests"]);
+        expect(gated).toEqual([...fullTimeOnly].sort());
         expect(routes().at(-1)?.path).toBe("*");
     });
 });

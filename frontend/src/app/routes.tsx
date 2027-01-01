@@ -1,6 +1,6 @@
 import {
     ActivityLibrary, deferred, DeviceExportPage, InstructorPlaceholder, LessonPlans,
-    PrintPlans, SessionPlanningPage, StaffNotesPage, SupervisorResults,
+    PrintPlans, ReviewPage, SessionPlanningPage, StaffNotesPage, SupervisorResults,
 } from "./pages/deferred";
 import ForgotPasswordPage from "../shared/pages/ForgotPassword/ForgotPassword.component";
 import ResetPasswordPage from "../shared/pages/ResetPassword/ResetPassword.component";
@@ -114,6 +114,12 @@ function AppRoutes() {
             <Route path="/report-cards" element={<ReportCardsPage />} />
             <Route path="/staff-notes" element={deferred(<StaffNotesPage />)} />
             <Route path="/session-planning" element={deferred(<SessionPlanningPage />)} />
+            <Route path="/full-time/schematics"
+                element={<RequireFullTime>{deferred(<ReviewPage page="Schematics" />)}</RequireFullTime>} />
+            <Route path="/full-time/rosters"
+                element={<RequireFullTime>{deferred(<ReviewPage page="Rosters" />)}</RequireFullTime>} />
+            <Route path="/full-time/report-cards"
+                element={<RequireFullTime>{deferred(<ReviewPage page="Report Cards" />)}</RequireFullTime>} />
             <Route
                 path="/requests"
                 element={

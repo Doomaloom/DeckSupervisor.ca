@@ -52,7 +52,7 @@ describe("navigation by role", () => {
         const expected = [
             "Home", "Session", "Manage Session", "Schematic", "Rosters", "Print",
             "On deck", "Device Exports", "Attendance and Results", "Report Cards", "Notes",
-            "Staff", "Coverage", "Teams", "Requests", "Staff",
+            "Staff", "Coverage", "Teams", "Instructor Requests", "Staff",
             "Other Tools", "Session Planning", "Full Timer Tools", "Account",
         ];
         expect(order(nav)).toEqual(expected);
@@ -69,7 +69,8 @@ describe("navigation by role", () => {
         const nav = await screen.findByRole("navigation", { name: "Oversight navigation" });
         expect(order(nav)).toEqual([
             "Home", "Session", "Manage Session", "Session reports",
-            "Staff", "Coverage", "Teams", "Requests", "Staff", "Full Timer Tools", "Account",
+            "Session review", "Schematics", "Rosters", "Report Cards", "Instructor Requests",
+            "Staff", "Coverage", "Teams", "Staff", "Full Timer Tools", "Account",
         ]);
     });
 
@@ -86,9 +87,10 @@ describe("navigation by role", () => {
     it("shows programme tools without a session creation link to a swimming programmer", () => {
         renderShell("/", auth.fullTime());
         expect(inventory()).toEqual([
-            ["Home", "/"], ["Past sessions", "/?past=1"],
+            ["Home", "/"], ["Schematics", "/full-time/schematics"], ["Rosters", "/full-time/rosters"],
+            ["Report Cards", "/full-time/report-cards"], ["Instructor Requests", "/requests"], ["Past sessions", "/?past=1"],
             ["Watch tutorials", "/?tutorials=1"], ["Coverage", "/coverage"], ["Teams", "/team"],
-            ["Requests", "/requests"], ["Staff", "/staff"], ["Full Timer Tools", "/full-timer-tools"],
+            ["Staff", "/staff"], ["Full Timer Tools", "/full-timer-tools"],
             ["Account", "/account"],
         ]);
     });

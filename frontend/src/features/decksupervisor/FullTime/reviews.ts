@@ -1,8 +1,11 @@
+import { canonicalName } from "../../../shared/csv/importSelection";
+import { normalizeEventId } from "../../../shared/csv/localRosterCsv";
 import type { ManagedClass, ManagedSession } from "../../../lib/api/sessions/managedReviews";
 import { formatSessionTimeRange } from "../../../shared/session/sessionLabels";
 import { getWeekdayLabel } from "../session-management/utils/swimmingSessions";
 
 export type ReviewClass = ManagedClass & {
+    csvAmbiguous?: boolean;
     count: number | null;
     teacher: string;
     instructorId: string | null;
@@ -48,4 +51,24 @@ export function reviewSession(session: ManagedSession): ReviewSession {
             };
         }),
     };
+}
+
+// Detect ambiguous CSV identities before filters can hide a competing session.
+export function reviewSessions(sessions: ManagedSession[]) {
+    const rows = sessions.map(reviewSession);
+    const matches = new Map<string, { course: ReviewClass; row: ReviewSession }[]>();
+    for (const row of rows) {
+        for (const course of row.classes) {
+            const key = JSON.stringify([canonicalName(row.pool), row.weekday, course.time, normalizeEventId(course.code)]);
+            const group = matches.get(key) ?? [];
+            for (const other of group) {
+                if (other.row.start_date <= row.end_date && row.start_date <= other.row.end_date) {
+                    course.csvAmbiguous = other.course.csvAmbiguous = true;
+                }
+            }
+            group.push({ course, row });
+            matches.set(key, group);
+        }
+    }
+    return rows;
 }

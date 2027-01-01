@@ -82,7 +82,17 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         const staff: Item[] = [];
         if (workflows.supervisor || workflows.instructor) staff.push(["/coverage", "Coverage", ArrowsRightLeftIcon]);
         staff.push(["/team", "Teams", UserGroupIcon]);
-        if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
+        const review: Group[] = [];
+        if (managesSwimming(capabilities)) {
+            const requests: Item = ["/requests", "Instructor Requests", ClipboardDocumentListIcon];
+            if (session?.role === "Supervisor") staff.push(requests);
+            else review.push(["Session review", [
+                ["/full-time/schematics", "Schematics", CalendarDaysIcon],
+                ["/full-time/rosters", "Rosters", UsersIcon],
+                ["/full-time/report-cards", "Report Cards", ClipboardDocumentListIcon],
+                requests,
+            ]]);
+        }
         if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
         const tools: Item[] = [planning];
         if (managesSwimming(capabilities) || workflows.supervisor) {
@@ -92,8 +102,9 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         }
         return session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
             ? [...supervisor, ["Staff", staff], ["Other Tools", tools]]
-            : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
+            : session?.role === "Oversight" ? [...oversight, ...review, ["Staff", staff]]
             : [
+                ...review,
                 ["Session library", [["/?past=1", "Past sessions", ClockIcon]]],
                 ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],
                 ...(workflows.instructor ? [["Teaching", [library]] as Group] : []),

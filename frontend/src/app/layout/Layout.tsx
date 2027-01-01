@@ -39,7 +39,8 @@ function Layout({ children }: { children: ReactNode }) {
     const { requestCsvFile, startingSetup, takeImportedSetup } = useCsvImportFlow();
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     // Keep the guest roster and navigation closed while restricted routes redirect to sign-in.
-    const standaloneSignIn = isGuest && ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path);
+    const standaloneSignIn = isGuest && (path.startsWith("/full-time/") ||
+        ["/sign-in", "/staff", "/requests", "/full-timer-tools"].includes(path));
     const { currentSessionName, showRosterUpload } = useGuestLayoutSession(
         isGuest && !privateUnavailable && !standaloneSignIn,
     );
@@ -234,8 +235,14 @@ function getPageTitle(pathname: string) {
             return "Guided setup";
         case "/session":
             return "Opening session";
+        case "/full-time/schematics":
+            return "Schematics";
+        case "/full-time/rosters":
+            return "Rosters";
+        case "/full-time/report-cards":
+            return "Report Cards";
         case "/requests":
-            return "Requests";
+            return "Instructor Requests";
         case "/coverage":
             return "Coverage";
         case "/manage-sessions":
