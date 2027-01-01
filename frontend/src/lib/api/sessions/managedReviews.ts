@@ -14,6 +14,7 @@ export type ManagedSession = Pick<SwimmingSession,
     "id" | "centre_id" | "season" | "year" | "weekday" | "start_date" | "end_date" | "start_time" | "end_time"
 > & {
     centre_name: string;
+    supervisor_key?: string;
     supervisor: string | null;
     responsible: boolean;
     instructors: Pick<SwimmingSessionInstructor, "id" | "display_name" | "account_id" | "position">[];

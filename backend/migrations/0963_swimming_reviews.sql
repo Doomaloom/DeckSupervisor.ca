@@ -8,6 +8,8 @@ as $$
     select s.id,s.centre_id,ct.name as centre_name,s.season,s.year,s.weekday,
            s.start_date,s.end_date,s.start_time,s.end_time,
            coalesce(st.display_name, nullif(btrim(concat_ws(' ',p.first_name,p.last_name)),'')) as supervisor,
+           -- Distinguish namesakes without returning the private CSV owner's account ID.
+           md5('swimming-review:' || coalesce(st.id,s.csv_owner_account_id,s.id)::text) as supervisor_key,
            app_private.me_session_responsible(s.id) as responsible
     from public.sessions s
     join public.centres ct on ct.id=s.centre_id
