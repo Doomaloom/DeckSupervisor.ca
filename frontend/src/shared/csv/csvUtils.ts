@@ -7,8 +7,14 @@ type CsvHeaderOptions = {
 };
 
 export function parseCsvText(text: string, options: { preserveBlankRows?: boolean } = {}): CsvRows {
-    const { data, errors, meta } = Papa.parse<string[]>(text, {
+    // Papa accepts one record separator. Leave quoted spans intact, including
+    // adjacent spans on either side of an escaped double quote.
+    const normalized = text.includes("\r")
+        ? text.replace(/"[^"]*"|\r\n?/g, match => match[0] === "\r" ? "\n" : match)
+        : text;
+    const { data, errors } = Papa.parse<string[]>(normalized, {
         delimiter: ",",
+        newline: "\n",
         dynamicTyping: false,
         skipEmptyLines: false,
     });
@@ -19,7 +25,7 @@ export function parseCsvText(text: string, options: { preserveBlankRows?: boolea
     }
 
     // Papa adds an empty record after a final line break. Keep any preceding blank rows.
-    if (text.endsWith(meta.linebreak)) {
+    if (normalized.endsWith("\n")) {
         data.pop();
     }
     return options.preserveBlankRows

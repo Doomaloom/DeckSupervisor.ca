@@ -27,6 +27,22 @@ describe("parseCsvText", () => {
         expect(parseCsvText(' \t\n""\n,,\na;b\n')).toEqual([["", "", ""], ["a;b"]]);
     });
 
+    it("keeps mixed record endings out of field values without changing quoted line breaks", () => {
+        const text = 'Code,Note\n1,"one\r\n""two\rthree""\nfour"\r\n2,plain\r3,last';
+        expect(parseCsvText(text)).toEqual([
+            ["Code", "Note"],
+            ["1", 'one\r\n"two\rthree"\nfour'],
+            ["2", "plain"],
+            ["3", "last"],
+        ]);
+    });
+
+    it("retains trailing blank worksheet rows with mixed record endings", () => {
+        expect(parseCsvText("A\rB\n\r\n\r", { preserveBlankRows: true })).toEqual([
+            ["A"], ["B"], [""], [""],
+        ]);
+    });
+
     it.each(["\r", "\n", "\r\n"])("retains worksheet row positions for %j", newline => {
         const text = ["", "A", " ", "", '""', "B", "", ""].join(newline);
         expect(parseCsvText(text, { preserveBlankRows: true })).toEqual([
@@ -40,7 +56,7 @@ describe("parseCsvText", () => {
     });
 
     it.each(['"private', '"private"x,1'])("reports malformed quotes without including field values", field => {
-        expect(() => parseCsvText(`Name\n\n${field}`))
+        expect(() => parseCsvText(`Name\r\n\n${field}`))
             .toThrow(/^Invalid CSV on row 3\. Check the quotation marks\.$/);
     });
 });
@@ -165,6 +181,12 @@ describe("csvUtils", () => {
 });
 
 describe("localRosterCsv helpers", () => {
+    it("keeps both classes when the header and roster rows use different line endings", () => {
+        const csv = "EventID,Day,Time,Name\r\n101,Sa,09:00 - 09:30,Sam\n102,Sa,09:30 - 10:00,Jo\r\n";
+        const { rosters } = parseRosterCsvLocal(csv);
+        expect(rosters.map(roster => roster.code)).toEqual(["101", "102"]);
+    });
+
     it("parses roster CSV locally without server calls and normalizes names and leading zeros", () => {
         const csv = [
             "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone,AttendeeStatus,Age",
