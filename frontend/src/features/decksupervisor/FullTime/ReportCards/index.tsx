@@ -22,6 +22,7 @@ function Session({ source: { row, courses } }: { source: Source }) {
             <div>
                 <h4 className="font-semibold">{row.pool} · {row.day} · {row.time}</h4>
                 <p className="text-sm text-muted">{row.name} · {row.start_date} – {row.end_date}</p>
+                {row.changed && <p className="text-sm font-semibold text-secondary">Roster changed since last refresh</p>}
                 {!row.assignments && <p className="text-sm text-muted">Missing layout · Class assignments shown</p>}
             </div>
             <Total summary={summarize(courses)} provisional={!row.assignments} />

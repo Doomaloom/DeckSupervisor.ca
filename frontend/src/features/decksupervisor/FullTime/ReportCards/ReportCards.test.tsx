@@ -19,6 +19,7 @@ function session(id: string, levels: Record<string, number> | null) {
 it("traces eight levels to two locations once and refreshes after a roster change", () => {
     const east = session("East", { Splash1: 1, Splash2: 2, Splash3: 3, Splash4: 4 });
     const west = session("West", { Splash5: 5, Splash6: 6, Splash7: 7, Splash8: 8 });
+    west.changed = true;
     west.classes[0].teacher = "Riv";
     const { rerender } = render(<ReportCards rows={[east, east, west]} />);
     fireEvent.click(screen.getByRole("button", { name: /River 36 cards/ }));
@@ -29,9 +30,24 @@ it("traces eight levels to two locations once and refreshes after a roster chang
     expect(dialog.getByText("10 cards")).toBeVisible();
     expect(dialog.getByText(/West · Sunday/)).toBeVisible();
     expect(dialog.getByText("26 cards")).toBeVisible();
+    expect(dialog.getByText("Roster changed since last refresh").closest("section")).toHaveTextContent("West");
     fireEvent.click(dialog.getByText("Close"));
     rerender(<ReportCards rows={[east, session("West", { Splash1: 1 })]} />);
     expect(screen.getByText("11 cards")).toBeVisible();
+});
+
+it("keeps blank linked slots together, separate from a genuinely unassigned class", () => {
+    const east = session("East", { Splash1: 2 });
+    east.instructors[0].display_name = " ";
+    east.classes.push({ ...east.classes[0], id: "free", levels: { Splash2: 3 } });
+    const blank = reviewSession(east);
+    const west = session("West", { Splash3: 4 });
+    const { rerender } = render(<ReportCards rows={[blank]} />);
+    expect(screen.getByRole("button", { name: "Linked instructor 2 cards" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unassigned 3 cards" })).toBeVisible();
+    rerender(<ReportCards rows={[blank, west]} />);
+    expect(screen.getByRole("button", { name: "River 6 cards" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unassigned 3 cards" })).toBeVisible();
 });
 
 it("distinguishes empty, zero, unavailable, partial and provisional counts", () => {

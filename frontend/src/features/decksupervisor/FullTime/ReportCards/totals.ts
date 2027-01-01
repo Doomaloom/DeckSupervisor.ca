@@ -11,6 +11,16 @@ function nameKey(name: string) {
 export function instructors(rows: ReviewSession[]) {
     const teachers = new Map<string, Instructor>();
     const seen = new Set<string>();
+    // A linked slot can be blank even when another session names that account.
+    const linkedNames = new Map<string, string>();
+    for (const row of rows) {
+        for (const person of row.instructors) {
+            const name = person.display_name.trim();
+            if (person.account_id && name && !linkedNames.has(person.account_id)) {
+                linkedNames.set(person.account_id, name);
+            }
+        }
+    }
     for (const row of rows) {
         const staff = new Map(row.instructors.map(person => [person.id, person]));
         const names = new Set<string>();
@@ -27,13 +37,16 @@ export function instructors(rows: ReviewSession[]) {
             const person = course.instructorId && staff.get(course.instructorId);
             const name = nameKey(course.teacher);
             let id = "unassigned";
-            if (person && name !== "unassigned") {
+            let label = course.teacher;
+            if (person && person.account_id) {
+                id = "account:" + person.account_id;
+                label = linkedNames.get(person.account_id) ?? "Linked instructor";
+            } else if (person && name !== "unassigned") {
                 // A shared name within this session cannot establish identity across sessions.
-                if (person.account_id) id = "account:" + person.account_id;
-                else if (ambiguous.has(name)) id = JSON.stringify([row.id, person.id]);
+                if (ambiguous.has(name)) id = JSON.stringify([row.id, person.id]);
                 else id = "name:" + name;
             }
-            const teacher = teachers.get(id) ?? { id, name: course.teacher, sources: new Map<string, Source>() };
+            const teacher = teachers.get(id) ?? { id, name: label, sources: new Map<string, Source>() };
             const source = teacher.sources.get(row.id) ?? { row, courses: [] };
             source.courses.push(course);
             teacher.sources.set(row.id, source);
