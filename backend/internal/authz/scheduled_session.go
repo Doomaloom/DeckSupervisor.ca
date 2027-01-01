@@ -57,7 +57,7 @@ func createScheduledSession(ctx context.Context, c Caller, account, centreID str
 }
 
 func validInitialSchedule(detail *SessionDetail, slotIDs []string) bool {
-	if len(detail.Instructors) != len(slotIDs) {
+	if len(detail.Instructors) < len(slotIDs) {
 		return false
 	}
 	for _, pool := range detail.Pools {
@@ -65,20 +65,22 @@ func validInitialSchedule(detail *SessionDetail, slotIDs []string) bool {
 			return false
 		}
 	}
-	// New sessions have only blank slots. Both arrays are in position order,
-	// while classes in the snapshot are sorted by code.
-	slots := make(map[string]bool, len(slotIDs))
-	for i, id := range slotIDs {
-		slot := detail.Instructors[i]
-		if !validID(id) || slots[id] || slot.ID != id || !slot.Active || slot.AccountID != nil || slot.DisplayName != "" {
+	// CSV locks can split a provisional slot. Only a confirmed label can
+	// justify a named or additional slot. Creation never grants account access.
+	slots := make(map[string]string, len(detail.Instructors))
+	for i, slot := range detail.Instructors {
+		_, duplicate := slots[slot.ID]
+		if !validID(slot.ID) || duplicate || !slot.Active || slot.AccountID != nil ||
+			(i < len(slotIDs) && slot.ID != slotIDs[i]) || (i >= len(slotIDs) && slot.DisplayName == "") {
 			return false
 		}
-		slots[id] = true
+		slots[slot.ID] = strings.Join(strings.Fields(slot.DisplayName), " ")
 	}
 	classes := make(map[string]bool, len(detail.Classes))
 	for _, row := range detail.Classes {
-		if row.SessionID != detail.Session.ID || !row.Active || row.PoolID != nil || !slots[row.SessionInstructorID] ||
-			!validID(row.ID) || classes[row.ID] {
+		name, ok := slots[row.SessionInstructorID]
+		if row.SessionID != detail.Session.ID || !row.Active || row.PoolID != nil || !ok ||
+			!validID(row.ID) || classes[row.ID] || !strings.EqualFold(name, strings.Join(strings.Fields(row.RequestedInstructorLabel), " ")) {
 			return false
 		}
 		classes[row.ID] = true

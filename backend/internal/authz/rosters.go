@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -1063,10 +1064,38 @@ func DeleteCustomRoster(ctx context.Context, c Caller, groupID string, expectedR
 	})
 }
 
-const requestAssignmentCols = "id,program_id,centre_id,event_id,term,instructor_label,created_by_account_id,created_at,updated_at"
+// Optional for historical assignments and manual entries without a CSV.
+// All three fields travel together so partial updates never mix schedules.
+type AssignmentTime struct {
+	Weekday   *int   `json:"weekday,omitempty"`
+	StartTime string `json:"start_time,omitempty"`
+	EndTime   string `json:"end_time,omitempty"`
+}
+
+func (a AssignmentTime) valid() bool {
+	if a.Weekday == nil {
+		return a.StartTime == "" && a.EndTime == ""
+	}
+	parse := func(value string) (time.Time, error) {
+		if len(value) == 5 {
+			value += ":00"
+		}
+		return time.Parse("15:04:05", value)
+	}
+	start, e1 := parse(a.StartTime)
+	end, e2 := parse(a.EndTime)
+	return *a.Weekday >= 1 && *a.Weekday <= 7 && e1 == nil && e2 == nil && start.Before(end)
+}
+
+func (a AssignmentTime) addTo(fields map[string]any) {
+	if a.Weekday != nil {
+		fields["weekday"], fields["start_time"], fields["end_time"] = *a.Weekday, a.StartTime, a.EndTime
+	}
+}
 
 // RequestAssignment is one row in public.request_assignments.
 type RequestAssignment struct {
+	AssignmentTime
 	ID                 string `json:"id"`
 	ProgramID          string `json:"program_id"`
 	CentreID           string `json:"centre_id"`
@@ -1080,6 +1109,7 @@ type RequestAssignment struct {
 
 // CreateRequestAssignmentInput is the payload for POST /api/request-assignments.
 type CreateRequestAssignmentInput struct {
+	AssignmentTime
 	ProgramID       string `json:"program_id"`
 	CentreID        string `json:"centre_id"`
 	EventID         string `json:"event_id"`
@@ -1089,6 +1119,7 @@ type CreateRequestAssignmentInput struct {
 
 // UpdateRequestAssignmentInput is the payload for PATCH /api/request-assignments/{id}.
 type UpdateRequestAssignmentInput struct {
+	AssignmentTime
 	InstructorLabel Opt[string] `json:"instructor_label"`
 	Term            Opt[string] `json:"term"`
 	EventID         Opt[string] `json:"event_id"`
@@ -1108,7 +1139,7 @@ func RequestAssignments(ctx context.Context, c Caller, programID, centreID, term
 		return nil, ErrInvalid
 	}
 	q := url.Values{
-		"select": {requestAssignmentCols},
+		"select": {"*"},
 		"order":  {"created_at.desc,id"},
 	}
 	if programID != "" {
@@ -1132,7 +1163,7 @@ func RequestAssignments(ctx context.Context, c Caller, programID, centreID, term
 
 func (in CreateRequestAssignmentInput) valid() bool {
 	return validID(in.ProgramID) && validID(in.CentreID) && validAssignmentLabel(in.EventID) &&
-		validAssignmentLabel(in.Term) && validAssignmentLabel(in.InstructorLabel)
+		validAssignmentLabel(in.Term) && validAssignmentLabel(in.InstructorLabel) && in.AssignmentTime.valid()
 }
 
 // CreateRequestAssignment inserts a request assignment under caller RLS.
@@ -1141,14 +1172,16 @@ func CreateRequestAssignment(ctx context.Context, c RestCaller, accountID string
 		return nil, ErrInvalid
 	}
 	var rows []RequestAssignment
-	if err := c.Post(ctx, "/rest/v1/request_assignments", nil, map[string]any{
+	fields := map[string]any{
 		"program_id":            in.ProgramID,
 		"centre_id":             in.CentreID,
 		"event_id":              in.EventID,
 		"term":                  in.Term,
 		"instructor_label":      in.InstructorLabel,
 		"created_by_account_id": accountID,
-	}, "return=representation", &rows); err != nil {
+	}
+	in.AssignmentTime.addTo(fields)
+	if err := c.Post(ctx, "/rest/v1/request_assignments", nil, fields, "return=representation", &rows); err != nil {
 		return nil, Map(err)
 	}
 	if len(rows) == 0 {
@@ -1159,10 +1192,11 @@ func CreateRequestAssignment(ctx context.Context, c RestCaller, accountID string
 
 // UpdateRequestAssignment updates a request assignment under caller RLS (empty result -> ErrNotAllowed).
 func UpdateRequestAssignment(ctx context.Context, c RestCaller, id string, in UpdateRequestAssignmentInput) (*RequestAssignment, error) {
-	if !validID(id) || (!in.InstructorLabel.Set && !in.Term.Set && !in.EventID.Set) {
+	if !validID(id) || !in.AssignmentTime.valid() || (!in.InstructorLabel.Set && !in.Term.Set && !in.EventID.Set && in.Weekday == nil) {
 		return nil, ErrInvalid
 	}
 	patch := map[string]any{}
+	in.AssignmentTime.addTo(patch)
 	if in.InstructorLabel.Set {
 		if in.InstructorLabel.Val == nil || !validAssignmentLabel(*in.InstructorLabel.Val) {
 			return nil, ErrInvalid

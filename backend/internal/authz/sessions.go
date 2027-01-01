@@ -99,17 +99,18 @@ type SessionInstructor struct {
 }
 
 type SessionClass struct {
-	ID                  string  `json:"id"`
-	SessionID           string  `json:"session_id"`
-	Code                string  `json:"code"`
-	Level               string  `json:"level"`
-	PoolID              *string `json:"pool_id"`
-	SessionInstructorID string  `json:"session_instructor_id"`
-	StartTime           string  `json:"start_time"`
-	EndTime             string  `json:"end_time"`
-	Active              bool    `json:"active"`
-	Assigned            *bool   `json:"assigned,omitempty"`
-	SupervisorCovered   *bool   `json:"supervisor_covered,omitempty"`
+	RequestedInstructorLabel string  `json:"requested_instructor_label,omitempty"`
+	ID                       string  `json:"id"`
+	SessionID                string  `json:"session_id"`
+	Code                     string  `json:"code"`
+	Level                    string  `json:"level"`
+	PoolID                   *string `json:"pool_id"`
+	SessionInstructorID      string  `json:"session_instructor_id"`
+	StartTime                string  `json:"start_time"`
+	EndTime                  string  `json:"end_time"`
+	Active                   bool    `json:"active"`
+	Assigned                 *bool   `json:"assigned,omitempty"`
+	SupervisorCovered        *bool   `json:"supervisor_covered,omitempty"`
 }
 
 type CentrePool struct {

@@ -42,6 +42,12 @@ func TestCreateScheduledSessionSnapshot(t *testing.T) {
 		want   error
 	}{
 		{"created", nil, nil},
+		{"locked extra slot", func(r *scheduledSessionResult) {
+			r.Detail.Instructors = append(r.Detail.Instructors, SessionInstructor{ID: sessTestCentre1, DisplayName: "Sam", Active: true, Position: 2})
+			r.Detail.Classes[0].SessionInstructorID = sessTestCentre1
+			r.Detail.Classes[0].RequestedInstructorLabel = "Sam"
+		}, nil},
+		{"unrequested named slot", func(r *scheduledSessionResult) { r.Detail.Instructors[0].DisplayName = "Sam" }, ErrUpstream},
 		{"different account", func(r *scheduledSessionResult) { r.Detail.AccountID = id3 }, ErrNotAllowed},
 		{"different session", func(r *scheduledSessionResult) { r.SessionID = id2 }, ErrNotFound},
 		{"oversight only", func(r *scheduledSessionResult) {

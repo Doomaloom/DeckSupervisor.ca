@@ -81,3 +81,37 @@ func TestRequestAssignmentBatchRejectsMismatchedResponsesWithoutRetry(t *testing
 		}
 	}
 }
+
+func TestRequestAssignmentWindows(t *testing.T) {
+	const window = `"weekday":6,"start_time":"09:00","end_time":"09:30"`
+	input := "{" + window + "," + assignmentInput[1:]
+	output := "{" + window + "," + savedAssignment[1:]
+	r := mountRostersServer(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || !strings.Contains(string(body), `"weekday":6`) ||
+			!strings.Contains(string(body), `"start_time":"09:00"`) ||
+			!strings.Contains(string(body), `"end_time":"09:30"`) {
+			t.Errorf("missing assignment times %s", body)
+		}
+		if r.URL.Path == "/rest/v1/rpc/create_request_assignments" {
+			_, _ = io.WriteString(w, `{"assignments":[`+output+`]}`)
+			return
+		}
+		_, _ = io.WriteString(w, "["+output+"]")
+	})
+	for _, tc := range []struct{ method, path, body string }{
+		{"POST", assignmentBatchURL, `{"assignments":[` + input + `]}`},
+		{"POST", "/api/request-assignments", input},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, "{" + window + "}"},
+	} {
+		w := doRostersReq(r, tc.method, tc.path, tc.body, true)
+		if w.Code < 200 || w.Code >= 300 || !strings.Contains(w.Body.String(), window) {
+			t.Errorf("%s %s returned %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+		for _, invalid := range []string{strings.Replace(tc.body, "09:30", "08:00", 1), strings.Replace(tc.body, `"weekday":6,`, "", 1), strings.Replace(tc.body, "09:00", "26:00", 1)} {
+			if bad := doRostersReq(r, tc.method, tc.path, invalid, true); bad.Code != 400 {
+				t.Errorf("%s %s accepted invalid window: %d", tc.method, tc.path, bad.Code)
+			}
+		}
+	}
+}
