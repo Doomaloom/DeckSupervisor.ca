@@ -164,6 +164,86 @@ revoke all on function app_private.request_slot_guard() from public, anon, authe
 create trigger request_slot_guard after insert or update on public.session_instructors
   for each row execute function app_private.request_slot_guard();
 
+-- Layout-only saves bypass replace_classes. Check the actual stored placements
+-- under the same term lock, including boards opened before a request was made.
+create function app_private.request_schematic_guard() returns trigger
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  s public.sessions;
+begin
+  select * into strict s from public.sessions where id = new.session_id;
+  perform pg_advisory_xact_lock(hashtextextended(s.program_id || app_private.request_key(s.season || ' ' || s.year), 107));
+  if exists (
+    with placements as (
+      select class_id, count(*) as occurrences, min(col->>'instructorId') as instructor_id
+      from jsonb_array_elements(new.data->'assignments') col
+      cross join lateral jsonb_array_elements_text(col->'classIds') ids(class_id)
+      group by class_id
+    )
+    select from app_private.session_requests(s) a
+    join public.classes c on c.session_id = s.id and c.active and btrim(c.code) = btrim(a.event_id)
+    left join placements p on p.class_id = c.id::text
+    left join public.session_instructors i on i.session_id = s.id and i.id = c.session_instructor_id and i.active
+    where p.occurrences is distinct from 1 or p.instructor_id is distinct from i.id::text
+      or app_private.request_key(i.display_name) is distinct from app_private.request_key(a.instructor_label)
+      or (i.account_id is not null and not app_private.request_identity_matches(a.instructor_label, i.account_id))
+      or exists (select from public.session_instructors other
+        where other.session_id = s.id and other.active and other.id <> i.id
+          and app_private.request_key(other.display_name) = app_private.request_key(a.instructor_label))
+  ) then
+    raise exception 'locked class must appear once under its confirmed instructor' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app_private.request_schematic_guard() from public, anon, authenticated, service_role;
+create trigger request_schematic_guard after insert or update on public.schematics
+  for each row execute function app_private.request_schematic_guard();
+
+-- Apply the proposed schedule first so the guard sees the final class rows,
+-- including corrections to placements made before a new lock. Both RPCs take
+-- the same session lock and roll back together on a stale revision or refusal.
+create or replace function public.save_schematic_schedule(
+  p_session uuid, p_data jsonb, p_expected_revision integer,
+  p_classes jsonb, p_expected_session_revision integer
+) returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_board public.schematics;
+  v_classes jsonb;
+  v_revision integer;
+begin
+  select jsonb_agg(to_jsonb(c) order by c.code) into v_classes
+    from public.replace_classes(p_session,p_classes,p_expected_session_revision) c where c.active;
+  select revision into v_revision from public.sessions where id=p_session and archived_at is null;
+  if not found then
+    raise exception 'stale session' using errcode = '40001';
+  end if;
+  v_board := public.save_schematic(p_session,p_data,p_expected_revision);
+  return jsonb_build_object('session_id',v_board.session_id, 'data',v_board.data,
+    'revision',v_board.revision, 'updated_at',v_board.updated_at,
+    'session_revision',v_revision, 'classes',coalesce(v_classes,'[]'::jsonb));
+end
+$$;
+
+-- Programmers can lock a registered class before a supervisor creates its
+-- session. A supervisor still needs an active session at the requested place.
+create or replace function public.my_request_assignment_centres(p_program uuid, p_centre uuid)
+  returns jsonb language sql stable security invoker set search_path = ''
+as $$
+  select jsonb_build_object(
+    'account_id', auth.uid(),
+    'centres', coalesce(jsonb_agg(jsonb_build_object(
+      'centre_id', c.id, 'centre_name', c.name
+    ) order by c.name, c.id), '[]'::jsonb))
+  from public.centres c
+  where c.active and (p_centre is null or c.id = p_centre)
+    and (app_private.me_manages(p_program,c.id) or exists (
+      select from public.sessions s where s.program_id = p_program and s.centre_id = c.id
+        and s.archived_at is null and app_private.me_session_responsible(s.id)))
+$$;
+
 create function app_private.request_term_guard() returns trigger
   language plpgsql security definer set search_path = ''
 as $$

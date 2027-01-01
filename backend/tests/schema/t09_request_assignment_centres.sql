@@ -4,11 +4,20 @@ begin;
 \ir fixtures/schedule_world.sql
 select t_sched.world();
 select t_support.as_user(t_support.uid(12));
-select public.my_request_assignment_centres(t_support.id('swimming'),null) as options \gset
+select t_support.check(public.my_request_assignment_centres(t_support.id('swimming'),null)->'centres'
+  = jsonb_build_array(jsonb_build_object('centre_id',t_support.id('birch'),'centre_name','Birch'),
+      jsonb_build_object('centre_id',t_support.id('cedar'),
+        'centre_name',(select name from public.centres where id = t_support.id('cedar')))),
+  'family oversight includes managed Birch before its first session, but excludes Lake');
+select t_support.check(not exists(select from public.sessions where centre_id=t_support.id('birch'))
+  and public.create_request_assignments(jsonb_build_array(jsonb_build_object('program_id',t_support.id('swimming'),
+    'centre_id',t_support.id('birch'),'event_id','FIRST','term','Winter 2040','instructor_label','Alex')))
+    #>>'{assignments,0,event_id}'='FIRST', 'save an assignment at a managed place with zero sessions');
+select public.my_request_assignment_centres(t_support.id('swimming'),t_support.id('cedar')) as options \gset
 select t_support.check(:'options'::jsonb = jsonb_build_object('account_id', auth.uid(),
   'centres', jsonb_build_array(jsonb_build_object('centre_id', t_support.id('cedar'),
     'centre_name', (select name from public.centres where id = t_support.id('cedar'))))),
-  'family oversight sees Cedar once across sessions, without classes, names of staff, or unused Birch');
+  'family oversight can filter to Cedar without classes or names of staff');
 select t_support.check(public.my_request_assignment_centres(t_support.id('swimming'), t_support.id('lake'))->'centres'='[]',
   'a centre parameter cannot widen the caller scope');
 select t_support.check(public.my_request_assignment_centres(t_support.id('camps'),null)->'centres'='[]',
@@ -16,6 +25,8 @@ select t_support.check(public.my_request_assignment_centres(t_support.id('camps'
 select t_support.as_user(t_support.uid(7));
 select t_support.check(public.my_request_assignment_centres(t_support.id('swimming'),t_support.id('cedar'))->'centres'
   = :'options'::jsonb->'centres','the active responsible supervisor sees the same centre');
+select t_support.check(public.my_request_assignment_centres(t_support.id('swimming'),t_support.id('birch'))->'centres'='[]',
+  'responsibility for Cedar does not expose an unused centre');
 select t_support.as_user(t_support.uid(5));
 select t_support.check(public.my_request_assignment_centres(t_support.id('swimming'),null)->'centres'='[]',
   'a linked instructor cannot use teaching access as a request destination');

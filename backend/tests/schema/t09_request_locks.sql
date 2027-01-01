@@ -56,6 +56,35 @@ select t_support.denies(format('select public.replace_session_instructors(%L,''[
   '23514','cannot remove locked instructor');
 select t_support.denies(format('select public.link_session_instructor(%L,%L,%L)',:'sid',:'first',t_res.acct('8')),
   '23514','cannot link an unrelated account under the requested display name');
+select :'created'::jsonb#>>'{detail,classes,0,id}' as ca, :'created'::jsonb#>>'{detail,classes,1,id}' as cb,
+  replace(replace(:'incoming','new-0',:'first'),'new-1',:'second') as correct_classes \gset
+select jsonb_build_object('assignments',jsonb_build_array(
+  jsonb_build_object('instructorId',:'first','classIds',jsonb_build_array(:'ca')),
+  jsonb_build_object('instructorId',:'second','classIds',jsonb_build_array(:'cb')))) as board \gset
+select jsonb_set(:'board','{assignments,0,instructorId}',to_jsonb(:'second'::text)) as moved \gset
+select t_support.denies(format('select public.save_schematic(%L,%L,0)',:'sid',:'moved'),
+  '23514','a layout-only save cannot move a locked class to another instructor');
+select t_support.denies(format('select public.save_schematic(%L,%L,0)',:'sid',
+  :'board'::jsonb #- '{assignments,0}'),'23514','a missing locked class is refused');
+select t_support.denies(format('select public.save_schematic(%L,%L,0)',:'sid',
+  jsonb_set(:'board','{assignments,0,classIds}',jsonb_build_array(:'ca',:'ca'))),
+  '23514','a duplicate locked class is refused even when the instructor is correct');
+select t_support.denies(format('select public.save_schematic_schedule(%L,%L,0,%L,%s)',
+  :'sid',:'moved',:'correct_classes',:rev),'23514','correct class rows cannot excuse a conflicting layout');
+select t_support.check(t_sched.rev(:'sid') = :rev and not exists(select from public.schematics where session_id=:'sid'),
+  'failed combined save rolls back both revisions');
+select t_support.check((public.save_schematic(:'sid',:'board',0)).data = :'board'::jsonb,
+  'valid layout-only save keeps confirmed placements');
+select t_support.check(public.save_schematic_schedule(:'sid',:'board',1,:'correct_classes',:rev)->'data' = :'board'::jsonb,
+  'valid combined save keeps confirmed placements');
+select t_res.act('12');
+update public.request_assignments set instructor_label='Pat' where event_id='LOCK-A' and term='Winter 2040';
+select t_res.act('7');
+select t_support.denies(format('select public.save_schematic(%L,%L,2)',:'sid',:'board'),
+  '23514','the prior board is stale after a new lock, even with the current schematic revision');
+select t_res.act('12');
+update public.request_assignments set instructor_label='Sam Unknown' where event_id='LOCK-A' and term='Winter 2040';
+select t_res.act('7');
 -- A blank shared placeholder must remain unassigned for the unrelated class.
 select public.create_scheduled_session(:'fields', '[
   {"code":"LOCK-A","level":"2","session_instructor_id":"new-0","start_time":"15:00","end_time":"15:30"},
