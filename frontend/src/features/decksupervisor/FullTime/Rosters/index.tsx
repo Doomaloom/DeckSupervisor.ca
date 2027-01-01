@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
-import { customRostersApi, type CustomRosterGroup } from "../../../../lib/api/rosters/customRosters";
+import { customRostersApi, type CustomRosterGroup } from "../../../../lib/serverApi";
 import type { ReviewClass, ReviewSession } from "../reviews";
 import { ClassRosterDialog } from "./ClassRosterDialog";
 
@@ -15,7 +15,9 @@ export default function Rosters({ row, rows, query }: { row: ReviewSession; rows
         [c.level, "#" + c.code, c.teacher].some(value => value.toLowerCase().includes(search))
     ) })).filter(r => r.classes.length) : [row];
     if (!shifts.length) return <p role="status">No classes match this search.</p>;
+    const count = shifts.reduce((total, shift) => total + shift.classes.length, 0);
     return <div className="grid min-w-0 gap-4">
+        {search && <p role="status">{count} {count === 1 ? "class" : "classes"} found</p>}
         {shifts.map(shift => <Shift key={shift.id} row={shift} searching={!!search} />)}
     </div>;
 }
@@ -45,26 +47,33 @@ function Shift({ row, searching }: { row: ReviewSession; searching: boolean }) {
                 <ChevronRightIcon aria-hidden className="col-start-3 row-start-1 size-4 text-secondary sm:col-start-auto sm:row-start-auto" />
             </button>)}
         </div>)}
-        {!searching && row.responsible && <CustomGroups row={row} />}
+        {!searching && <CustomGroups row={row} />}
         {course && <ClassRosterDialog row={row} course={course} close={() => select(undefined)} />}
     </section>;
 }
 
 function CustomGroups({ row }: { row: ReviewSession }) {
-    const [groups, setGroups] = useState<CustomRosterGroup[] | null>();
-    const [group, select] = useState<CustomRosterGroup>();
+    const [result, setResult] = useState<{ row: ReviewSession; groups: CustomRosterGroup[] | null }>();
+    const [selected, select] = useState<string>();
+    // A refresh of the same session can revoke coverage or change responsibility.
+    const groups = result?.row === row ? result.groups : undefined;
+    const group = groups?.find(g => g.id === selected);
     useEffect(() => {
-        let active = true;
-        void customRostersApi.list(row.id).then(({ groups }) => {
-            if (active) setGroups(groups.filter(g => g.session_id === row.id && (g.weekday == null || g.weekday === row.weekday)));
-        }).catch(() => { if (active) setGroups(null); });
-        return () => { active = false; };
-    }, [row.id, row.weekday]);
+        const controller = new AbortController();
+        select(undefined);
+        void customRostersApi.review(row.id, controller.signal).then(({ groups }) => {
+            if (!controller.signal.aborted) setResult({
+                row, groups: groups.filter(g => g.session_id === row.id && (g.weekday == null || g.weekday === row.weekday)),
+            });
+        }).catch(() => { if (!controller.signal.aborted) setResult({ row, groups: null }); });
+        return () => controller.abort();
+    }, [row]);
+    if (!row.responsible && groups?.length === 0) return null;
     return <>
         <h3 className={heading}>Custom rosters</h3>
         {!groups?.length && <p className="p-3 text-sm text-muted" role="status">{groups === undefined
             ? "Checking custom rosters…" : groups === null ? "Custom rosters unavailable." : "No custom rosters."}</p>}
-        {groups?.map(g => <button key={g.id} type="button" className={button} onClick={() => select(g)}>
+        {groups?.map(g => <button key={g.id} type="button" className={button} onClick={() => select(g.id)}>
             <strong className="text-secondary">{g.label}</strong>
             {teacher(row.instructors.find(i => i.id === g.session_instructor_id)?.display_name || "Unassigned")}
             <span className="col-start-1 text-sm text-muted sm:col-start-auto">{row.classes.filter(c => g.class_ids.includes(c.id)).map(c => "#" + c.code).join(", ")}</span>

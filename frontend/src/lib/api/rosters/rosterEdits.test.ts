@@ -7,6 +7,13 @@ let backend: ReturnType<typeof installFakeBackend>;
 beforeEach(() => { backend = installFakeBackend(); });
 afterEach(() => vi.unstubAllGlobals());
 
+it("uses the read-only review endpoint separately from the owner's roster editor", async () => {
+    backend.route("GET /api/sessions/current/pool%2Ffall?include=review-rosters", () => jsonResponse({ groups: [] }));
+    backend.route("GET /api/sessions/pool%2Ffall/custom-rosters", () => jsonResponse({ groups: [] }));
+    await expect(customRostersApi.review("pool/fall", new AbortController().signal)).resolves.toEqual({ groups: [] });
+    await expect(customRostersApi.list("pool/fall")).resolves.toEqual({ groups: [] });
+});
+
 it("edits the class and the enrolled swimmer by ID, including removals", async () => {
     const expected = [
         ["POST", "/api/roster-edits/level", { class_id: "class", level: "Splash 1" }],

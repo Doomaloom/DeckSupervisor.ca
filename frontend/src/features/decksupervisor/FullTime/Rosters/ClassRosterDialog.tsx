@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CustomRosterGroup } from "../../../../lib/api/rosters/customRosters";
+import type { CustomRosterGroup } from "../../../../lib/serverApi";
 import { normalizeEventId } from "../../../../shared/csv/localRosterCsv";
 import { loadClassRosterRecord, loadRostersFromWorkspace, rosterClassIds } from "../../../../shared/rosters/privateRoster";
 import { useRosterIdentity } from "../../Rosters/hooks/useRosterIdentity";
@@ -32,7 +32,7 @@ export function ClassRosterDialog(props: Selection) {
         <p className="text-sm text-muted">{row.pool} · {row.day} · {course?.time ?? row.time} · {row.term}</p>
         <p className="text-sm text-muted">Supervisor {row.name}</p>
         <p className="my-4 font-semibold">{teacher} · {count === null ? "Enrollment unavailable" : count + " enrolled"}</p>
-        {locked || !accountId || workspace.accountId !== accountId || (group && !row.responsible)
+        {locked || !accountId || workspace.accountId !== accountId || (group && group.session_id !== row.id)
             ? <p>Private roster unavailable.</p>
             : <Names {...props} key={[accountId, row.id, course?.id, group?.id].join(":")} />}
     </dialog>;

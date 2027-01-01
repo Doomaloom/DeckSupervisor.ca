@@ -25,6 +25,12 @@ export type SaveCustomRosterGroupInput = {
 };
 
 export const customRostersApi = {
+    review: (sessionId: string, signal: AbortSignal) =>
+        request<{ groups: CustomRosterGroup[] }>(
+            `/api/sessions/current/${encodeURIComponent(sessionId)}?include=review-rosters`,
+            { signal },
+        ),
+
     list: (sessionId: string) =>
         request<{ groups: CustomRosterGroup[] }>(
             `/api/sessions/${encodeURIComponent(sessionId)}/custom-rosters`,

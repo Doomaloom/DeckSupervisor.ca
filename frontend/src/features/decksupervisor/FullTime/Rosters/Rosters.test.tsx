@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { customRostersApi } from "../../../../lib/api/rosters/customRosters";
+import { customRostersApi } from "../../../../lib/serverApi";
+import { managedReviews } from "../../../../lib/api/sessions/managedReviews";
+import ReviewPage from "../ReviewPage";
 import { reviewSession } from "../reviews";
 import { csvNames } from "./csvNames";
 import Rosters from ".";
@@ -23,7 +25,17 @@ const workspace = {
 vi.mock("../../Rosters/hooks/useRosterIdentity", () => ({
     useRosterIdentity: () => ({ accountId: "viewer", locked: false, workspace }),
 }));
-afterEach(() => { vi.restoreAllMocks(); workspace.accountId = "viewer"; });
+const access = vi.hoisted(() => ({ accountId: "viewer", roles: ["East", "West"] }));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () => ({ user: { id: access.accountId }, capabilities: access }),
+}));
+vi.mock("../../../../state/api/sessions/sessionsScope", () => ({ useSessionGeneration: () => 1 }));
+vi.mock("../../../../lib/api/sessions/managedReviews", () => ({ managedReviews: vi.fn() }));
+afterEach(() => {
+    vi.restoreAllMocks();
+    workspace.accountId = "viewer";
+    access.roles = ["East", "West"];
+});
 
 function session(id: string, responsible = false) {
     return reviewSession({
@@ -38,11 +50,11 @@ function session(id: string, responsible = false) {
 it("isolates family and custom group membership by shift, permission and enrollment", async () => {
     const east = session("East"), west = session("West", true);
     const rows = [east, west];
-    const list = vi.spyOn(customRostersApi, "list").mockResolvedValue({ groups: [{
+    const list = vi.spyOn(customRostersApi, "review").mockResolvedValueOnce({ groups: [] }).mockResolvedValue({ groups: [{
         id: "g", session_id: "West", label: "Blue group", class_ids: ["West-1"], enrolment_ids: ["a"], revision: 1,
     }] });
     const { rerender } = render(<Rosters row={east} rows={rows} query="" />);
-    expect(list).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledWith("East", expect.any(AbortSignal));
     fireEvent.click(screen.getByRole("button", { name: /Private/ }));
     expect(await screen.findByText("Kay East")).toBeVisible();
     expect(screen.getByText(/Family member/)).toBeVisible();
@@ -55,18 +67,62 @@ it("isolates family and custom group membership by shift, permission and enrollm
     act(() => workspace.onClear.mock.calls.at(-1)![0]());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("West · Sunday")).toBeVisible();
-    expect(list).toHaveBeenCalledWith("West");
+    expect(list).toHaveBeenCalledWith("West", expect.any(AbortSignal));
+});
+
+it("shows only authorized coverage groups and invalidates an open group when the same session refreshes", async () => {
+    const row = session("West");
+    const group = { id: "g", session_id: "West", label: "Cover group", class_ids: ["West-1"], enrolment_ids: ["a"], revision: 1 };
+    vi.spyOn(customRostersApi, "review").mockResolvedValueOnce({ groups: [
+        group, { ...group, id: "other", session_id: "East", label: "Other session" },
+        { ...group, id: "sat", weekday: 6, label: "Other day" },
+    ] }).mockResolvedValueOnce({ groups: [] });
+    const { rerender } = render(<Rosters row={row} rows={[row]} query="" />);
+    fireEvent.click(await screen.findByText("Cover group"));
+    expect(await screen.findByText("Ali West")).toBeVisible();
+    expect(screen.queryByText(/Other session|Other day|Kay West/)).toBeNull();
+    const refreshed = session("West");
+    rerender(<Rosters row={refreshed} rows={[refreshed]} query="" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/Ali West|Cover group/)).toBeNull();
 });
 
 it("searches scoped shifts and never reveals another workspace's data", () => {
     const rows = [session("East"), session("West")];
     workspace.accountId = "previous";
     render(<Rosters row={rows[0]} rows={rows} query="#42" />);
+    expect(screen.getByRole("status")).toHaveTextContent("2 classes found");
     const buttons = screen.getAllByRole("button", { name: /Mina/ });
     expect(buttons).toHaveLength(2);
     fireEvent.click(buttons[1]);
     expect(screen.getByText("Private roster unavailable.")).toBeVisible();
     expect(screen.queryByLabelText(/CSV/)).toBeNull();
+});
+
+it("clears only search and closes the selected roster when that pool is revoked", async () => {
+    const east = session("East"), west = session("West");
+    const saturday = { ...east, id: "EastSat", weekday: 6 };
+    vi.mocked(managedReviews)
+        .mockResolvedValueOnce({ sessions: [saturday, east, west] })
+        .mockResolvedValueOnce({ sessions: [west] });
+    vi.spyOn(customRostersApi, "review").mockResolvedValue({ groups: [] });
+    const page = render(<ReviewPage page="Rosters" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    const pool = screen.getByRole("combobox", { name: "Location" });
+    fireEvent.change(pool, { target: { value: "East" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sunday" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "absent" } });
+    expect(screen.getByText("No classes match this search.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(pool).toHaveValue("East");
+    expect(screen.getByRole("button", { name: "Sunday" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Private/ }));
+    expect(await screen.findByText("Kay East")).toBeVisible();
+    access.roles = ["West"];
+    page.rerender(<ReviewPage page="Rosters" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Kay East")).toBeNull();
+    expect(await screen.findByText("West · Sunday")).toBeVisible();
 });
 
 it("limits the CSV preview to one unambiguous booked class and rejects conflicting service rows", () => {
