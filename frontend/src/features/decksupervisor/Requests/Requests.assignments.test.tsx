@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountCapabilities, requestAssignmentsApi, sessionMatchApi } from "../../../lib/serverApi";
@@ -6,6 +6,7 @@ import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import Requests from "./Requests.component";
 
 const CENTRE_ID = "00000000-0000-4000-8000-00000000c001";
+const VERSION = "2026-03-05T09:30:00.123456+00:00";
 const SESSION_ID = "00000000-0000-4000-8000-000000001001";
 
 const authState = vi.hoisted(() => ({
@@ -83,7 +84,7 @@ describe("Requests local matching & scoped assignments", () => {
         const user=userEvent.setup();
         vi.spyOn(window,"confirm").mockReturnValue(true);
         vi.mocked(requestAssignmentsApi.create).mockResolvedValue({assignment:{
-            id:"new-lock",program_id:SWIMMING,centre_id:CENTRE_ID,event_id:"101",term:"Fall 2026",instructor_label:"Alex",
+            id:"new-lock",updated_at:VERSION,program_id:SWIMMING,centre_id:CENTRE_ID,event_id:"101",term:"Fall 2026",instructor_label:"Alex",
         }});
         vi.mocked(requestAssignmentsApi.remove).mockResolvedValue(undefined);
         render(<Requests/>);
@@ -114,7 +115,7 @@ describe("Requests local matching & scoped assignments", () => {
         expect(requestAssignmentsApi.create).toHaveBeenCalledTimes(1);
         await user.click(screen.getByRole("button",{name:/Swimmer 1 101 Confirmed/}));
         await user.click(screen.getByRole("button",{name:"Reopen"}));
-        expect(requestAssignmentsApi.remove).toHaveBeenCalledWith("new-lock");
+        expect(requestAssignmentsApi.remove).toHaveBeenCalledWith("new-lock", VERSION);
         vi.restoreAllMocks();
     });
 
@@ -184,12 +185,80 @@ describe("Requests local matching & scoped assignments", () => {
 
     const assignment = {
         id: "assign-1", program_id: SWIMMING, centre_id: CENTRE_ID, event_id: "101",
-        term: "Fall 2026", instructor_label: "Coach Alex",
+        term: "Fall 2026", instructor_label: "Coach Alex", updated_at: VERSION,
     };
     const session = {
         id: SESSION_ID, program_id: SWIMMING, centre_id: CENTRE_ID, centre_name: "Cedar",
         weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
     };
+
+    it("keeps a managed centre with no sessions after upload and skips the unauthorized location", async () => {
+        const user = userEvent.setup();
+        vi.mocked(requestAssignmentsApi.list).mockResolvedValue({ assignments: [], centres: [session] });
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [] });
+        vi.mocked(requestAssignmentsApi.create).mockResolvedValue({ assignment });
+        render(<Requests />);
+        const files = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+        await user.upload(files[0], new File([[
+            "First Name,Last Name,Instructor Requested,Day Of Week",
+            "Alice,Smith,Coach Alex,Saturday", "Bob,Jones,Coach Lee,Saturday",
+        ].join("\n")], "requests.csv", { type: "text/csv" }));
+        await user.upload(files[1], new File([[
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Smith, Alice"',
+            '102,Swimmer 2,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Lake,"Jones, Bob"',
+        ].join("\n")], "roster.csv", { type: "text/csv" }));
+        await screen.findByText(/Loaded 2 classes locally/);
+        await user.click(screen.getByRole("button", { name: "Build Summary" }));
+        await user.click(screen.getByRole("button", { name: "Auto Assign Missing" }));
+        expect(await screen.findByText(/Skipped.*102 .*Lake/)).toBeVisible();
+        expect(requestAssignmentsApi.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            centre_id: CENTRE_ID, event_id: "101", instructor_label: "Coach Alex",
+        }));
+    });
+
+    it("retains a mixed-case term lock, lists registered swimmers only and refreshes a stale reopen", async () => {
+        const user = userEvent.setup();
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        vi.mocked(requestAssignmentsApi.list)
+            .mockResolvedValueOnce({ assignments: [{ ...assignment, term: "fall   2026" }], centres: [session] })
+            .mockResolvedValueOnce({ assignments: [{ ...assignment, instructor_label: "Lee" }], centres: [session] });
+        vi.mocked(requestAssignmentsApi.remove).mockRejectedValueOnce(Object.assign(new Error(), { status: 403 }));
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [] });
+        render(<Requests />);
+        const files = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+        await user.upload(files[0], new File([[
+            "First Name,Last Name,Instructor Requested,Day Of Week",
+            "Alice,Smith,Coach Alex,Saturday", "Bob,Jones,COACH   alex,Saturday", "Jo,Hall,Pat,Saturday",
+        ].join("\n")], "requests.csv", { type: "text/csv" }));
+        await user.upload(files[1], new File([[
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeeStatus",
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Smith, Alice",Booked',
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Jones, Bob",Booked',
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Hall, Jo",Waitlisted',
+            '102,Swimmer 2,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Smith, Alice",Waitlisted',
+        ].join("\n")], "roster.csv", { type: "text/csv" }));
+        await screen.findByText(/Loaded 2 classes locally/);
+        await user.click(screen.getByRole("button", { name: "Build Summary" }));
+        expect(screen.getByRole("button", { name: "Auto Assign Missing" })).toBeDisabled();
+        await user.click(screen.getByText(/Unmatched or ambiguous requests/));
+        expect(screen.getByText(/Waitlist only/)).toBeVisible();
+        await user.type(screen.getByLabelText("Search requests"), "Bob Jones");
+        await user.click(screen.getByText("2 requests"));
+        expect(screen.getByText("Alice Smith, Bob Jones")).toBeVisible();
+        await user.click(screen.getByRole("button", { name: /View Swimmer 1 101/ }));
+        await user.click(screen.getByRole("button", { name: /Swimmer 1 101 Confirmed Coach Alex/ }));
+        const dialog = within(screen.getByRole("dialog"));
+        expect(dialog.getByText("Swimmers (2)")).toBeVisible();
+        expect(dialog.queryByText("Jo Hall")).toBeNull();
+        await user.click(dialog.getByRole("button", { name: "Reopen" }));
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Coach Alex"));
+        confirm.mockRestore();
+        expect(requestAssignmentsApi.remove).toHaveBeenCalledExactlyOnceWith(assignment.id, VERSION);
+        expect(await screen.findByRole("button", { name: /Swimmer 1 101 Confirmed Lee/ })).toBeVisible();
+        expect(screen.getByText(/assignment changed or is no longer available/i)).toBeVisible();
+        expect(requestAssignmentsApi.create).not.toHaveBeenCalled();
+    });
 
     it("retains the schedule conflict guard when the facility name is unique", async () => {
         vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [session, { ...session, id: "second" }] });
@@ -272,7 +341,7 @@ describe("Requests local matching & scoped assignments", () => {
         expect(screen.getByText(/delete this assignment and recreate/i)).toBeVisible();
         await user.click(screen.getByRole("button", { name: "Update Assignment" }));
         expect(requestAssignmentsApi.update).toHaveBeenCalledWith("assign-1", {
-            event_id: "101", term: "Fall 2026", instructor_label: "Coach Alex",
+            event_id: "101", term: "Fall 2026", instructor_label: "Coach Alex", expected_updated_at: VERSION,
         });
         expect(screen.getByText("Cedar")).toBeVisible();
         expect(location).not.toHaveAttribute("readonly");

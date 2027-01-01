@@ -1,4 +1,5 @@
 import { getDayLabel } from "../../../../shared/session/sessionLabels";
+import { requestKey } from "../../../../shared/session/confirmedLocks";
 import type { RequestAssignment } from "../../../../types/app";
 
 export function formatDayLabel(day: string) {
@@ -22,7 +23,7 @@ export function buildAssignmentKey(
 ) {
     return [
         eventId.trim(),
-        term.trim().replace(/\s+/g, " "),
+        requestKey(term),
         location.trim().toLowerCase(),
     ].join("::");
 }

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { tabButtonClass, type useRequestsLogic } from "./Requests.logic";
 import RequestsUnmatched from "./RequestsUnmatched/RequestsUnmatched.component";
-import { formatDayLabel } from "./utils/assignmentKeys";
+import { buildAssignmentKey, formatDayLabel } from "./utils/assignmentKeys";
+import { requestKey } from "../../../shared/session/confirmedLocks";
 import { candidate, overlap, type ReviewClass, type Comparison } from "./review";
 import { ReviewBoard } from "./ReviewBoard";
 import { ReviewDialog } from "./ReviewDialog";
@@ -63,15 +64,14 @@ export default function RequestsSummary({ model, board, showBoard }: Props) {
         t.ties.size ? [] : [...t.choices].filter(([c]) => !c.saved).map(([c, name]) => candidate(c, name)),
     );
     const unique = [
-        ...new Map(missing.map((v) => [JSON.stringify([v.eventId, v.term, v.location]), v])).values(),
+        ...new Map(missing.map((v) => [buildAssignmentKey(v.eventId, v.term, v.location), v])).values(),
     ];
     return (
         <div className="request-review flex flex-col gap-4">
             <div hidden={board}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                     <p>
-                        {unique.length} missing assignments. Auto assign locks recommendations and saved
-                        choices, skipping ties and existing locks.
+                        {unique.length} ready to lock. Auto Assign skips ties and keeps confirmed assignments.
                     </p>
                     <button
                         className={tabButtonClass(false)}
@@ -140,7 +140,7 @@ function InlineRequests({
     const [pool, filter] = useState("");
     const [teacher, choose] = useState("");
     const groups = new Map<string, Map<string, ReviewClass[]>>();
-    const needle = query.toLowerCase().trim();
+    const needle = requestKey(query);
     for (const c of classes) {
         if (pool && c.roster.location !== pool) continue;
         for (const name of c.votes.keys()) {
@@ -151,9 +151,9 @@ function InlineRequests({
                     c.roster.code,
                     c.roster.location,
                     ...c.matches
-                        .filter((m) => m.request.requestedInstructor.toLowerCase() === name.toLowerCase())
+                        .filter((m) => requestKey(m.request.requestedInstructor) === requestKey(name))
                         .map((m) => m.request.fullName),
-                ].some((v) => v.toLowerCase().includes(needle))
+                ].some((v) => requestKey(v).includes(needle))
             )
                 continue;
             const days = groups.get(name) ?? new Map<string, ReviewClass[]>();
@@ -231,8 +231,8 @@ function InlineRequests({
                                                 {c.matches
                                                     .filter(
                                                         (m) =>
-                                                            m.request.requestedInstructor.toLowerCase() ===
-                                                            current.toLowerCase(),
+                                                            requestKey(m.request.requestedInstructor) ===
+                                                            requestKey(current),
                                                     )
                                                     .map((m) => m.request.fullName)
                                                     .join(", ")}

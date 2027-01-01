@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { normalizePersonName } from "./requestsCsv";
+import { requestKey } from "../../../shared/session/confirmedLocks";
 import { tabButtonClass } from "./Requests.logic";
 import { overlap, type Comparison, type ReviewClass } from "./review";
 import { formatDayLabel } from "./utils/assignmentKeys";
@@ -186,7 +187,7 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                                     )
                                     .map((m) => m.request.requestedInstructor);
                                 const highlight =
-                                    main && names.some((name) => name.toLowerCase() === main.toLowerCase());
+                                    main && names.some((name) => requestKey(name) === requestKey(main));
                                 return (
                                     <div
                                         key={i}
@@ -208,6 +209,9 @@ export function ReviewDialog({ task, source, disabled, close, save, confirmChoic
                 <p role="status" className="mr-auto text-sm">
                     {choices.size} of {classes.length} assigned · {met} of {total} requests met
                 </p>
+                {changed && <p className="w-full text-sm text-muted">
+                    Choices stay on this page until you confirm and lock them.
+                </p>}
                 {previous && (
                     <button
                         className={tabButtonClass(false)}

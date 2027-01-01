@@ -6,6 +6,7 @@ import { buildTimeLabels } from "../../../shared/schedule/time";
 import { WeekPicker } from "../FullTime/WeekPicker";
 import { getCapacity, getCapacityClass } from "../Schematic/utils/capacity";
 import { formatDayLabel } from "./utils/assignmentKeys";
+import { requestKey } from "../../../shared/session/confirmedLocks";
 import type { Comparison, ReviewClass } from "./review";
 
 type Props = {
@@ -25,7 +26,7 @@ function time(minutes: number) {
 function sessions(classes: ReviewClass[]) {
     const rows = new Map<string, ReviewClass[]>();
     for (const c of classes) {
-        const key = JSON.stringify([c.roster.location, c.term, c.day, c.start < 720]);
+        const key = JSON.stringify([c.roster.location, requestKey(c.term), c.day, c.start < 720]);
         const list = rows.get(key) ?? [];
         list.push(c);
         rows.set(key, list);

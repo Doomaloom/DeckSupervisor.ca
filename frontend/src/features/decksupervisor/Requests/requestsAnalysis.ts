@@ -1,4 +1,5 @@
 import type { ClassRoster } from "../../../types/app";
+import { requestKey } from "../../../shared/session/confirmedLocks";
 import { dayOrder, normalizeDayToken, normalizePersonName, } from "./requestsCsv";
 import type { RequestCsvRow, RequestMatch, RequestsAnalysisResult, UnmatchedRequest, } from "./requestsAnalysisTypes";
 
@@ -6,6 +7,7 @@ export { normalizeDayToken, normalizePersonName, parseRequestsCsv, } from "./req
 
 function buildStudentDayIndex(classRosters: ClassRoster[]) {
     const index = new Map<string, ClassRoster[]>();
+    const waitlisted = new Set<string>();
 
     classRosters.forEach((classRoster) => {
         const normalizedDay = normalizeDayToken(classRoster.day);
@@ -26,6 +28,10 @@ function buildStudentDayIndex(classRosters: ClassRoster[]) {
             }
             days.forEach((day) => {
                 const key = `${day}::${normalizedName}`;
+                if (student.waitlist) {
+                    waitlisted.add(key);
+                    return;
+                }
                 const existing = index.get(key) ?? [];
                 existing.push(classRoster);
                 index.set(key, existing);
@@ -33,7 +39,7 @@ function buildStudentDayIndex(classRosters: ClassRoster[]) {
         });
     });
 
-    return index;
+    return { index, waitlisted };
 }
 
 function buildDaySortKey(day: string) {
@@ -45,7 +51,7 @@ export function analyzeInstructorRequests(
     requestRows: RequestCsvRow[],
     classRosters: ClassRoster[],
 ): RequestsAnalysisResult {
-    const dayIndex = buildStudentDayIndex(classRosters);
+    const { index, waitlisted } = buildStudentDayIndex(classRosters);
     const daySummaries = new Map<
         string,
         Map<string, { roster: ClassRoster; matches: RequestMatch[] }>
@@ -82,15 +88,15 @@ export function analyzeInstructorRequests(
 
         request.requestedDays.forEach((requestedDay) => {
             totalDayEntries += 1;
-            const matches =
-                dayIndex.get(`${requestedDay}::${request.normalizedName}`) ??
-                [];
+            const key = `${requestedDay}::${request.normalizedName}`;
+            const matches = index.get(key) ?? [];
             if (matches.length === 0) {
                 unmatched.push({
                     request,
                     requestedDay,
-                    reason:
-                        "No registered class found for this student on the requested day",
+                    reason: waitlisted.has(key)
+                        ? "Waitlist only on the requested day"
+                        : "No registered class found for this student on the requested day",
                 });
                 return;
             }
@@ -132,17 +138,15 @@ export function analyzeInstructorRequests(
             day,
             classes: Array.from(classes.values())
                 .map(({ roster, matches }) => {
-                    const instructorCounts = new Map<string, number>();
+                    const instructorCounts = new Map<string, { instructor: string; count: number }>();
                     const uniqueStudents = new Set<string>();
 
                     matches.forEach((match) => {
-                        instructorCounts.set(
-                            match.request.requestedInstructor,
-                            (instructorCounts.get(
-                                match.request.requestedInstructor,
-                            ) ?? 0) +
-                            1,
-                        );
+                        const instructor = match.request.requestedInstructor;
+                        const key = requestKey(instructor);
+                        const tally = instructorCounts.get(key) ?? { instructor, count: 0 };
+                        tally.count++;
+                        instructorCounts.set(key, tally);
                         uniqueStudents.add(match.request.normalizedName);
                     });
 
@@ -154,11 +158,7 @@ export function analyzeInstructorRequests(
                         schedule: roster.schedule,
                         matchedRequestCount: matches.length,
                         uniqueStudentCount: uniqueStudents.size,
-                        instructorCounts: Array.from(instructorCounts.entries())
-                            .map(([instructor, count]) => ({
-                                instructor,
-                                count,
-                            }))
+                        instructorCounts: Array.from(instructorCounts.values())
                             .sort((left, right) =>
                                 right.count - left.count ||
                                 left.instructor.localeCompare(right.instructor)

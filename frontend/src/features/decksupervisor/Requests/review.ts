@@ -1,5 +1,7 @@
 import type { ClassRoster, RequestAssignment } from "../../../types/app";
 import { timeToMinutes } from "../../../shared/schedule/time";
+import { requestKey } from "../../../shared/session/confirmedLocks";
+import { isPrivateLesson } from "../../../shared/rosters/privateStudents";
 import { normalizeDayToken, dayOrder } from "./requestsCsv";
 import type { RequestMatch } from "./requestsAnalysisTypes";
 import type { LoadedRosterFile } from "./requestsTypes";
@@ -18,7 +20,7 @@ export type ReviewClass = {
 };
 
 export function overlap(a: ReviewClass, b: ReviewClass) {
-    return a.term === b.term && a.day === b.day && a.start < b.end && b.start < a.end;
+    return requestKey(a.term) === requestKey(b.term) && a.day === b.day && a.start < b.end && b.start < a.end;
 }
 
 export function reviewClasses(
@@ -35,7 +37,7 @@ export function reviewClasses(
     }
     const names = new Map<string, string>();
     function canonical(name: string) {
-        const key = name.trim().replace(/\s+/g, " ").toLowerCase();
+        const key = requestKey(name);
         if (!names.has(key)) names.set(key, name.trim());
         return names.get(key)!;
     }
@@ -47,6 +49,7 @@ export function reviewClasses(
                 ] ?? file.defaultTerm;
             const key = buildAssignmentKey(roster.code, term, roster.location);
             const [start, end] = roster.time.split("-").map(timeToMinutes);
+            const registered = { ...roster, students: roster.students.filter(student => !student.waitlist) };
             return normalizeDayToken(roster.day)
                 .split(",")
                 .map((day) => {
@@ -58,7 +61,7 @@ export function reviewClasses(
                     }
                     const existing = saved.get(key);
                     return {
-                        roster,
+                        roster: registered,
                         key,
                         term,
                         day,
@@ -120,7 +123,7 @@ function recommend(classes: ReviewClass[]) {
             c,
             name,
             count,
-            privateLesson: Number(/\bprivate\b/i.test(c.roster.serviceName)),
+            privateLesson: Number(isPrivateLesson(c.roster.serviceName)),
         })),
     );
     for (const c of classes) if (c.saved) choices.set(c, c.saved.instructor);

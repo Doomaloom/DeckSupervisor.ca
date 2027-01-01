@@ -34,6 +34,10 @@ describe("Instructor request comparisons", () => {
             new Map([[privateLesson, "Alex"]]),
         );
         expect(comparisons([small, group])[0].choices).toEqual(new Map([[group, "Alex"]]));
+        const splash = course("SplashPrivate", 1);
+        const semi = course("Semi-private lesson", 4);
+        expect(comparisons([semi, splash])[0].choices).toEqual(new Map([[splash, "Alex"]]));
+        expect(comparisons([course("Semi-private lesson", 1), group])[0].choices).toEqual(new Map([[group, "Alex"]]));
     });
     it("keeps overlapping equal bids open across pools, with adjacent classes and other staff available", () => {
         const first = course("A", 2),
