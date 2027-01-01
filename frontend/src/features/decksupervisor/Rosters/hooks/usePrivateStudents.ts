@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { enrolmentsApi, rosterEditsApi } from "../../../../lib/serverApi";
+import { enrolmentsApi } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { deriveStudentMatchKey } from "../../../../shared/csv/localRosterCsv";
 import { hasIncompleteRosterImport, loadClassRosterRecord } from "../../../../shared/rosters/privateRoster";
@@ -21,6 +21,7 @@ type Options = {
 type Change = { name: string; level: string } | { removeId: string };
 
 class RosterError extends Error {}
+const stale = "The roster changed. Reload it and try again.";
 
 export function usePrivateStudents(options: Options): PrivateStudentActions {
     const { selectedDay, sessionId, canEdit, customRosters, setStudents } = options;
@@ -57,7 +58,17 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             const inClass = (s: RosterStudent) => s.code === original.code && s.class_id === classId;
             const members = stored?.filter(inClass);
             if (!stored || !members?.some(s => s.id === original.id && !s.manual && !s.waitlist && isPrivateLesson(s.service_name))) {
-                throw new RosterError("The roster changed. Reload it and try again.");
+                throw new RosterError(stale);
+            }
+
+            // Only send the requested change. A device may not have every
+            // booking or a family addition made on a different device.
+            async function bookingRevision(id: string, bookingId: string) {
+                const current = await enrolmentsApi.confirmedRoster(id);
+                checkScope();
+                if (!current.confirmed || !Number.isInteger(current.revision) || current.revision < 1 ||
+                    !current.enrolmentIds.includes(bookingId)) throw new RosterError(stale);
+                return current.revision;
             }
 
             let apply: (students: RosterStudent[]) => RosterStudent[];
@@ -69,6 +80,13 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
                 }
                 const group = customRosters.find(g => g.studentIds.includes(student.id));
                 if (group) throw new RosterError("Remove this student from " + group.serviceName + " in Custom Rosters first.");
+                if (!isGuest && classId) {
+                    const { booking_id: bookingId, enrolment_id: enrolmentId } = student;
+                    if (!bookingId || !enrolmentId) throw new RosterError(stale);
+                    const revision = await bookingRevision(classId, bookingId);
+                    checkScope();
+                    await enrolmentsApi.changeFamilyMember(classId, revision, { bookingId, enrolmentId, add: false });
+                }
                 apply = rows => rows.filter(s => !(inClass(s) && s.manual && s.id === student.id));
             } else {
                 const { name, level } = change;
@@ -78,8 +96,11 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
                 }
                 let member: RosterStudent;
                 if (!isGuest && classId) {
+                    const bookingId = original.enrolment_id;
+                    if (!bookingId) throw new RosterError(stale);
+                    const revision = await bookingRevision(classId, bookingId);
                     // Keep these aliases separate from official CSV enrolments, even for identical names.
-                    const key = await deriveStudentMatchKey({ name: "manual " + (original.enrolment_id ?? original.id) + " " + name });
+                    const key = await deriveStudentMatchKey({ name: "manual " + bookingId + " " + name });
                     checkScope();
                     const result = await enrolmentsApi.registerStudent(classId, key);
                     const id = result.enrolments?.find(row => row.match_key === key)?.enrolment_id;
@@ -87,9 +108,11 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
                         throw new RosterError("Could not match this student to a new roster entry.");
                     }
                     checkScope();
-                    if (level === roster.level) await rosterEditsApi.clearStudent(classId, id);
-                    else await rosterEditsApi.setStudentLevel(classId, id, level);
-                    member = { ...makeFamilyMember(original, name, level, id), enrolment_id: id, match_key: key };
+                    const saved = await enrolmentsApi.changeFamilyMember(classId, revision, {
+                        bookingId, enrolmentId: id, add: true, level,
+                    });
+                    if (!saved.level) throw new RosterError(stale);
+                    member = { ...makeFamilyMember(original, name, saved.level, id), enrolment_id: id, match_key: key };
                 } else {
                     member = makeFamilyMember(original, name, level, crypto.randomUUID());
                 }
@@ -97,7 +120,11 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             }
             checkScope();
             if (record) {
-                await workspace.updateRecord(record.handle, { ...record.payload, students: apply(stored) });
+                try {
+                    await workspace.updateRecord(record.handle, { ...record.payload, students: apply(stored) });
+                } catch {
+                    throw new RosterError("The shared roster was updated. Try again to save this device’s copy.");
+                }
                 checkScope();
                 setStudents(apply);
             } else if (isGuest) {
@@ -112,7 +139,8 @@ export function usePrivateStudents(options: Options): PrivateStudentActions {
             else await withRosterWrite(sessionId, write);
         } catch (error) {
             if (error instanceof RosterError) throw error;
-            throw new RosterError("Could not save this student. Check your connection and try again.");
+            if ((error as { status?: number })?.status === 409) throw new RosterError(stale);
+            throw new RosterError("Could not confirm the change. Check your connection and try again.");
         } finally {
             saving.current = false;
             setBusy(false);

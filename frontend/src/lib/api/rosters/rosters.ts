@@ -98,6 +98,20 @@ export type RosterImportCommit = {
 };
 
 export const enrolmentsApi = {
+    confirmedRoster: (classId: string) =>
+        request<{ confirmed: boolean; revision: number; enrolmentIds: string[] }>(
+            `/api/classes/${encodeURIComponent(classId)}/result-roster`,
+        ),
+
+    changeFamilyMember: (
+        classId: string,
+        expectedRevision: number,
+        familyMember: { bookingId: string; enrolmentId: string } & ({ add: true; level: string } | { add: false }),
+    ) => request<{ revision: number; level: string | null }>(
+        `/api/classes/${encodeURIComponent(classId)}/result-roster`,
+        { method: "PUT", body: { expectedRevision, familyMember } },
+    ),
+
     registerStudent: (classId: string, matchKey: string) =>
         request<{ enrolments: { match_key: string; enrolment_id: string }[] }>(
             `/api/classes/${encodeURIComponent(classId)}/enrolments`,

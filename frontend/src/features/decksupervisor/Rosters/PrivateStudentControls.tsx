@@ -94,10 +94,10 @@ function StudentDialog({ roster, student, actions, close }: Props & {
                 <h2 className="text-lg font-semibold text-secondary">{title}</h2>
                 <p className="text-sm">{roster.serviceName} #{roster.code} · {roster.time} · {roster.instructor || "Unassigned"}</p>
                 {student ? (
-                    <p className="break-words">Remove {student.name} from this device’s roster? The original booking will stay in place.</p>
+                    <p className="break-words">Remove {student.name} from this roster? The original booking will stay in place.</p>
                 ) : (
                     <>
-                        <p>Add a family member to the original booking on this device’s roster. The registration stays unchanged.</p>
+                        <p>Add a family member to this roster. The name stays on this device and the original booking stays in place.</p>
                         <label>
                             Student name
                             <input className={touchInputClass} name="student" required autoComplete="off"
