@@ -39,6 +39,15 @@ func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
+	if r.URL.Query().Get("include") == "reviews" {
+		sessions, err := authz.ManagedReviews(r.Context(), c, c.User.ID)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"sessions": sessions})
+		return
+	}
 	if r.URL.Query().Get("include") == "instructor" {
 		home, err := authz.ReadSwimmingHome(r.Context(), c, c.User.ID)
 		if err != nil {
