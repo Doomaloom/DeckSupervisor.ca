@@ -15,6 +15,36 @@ import {
     parseRosterCsvLocal,
 } from "./csvUtils";
 
+describe("parseCsvText", () => {
+    it("preserves strings, empty fields and multiline values after a BOM", () => {
+        expect(parseCsvText('\uFEFF"Code",Active,Note,Extra\r\n0012,true,"one\r\ntwo",""')).toEqual([
+            ["Code", "Active", "Note", "Extra"],
+            ["0012", "true", "one\r\ntwo", ""],
+        ]);
+    });
+
+    it("skips only blank single-field rows by default", () => {
+        expect(parseCsvText(' \t\n""\n,,\na;b\n')).toEqual([["", "", ""], ["a;b"]]);
+    });
+
+    it.each(["\r", "\n", "\r\n"])("retains worksheet row positions for %j", newline => {
+        const text = ["", "A", " ", "", '""', "B", "", ""].join(newline);
+        expect(parseCsvText(text, { preserveBlankRows: true })).toEqual([
+            [""], ["A"], [" "], [""], [""], ["B"], [""],
+        ]);
+    });
+
+    it("distinguishes an empty file from a final quoted empty field", () => {
+        expect(parseCsvText("", { preserveBlankRows: true })).toEqual([]);
+        expect(parseCsvText('""', { preserveBlankRows: true })).toEqual([[""]]);
+    });
+
+    it.each(['"private', '"private"x,1'])("reports malformed quotes without including field values", field => {
+        expect(() => parseCsvText(`Name\n\n${field}`))
+            .toThrow(/^Invalid CSV on row 3\. Check the quotation marks\.$/);
+    });
+});
+
 describe("csvUtils", () => {
     it.each(["16:00-16:30", "16:15-16:45"])("rejects an imported column overlapping 16:00-16:30 at %s", time => {
         const rosters = ["16:00-16:30", time].map((time, index) => ({

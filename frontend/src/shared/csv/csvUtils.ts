@@ -1,3 +1,5 @@
+import Papa from "papaparse";
+
 type CsvRows = string[][];
 
 type CsvHeaderOptions = {
@@ -5,57 +7,24 @@ type CsvHeaderOptions = {
 };
 
 export function parseCsvText(text: string, options: { preserveBlankRows?: boolean } = {}): CsvRows {
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let current = "";
-    let inQuotes = false;
-
-    function finishRow() {
-        row.push(current);
-        if (options.preserveBlankRows || row.length > 1 || row[0]?.trim()) {
-            rows.push(row);
-        }
-        row = [];
-        current = "";
+    const { data, errors, meta } = Papa.parse<string[]>(text, {
+        delimiter: ",",
+        dynamicTyping: false,
+        skipEmptyLines: false,
+    });
+    const error = errors[0];
+    if (error) {
+        const location = error.row == null ? "" : ` on row ${error.row + 1}`;
+        throw new Error(`Invalid CSV${location}. Check the quotation marks.`);
     }
 
-    for (let index = 0; index < text.length; index += 1) {
-        const char = text[index];
-        const next = text[index + 1];
-
-        if (char === '"' && next === '"') {
-            current += '"';
-            index += 1;
-            continue;
-        }
-
-        if (char === '"') {
-            inQuotes = !inQuotes;
-            continue;
-        }
-
-        if (char === "," && !inQuotes) {
-            row.push(current);
-            current = "";
-            continue;
-        }
-
-        if ((char === "\n" || char === "\r") && !inQuotes) {
-            if (char === "\r" && next === "\n") {
-                index += 1;
-            }
-            finishRow();
-            continue;
-        }
-
-        current += char;
+    // Papa adds an empty record after a final line break. Keep any preceding blank rows.
+    if (text.endsWith(meta.linebreak)) {
+        data.pop();
     }
-
-    if (current.length > 0 || row.length > 0) {
-        finishRow();
-    }
-
-    return rows;
+    return options.preserveBlankRows
+        ? data
+        : data.filter(row => row.length > 1 || row[0]?.trim());
 }
 
 export function normalizeCsvHeader(
