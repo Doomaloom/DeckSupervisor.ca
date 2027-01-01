@@ -95,6 +95,6 @@
 .invite-card [data-action="go"] { background: #005f99; border-color: transparent; color: white; }
 .invite-card [data-action="go"]:hover { background: #004b79; }
 @container (max-width: 395px) {
-  .invite-card footer { flex-direction: column-reverse; align-items: stretch; }
+  .invite-card footer { flex-direction: column-reverse; align-items: stretch; reading-flow: flex-visual; }
   .invite-card [data-action="never"] { margin: 0; }
 }
