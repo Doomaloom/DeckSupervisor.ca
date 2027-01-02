@@ -11,7 +11,6 @@ type MasterlistStudentPayload = {
     age?: string;
     instructor: string;
     level: string;
-    waitlist?: boolean;
 };
 
 type MasterlistRosterPayload = {
@@ -51,14 +50,15 @@ function buildMasterlistRosterPayloads(
     }
 
     return rosterGroups.flatMap<MasterlistRosterPayload>((roster) => {
-        const mappedStudents = roster.students.map((student) => ({
+        const enrolled = roster.students.filter((student) => !student.waitlist);
+        if (!enrolled.length) return [];
+
+        const mappedStudents = enrolled.map((student) => ({
             name: student.name,
             phone: student.phone,
             age: student.age,
             instructor: student.instructor,
             level: student.level,
-            // Only set when true, so payloads for booked swimmers are unchanged.
-            ...(student.waitlist ? { waitlist: true } : {}),
             code: student.code,
         }));
 
@@ -95,7 +95,6 @@ function buildMasterlistRosterPayloads(
                 age: student.age,
                 instructor: student.instructor,
                 level: student.level,
-                ...(student.waitlist ? { waitlist: true } : {}),
             };
             if (bucket) {
                 bucket.push(studentPayload);

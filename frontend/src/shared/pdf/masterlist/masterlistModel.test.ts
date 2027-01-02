@@ -103,15 +103,16 @@ describe("masterlist model", () => {
         });
     });
 
-    it("keeps waitlisted swimmers but labels them in both layouts", () => {
+    it("omits waitlisted swimmers and empty headers in both layouts", () => {
+        const booked = {
+            name: "Ben Booked",
+            phone: "555",
+            instructor: "Alex",
+            level: "Splash 1",
+        };
         const rosters = [
             roster("C1", [
-                {
-                    name: "Ben Booked",
-                    phone: "555",
-                    instructor: "Alex",
-                    level: "Splash 1",
-                },
+                booked,
                 {
                     name: "Wren Waiting",
                     phone: "556",
@@ -120,22 +121,19 @@ describe("masterlist model", () => {
                     waitlist: true,
                 },
             ]),
+            {
+                Code: "C2",
+                Time: "10:00 AM",
+                Students: [{ Name: "Will Waiting", Waitlist: true, Phone: "557" }],
+            },
         ];
-        const names = (layoutRows: ReturnType<typeof buildMasterlistRows>) =>
-            layoutRows.flatMap((row) =>
-                row.kind === "data" ? [row.cells[4]] : []
+        const enrolledOnly = [roster("C1", [booked])];
+        for (const layout of ["class-time", "alphabetical"] as const) {
+            const format = { ...options, layout };
+            expect(buildMasterlistRows(rosters, format)).toEqual(
+                buildMasterlistRows(enrolledOnly, format),
             );
-
-        expect(names(buildMasterlistRows(rosters, options))).toEqual([
-            "Ben Booked",
-            "Wren Waiting (Waitlist)",
-        ]);
-        expect(
-            names(buildMasterlistRows(rosters, {
-                ...options,
-                layout: "alphabetical",
-            })),
-        ).toEqual(["Ben Booked", "Wren Waiting (Waitlist)"]);
+        }
     });
 
     it("globally groups and orders students by first name", () => {

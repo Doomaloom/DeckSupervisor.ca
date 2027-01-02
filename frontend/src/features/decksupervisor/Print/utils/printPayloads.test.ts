@@ -78,6 +78,7 @@ describe("printPayloads", () => {
     it("builds masterlist payloads for custom rosters using original class codes", () => {
         setStudentsForDay("Mo", [
             makeStudent({ id: "student-1", code: "C1", name: "Alice" }),
+            makeStudent({ id: "waiting", code: "C1", waitlist: true }),
             makeStudent({
                 id: "student-2",
                 code: "C2",
@@ -91,7 +92,7 @@ describe("printPayloads", () => {
                 serviceName: "Merged Group",
                 instructor: "Coach Z",
                 sourceCodes: ["C1", "C2"],
-                studentIds: ["student-1", "student-2"],
+                studentIds: ["student-1", "student-2", "waiting"],
                 createdAt: "2026-03-28T09:00:00.000Z",
             },
         ]);
@@ -218,13 +219,14 @@ describe("printPayloads", () => {
         ]);
     });
 
-    it("marks waitlisted swimmers on the masterlist instead of listing them as booked", () => {
+    it("excludes waitlisted swimmers from the masterlist payload and rows", () => {
         setStudentsForDay("Mo", [
             makeStudent({ id: "student-1", code: "C100", name: "Alice Smith" }),
             makeStudent({
                 id: "student-2",
                 code: "C100",
                 name: "Xen Joshi",
+                phone: "555-9999",
                 waitlist: true,
             }),
         ]);
@@ -240,7 +242,18 @@ describe("printPayloads", () => {
             payload?.rosters ?? [],
             payload?.options ?? defaultFormatOptions,
         ).flatMap((row) => row.kind === "data" ? [row.cells[4]] : []);
-        expect(names).toEqual(["Alice Smith", "Xen Joshi (Waitlist)"]);
+        expect(names).toEqual(["Alice Smith"]);
+        expect(payload?.rosters[0].students).toHaveLength(1);
+        expect(JSON.stringify(payload)).not.toContain("555-9999");
+    });
+
+    it("returns no masterlist for a waitlist-only day", () => {
+        expect(buildMasterlistRequestBody({
+            day: "Mo",
+            session,
+            options: defaultFormatOptions,
+            studentsOverride: [makeStudent({ waitlist: true })],
+        })).toBeNull();
     });
 
     it("uses the selected term for masterlist titles when no current session record is available", () => {

@@ -23,6 +23,7 @@ type MasterlistRosterInput = MasterlistRoster | Record<string, unknown>;
 type NamedDataRow = {
     row: Extract<MasterlistRow, { kind: "data" }>;
     name: string;
+    instructor: string;
 };
 
 export function sanitizeEventName(name: string) {
@@ -70,14 +71,12 @@ function buildRosterDataRows(roster: MasterlistRosterInput): NamedDataRow[] {
 
     return students.flatMap((student) => {
         const name = text(student.name ?? student.Name);
-        if (!name || !code) return [];
+        if (!name || !code || (student.waitlist ?? student.Waitlist) === true) return [];
         const instructor = rosterInstructor ||
             text(student.instructor ?? student.Instructor);
-        // Waitlisted swimmers stay on the masterlist but are not enrolled, so
-        // their row says so in plain text (readable in black-and-white print).
-        const waitlisted = (student.waitlist ?? student.Waitlist) === true;
         return [{
             name,
+            instructor,
             row: {
                 kind: "data" as const,
                 cells: [
@@ -86,7 +85,7 @@ function buildRosterDataRows(roster: MasterlistRosterInput): NamedDataRow[] {
                     instructor,
                     serviceName ||
                     sanitizeEventName(text(student.level ?? student.Level)),
-                    waitlisted ? `${name} (Waitlist)` : name,
+                    name,
                     text(student.age ?? student.Age),
                     text(student.phone ?? student.Phone),
                 ],
@@ -184,24 +183,21 @@ export function buildMasterlistRows(
         const serviceName = sanitizeEventName(
             text(value.serviceName ?? value.ServiceName),
         );
-        const rosterInstructor = text(value.instructor ?? value.Instructor);
-        const students = records(value.students ?? value.Students);
+        const students = buildRosterDataRows(roster);
+        if (!students.length) continue;
         if (options.time_headers && time && time !== currentTime) {
             rows.push({ kind: "time", label: time });
             currentTime = time;
         }
         if (options.course_headers) {
-            const fallbackInstructor = students.length
-                ? text(students[0].instructor ?? students[0].Instructor)
-                : "";
-            const instructor = rosterInstructor || fallbackInstructor;
+            const instructor = students[0].instructor;
             const base = serviceName || code;
             const label = options.instructor_headers && instructor
                 ? `${base} - ${instructor}`
                 : base;
             if (label) rows.push({ kind: "course", label });
         }
-        buildRosterDataRows(roster)
+        students
             .sort((left, right) => nameCollator.compare(left.name, right.name))
             .forEach((student) => rows.push(student.row));
     }
