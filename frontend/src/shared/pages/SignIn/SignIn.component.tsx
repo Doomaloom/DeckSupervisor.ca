@@ -1,4 +1,5 @@
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { useLayoutEffect, useRef } from "react";
 import "./SignIn.css";
 import { Link, Navigate } from "react-router-dom";
 
@@ -6,6 +7,14 @@ import brandIcon from "../../../../decksupervisor_logo_512.ico";
 import { useSignInLogic } from "./SignIn.logic";
 function SignInPage() {
     const viewModel = useSignInLogic();
+    const heading = useRef<HTMLHeadingElement>(null);
+    const focusAfterSwitch = useRef(false);
+    useLayoutEffect(() => {
+        if (!focusAfterSwitch.current) return;
+        focusAfterSwitch.current = false;
+        heading.current?.focus();
+    }, [viewModel.isSignUp]);
+
     if (viewModel.view === "signedIn") {
         return <Navigate to={viewModel.destination} replace state={{ afterSignIn: true }} />;
     }
@@ -18,6 +27,7 @@ function SignInPage() {
     const showResetSuccess = !confirmationRequired && !isSignUp && params.get("reset") === "success";
 
     function changeMode() {
+        focusAfterSwitch.current = true;
         setVisible(false);
         toggleSignUp();
     }
@@ -45,7 +55,7 @@ function SignInPage() {
             <div className="guide-card">
                 {isSignUp && <GuidePanel showConfirmationHint={!isTestSignup && !errorMessage} />}
                 <section className="guide-fields">
-                    <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
+                    <h1 ref={heading} tabIndex={-1}>{isSignUp ? "Create account" : "Sign in"}</h1>
                     {isTestSite && !isSignUp && !confirmationRequired && !showResetSuccess && (
                         <div className="guide-welcome">
                             <strong>

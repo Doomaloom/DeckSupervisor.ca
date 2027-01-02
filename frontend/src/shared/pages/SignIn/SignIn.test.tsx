@@ -48,9 +48,15 @@ it("opens signup from the welcome note on the test site", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByText("Thanks for helping me test!")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "create a separate account" }));
-    expect(screen.getByRole("heading", { name: "Create account" })).toBeVisible();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "create a separate account" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Create account" })).toHaveFocus();
     expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
+    await user.tab();
+    expect(screen.getByLabelText("Email address")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "Sign in" })).toHaveFocus();
     expect(auth.signIn).not.toHaveBeenCalled();
     expect(auth.signUp).not.toHaveBeenCalled();
 });
@@ -216,6 +222,7 @@ it("returns to sign-in without a session when email confirmation is required", a
     await user.type(screen.getByLabelText("Create a password"), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Check your email");
+    expect(screen.getByRole("heading", { name: "Sign in" })).not.toHaveFocus();
     expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(auth.signIn).not.toHaveBeenCalled();
