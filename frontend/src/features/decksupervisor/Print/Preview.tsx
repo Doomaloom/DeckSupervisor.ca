@@ -4,6 +4,7 @@ import { PREVIEW_EDIT_DELAY_MS } from "./constants";
 import { prepareSkillMarkingLayout } from "../../../workflows/swimming/print/attendance/prepareSkillMarkingLayout";
 
 export const sections = ["Schematic", "Masterlist", "Instructor sheets"];
+const sectionsWithoutMasterlist = ["Schematic", "Instructor sheets"];
 export type PrintModel = ReturnType<typeof usePrintLogic>;
 type Section = { image: (index: number, thumbnail: boolean) => Promise<{ src: string }>; count: number }
     | { html: Document; count: number };
@@ -69,7 +70,7 @@ export function usePreview(model: PrintModel) {
         const identity = { scope: previewScope, key: previewKey };
 
         function showInstructorThumbnail(html: Document) {
-            // Keep page navigation and totals empty until both PDFs are ready.
+            // Keep page navigation and totals empty until all PDFs are ready.
             if (!signal.aborted) setResult({ ...identity, pages: [], pendingSheets: instructorSection(html) });
         }
 
@@ -105,6 +106,8 @@ export function usePreview(model: PrintModel) {
     const error = issue ?? current?.error;
     return {
         pages, error, total: pages.reduce((sum, part) => sum + part.count, 0),
+        // A waitlist-only pack has just the schematic and instructor sheets.
+        packSections: pages.length === 2 ? sectionsWithoutMasterlist : sections,
         ...(current?.pendingSheets && { pendingSheets: current.pendingSheets }),
     };
 }
@@ -151,8 +154,9 @@ export function Paper({ section, index = 0, thumbnail = false }: { section?: Sec
 const control = "min-h-11 rounded border border-secondary/25 px-3 text-sm font-medium hover:bg-primary/10 disabled:opacity-40";
 
 export function Preview({ preview, start }: { preview: ReturnType<typeof usePreview>; start: number }) {
-    const { pages, total, error } = preview;
-    const [section, setSection] = useState(start);
+    const { pages, total, error, packSections } = preview;
+    const [selected, setSection] = useState(start);
+    const section = Math.min(selected, packSections.length - 1);
     const [offset, setOffset] = useState(0);
     const [large, setLarge] = useState(false);
     const page = Math.min(offset, (pages[section]?.count ?? 1) - 1);
@@ -163,8 +167,8 @@ export function Preview({ preview, start }: { preview: ReturnType<typeof usePrev
     }
     if (error || !total) return <p role="status" className="rounded-card bg-bg p-4">{error || "Preparing preview…"}</p>;
     return <div className="grid min-w-0 gap-3">
-        {pages.length > 1 && <div className="grid grid-cols-3 gap-1">
-            {sections.map((label, i) => <button key={label} type="button" aria-pressed={i === section}
+        {pages.length > 1 && <div className="grid grid-flow-col auto-cols-fr gap-1">
+            {packSections.map((label, i) => <button key={label} type="button" aria-pressed={i === section}
                 className="min-h-11 rounded border border-secondary/20 text-xs font-medium aria-pressed:bg-primary aria-pressed:text-accent sm:text-sm"
                 onClick={() => jump(i)}>{label}</button>)}
         </div>}

@@ -12,6 +12,7 @@ type Day1Options = {
 
 export type Day1OptionsModalProps = {
     open: boolean;
+    omitMasterlist?: boolean;
     options: Day1Options;
     formatOptions: FormatOptions;
     capabilities?: AccountCapabilities;

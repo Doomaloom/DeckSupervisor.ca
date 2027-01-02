@@ -268,6 +268,30 @@ it('keeps the queue count and layout through document dialogs and rechecks the q
     }
 });
 
+it('shows only the schematic and instructor sheets in a waitlist-only Day 1 preview', async () => {
+    m.manager = true;
+    m.master.mockClear();
+    const { students } = await m.roster();
+    m.roster.mockResolvedValueOnce({ students: students.map((student: object) => ({ ...student, waitlist: true })) });
+    try {
+        render(<Print />);
+        await screen.findByText(/pages for the whole team/);
+        expect(screen.queryByRole('button', { name: 'Preview Masterlist in Day 1 pack' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Masterlist' }).querySelector('iframe')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Preview Instructor sheets in Day 1 pack' }));
+        expect(screen.getByRole('button', { name: 'Instructor sheets' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTitle('Instructor sheet preview')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Masterlist' })).toBeNull();
+        expect(screen.queryByLabelText('Custom Masterlist Format')).toBeNull();
+        expect(screen.getByRole('option', { name: 'Two separate jobs' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+        expect(screen.getByRole('button', { name: 'Schematic' })).toHaveAttribute('aria-pressed', 'true');
+        expect(m.master).not.toHaveBeenCalled();
+    } finally {
+        m.manager = false;
+    }
+});
+
 it('shares pending and complete Day 1 previews, then drops them on edits and workspace lock', async () => {
     m.manager = true;
     let finish!: (pdf: Blob) => void;

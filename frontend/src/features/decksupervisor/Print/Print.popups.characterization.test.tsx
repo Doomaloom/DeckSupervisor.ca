@@ -88,13 +88,13 @@ const course = (code: string, level: string, instructor: string) => ({
     code, level, startMinutes: 540, endMinutes: 570, runningTime: 30, studentCount: 4, instructor,
 });
 
-function seedRoster() {
+function seedRoster(waitlist = false) {
     const rosters = [
         { code: "B-2", day: "Mo", serviceName: "Splash 2A", time: "09:30 - 10:00", location: "Pool", schedule: "8 weeks", instructor: "Blair", students: [{ name: "Sam <Fake>", phone: "555-0101", level: "Splash 2A", instructor: "Blair" }] },
         { code: "A-1", day: "Mo", serviceName: "Splash 1", time: "09:00 - 09:30", location: "Pool", schedule: "8 weeks", instructor: "Alex", students: [{ name: "Avery Example", phone: "555-0102", level: "Splash 1", instructor: "Alex" }] },
     ];
     setCurrentSessionId("session-a");
-    setStudentsForDay("Mo", rosterToStudents(rosters), "session-a");
+    setStudentsForDay("Mo", rosterToStudents(rosters).map(student => ({ ...student, waitlist })), "session-a");
 }
 
 beforeEach(() => {
@@ -129,6 +129,7 @@ beforeEach(() => {
         return new Blob([`${label}-${blobCounter}`], { type: "application/pdf" });
     };
     h.notice.mockReset();
+    h.pack.mockReset();
     h.cache.mockReset().mockImplementation(async (_s: string, _d: string, _k: string, gen: () => Promise<Blob>) => {
         h.events.push("cache");
         return gen();
@@ -231,6 +232,45 @@ it("prepares both PDFs and real attendance pages in one combined popup", async (
     expect(sheets.querySelectorAll(".print-page").length).toBeGreaterThan(1);
     expect(popup).toBe(popups[0]);
     expect(h.attendance).not.toHaveBeenCalled();
+});
+
+describe("waitlist-only day", () => {
+    beforeEach(() => seedRoster(true));
+
+    it("explains why the standalone masterlist is unavailable without opening a popup", async () => {
+        const { result } = renderHook(() => usePrintLogic());
+        act(() => result.current.setActiveModal("masterlist"));
+        expect(result.current.masterlistPreviewError).toBe("No enrolled swimmers for the selected day.");
+        await act(async () => { await result.current.handlePrintMasterlist(); });
+        expect(h.notice).toHaveBeenCalledWith("No enrolled swimmers for the selected day.", "error");
+        expect(openCalls()).toHaveLength(0);
+        expect(h.preview).not.toHaveBeenCalled();
+        expect(h.masterlist).not.toHaveBeenCalled();
+    });
+
+    it("keeps only the schematic and blank sheets in the combined job", async () => {
+        const { result } = renderHook(() => usePrintLogic());
+        act(() => result.current.setActiveModal("day1"));
+        await act(async () => { await result.current.handlePrintDay1(true); });
+        const [pdfs, sheets] = h.pack.mock.calls[0];
+        expect(pdfs).toEqual([await h.schematic.mock.results[0].value]);
+        expect(sheets.querySelectorAll(".print-page").length).toBeGreaterThan(1);
+        expect(sheets.body.textContent).not.toMatch(/Avery Example|Sam <Fake>/);
+        expect(h.masterlist).not.toHaveBeenCalled();
+        expect(h.notice).not.toHaveBeenCalled();
+    });
+
+    it("opens separate windows only for the schematic and blank instructor sheets", async () => {
+        const { result } = renderHook(() => usePrintLogic());
+        await day1(result);
+        expect(popups).toHaveLength(2);
+        expect(written(popups[0])[1]).toContain("<title>Schematic</title>");
+        const [request, popup] = h.attendance.mock.calls[0];
+        expect(popup).toBe(popups[1]);
+        expect(request.rosters).toMatchObject([{ roster: { students: [] } }, { roster: { students: [] } }]);
+        expect(h.masterlist).not.toHaveBeenCalled();
+        expect(h.notice).not.toHaveBeenCalled();
+    });
 });
 
 describe("Day 1 flow: three windows", () => {

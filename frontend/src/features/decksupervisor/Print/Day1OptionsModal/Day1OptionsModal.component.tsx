@@ -35,7 +35,9 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
     return (
         <PrintModalShell
             title="Day 1 Print Options"
-            description="Choose the cover and masterlist settings for the Day 1 print set."
+            description={props.omitMasterlist
+                ? "No swimmers are enrolled for this day. The pack includes the schematic and blank instructor sheets."
+                : "Choose the cover and masterlist settings for the Day 1 print set."}
             notice={notice}
             onClose={onClose}
         >
@@ -74,17 +76,17 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                     )
                     : null}
 
-                <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
+                {!props.omitMasterlist && <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
                     <input
                         type="checkbox"
                         checked={options.customMasterlistFormat}
                         onChange={() => onToggle("customMasterlistFormat")}
                     />
                     Custom Masterlist Format
-                </label>
+                </label>}
             </div>
 
-            {options.customMasterlistFormat
+            {!props.omitMasterlist && options.customMasterlistFormat
                 ? (
                     <div className="mt-6 grid gap-4 ">
                         <fieldset className="flex flex-col gap-2 rounded border border-secondary/25 p-3">

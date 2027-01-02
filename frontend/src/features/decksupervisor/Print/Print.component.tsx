@@ -93,6 +93,8 @@ function PrintPage({ onProgressReady, ...props }: PrintPageProps) {
     const [start, setStart] = useState(0);
     const [combined, setCombined] = useState(true);
     const preview = usePreview(viewModel);
+    const omitMasterlist = !preview.packSections.includes("Masterlist");
+    const separateJobs = omitMasterlist ? "two" : "three";
     if (!viewModel.canPreview) return <p role="status">Open a supervisor session to use the print centre.</p>;
     const reader = <div className="grid min-w-0 gap-4">
         {blockedPrintNotice}
@@ -100,12 +102,12 @@ function PrintPage({ onProgressReady, ...props }: PrintPageProps) {
         {activeModal === "day1" && <>
             <label className="grid gap-1 text-sm font-medium">Print jobs
                 <select className="w-full rounded border border-secondary/25 bg-bg p-2"
-                    value={combined ? "one" : "three"} onChange={event => setCombined(event.target.value === "one")}>
+                    value={combined ? "one" : separateJobs} onChange={event => setCombined(event.target.value === "one")}>
                     <option value="one">One combined job</option>
-                    <option value="three">Three separate jobs</option>
+                    <option value={separateJobs}>{omitMasterlist ? "Two" : "Three"} separate jobs</option>
                 </select>
             </label>
-            {!combined && <p className="text-sm">Allow three popups to print each section separately.</p>}
+            {!combined && <p className="text-sm">Allow {separateJobs} popups to print each section separately.</p>}
             <DayOneStatus {...props} />
         </>}
     </div>;
@@ -127,6 +129,7 @@ function PrintPage({ onProgressReady, ...props }: PrintPageProps) {
             )}
             <Day1OptionsModal
                 open={activeModal === "day1"}
+                omitMasterlist={omitMasterlist}
                 options={day1Options}
                 formatOptions={masterlistFormatOptions}
                 capabilities={capabilities}

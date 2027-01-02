@@ -363,6 +363,12 @@ export function usePrintLogic() {
         });
     }
 
+    function emptyMasterlistMessage(day: string) {
+        return buildRosterGroupsForDay(day).length
+            ? "No enrolled swimmers for the selected day."
+            : "No roster data found for the selected day.";
+    }
+
     // Each document dialog owns its URL until the options change or the dialog closes.
     // The shared preview reader can only open the blob paired with that exact URL.
     function schedulePdfPreview(kind: "masterlist" | "schematic", generate: () => Promise<Blob>) {
@@ -421,7 +427,7 @@ export function usePrintLogic() {
 
         const body = masterlistRequest(selectedDay, masterlistFormatOptions);
         if (!body) {
-            setMasterlistPreviewError("No roster data found for the selected day.");
+            setMasterlistPreviewError(emptyMasterlistMessage(selectedDay));
             return;
         }
 
@@ -1081,12 +1087,9 @@ export function usePrintLogic() {
             return;
         }
 
-        const rosterGroups = buildRosterGroupsForDay(selectedDay);
-        if (rosterGroups.length === 0) {
-            showAppNotice(
-                "No roster data found for the selected day.",
-                "error",
-            );
+        const masterlistBody = masterlistRequest(selectedDay, masterlistFormatOptions);
+        if (!masterlistBody) {
+            showAppNotice(emptyMasterlistMessage(selectedDay), "error");
             return;
         }
 
@@ -1094,10 +1097,6 @@ export function usePrintLogic() {
         const printWindow = openPrintWindow("Masterlist");
 
         try {
-            const masterlistBody = masterlistRequest(selectedDay, masterlistFormatOptions);
-            if (!masterlistBody) {
-                throw new Error("No roster data found for the selected day.");
-            }
             const pdfBlob = await buildMasterlistPdf(masterlistBody, {
                 cover: masterlistExtras.schematicCoverPage,
             });
@@ -1120,21 +1119,9 @@ export function usePrintLogic() {
         }
     };
 
-    const buildDayOneMasterlist = async (matchingSchematic?: Promise<Blob>) => {
-        if (!authorizedMasterlist) {
-            throw new Error("Masterlist printing is restricted to supervisors and programmers.");
-        }
-        if (!selectedDay) throw new Error("Please select a day before printing Day 1 materials.");
-
+    const dayOneMasterlistRequest = (day: string) => {
         const format = day1Options.customMasterlistFormat ? masterlistFormatOptions : getFormatOptions();
-        const body = masterlistRequest(selectedDay, format);
-        if (!body) throw new Error("No roster data found for the selected day.");
-
-        return buildMasterlistPdf(body, {
-            cover: day1Options.schematicCoverPage,
-            filename: "day1-masterlist",
-            matchingSchematic,
-        });
+        return masterlistRequest(day, format);
     };
 
     const buildInstructorSheets = async (mode: "day1" | "instructors") => {
@@ -1156,20 +1143,27 @@ export function usePrintLogic() {
         });
     };
 
-    const startDayOnePdfs = () => {
+    const startDayOnePdfs = (body: MasterlistBody | null) => {
         const schematic = getCachedSchematicPdf(buildSchematicPayload(schematicOptions.orientation));
         // A plain cover is the same page as the pack schematic when their orientations match.
-        const matchingCover = coverOrientation === schematicOptions.orientation ? schematic : undefined;
-        return [schematic, buildDayOneMasterlist(matchingCover)] as const;
+        const masterlist = body && buildMasterlistPdf(body, {
+            cover: day1Options.schematicCoverPage,
+            filename: "day1-masterlist",
+            matchingSchematic: coverOrientation === schematicOptions.orientation ? schematic : undefined,
+        });
+        return [schematic, masterlist] as const;
     };
 
-    const buildDayOnePack = (onSheetsReady?: (doc: Document) => void) => Promise.all([
-        ...startDayOnePdfs(),
-        buildInstructorSheets("day1").then(doc => {
-            onSheetsReady?.(doc);
-            return doc;
-        }),
-    ]);
+    const buildDayOnePack = async (body: MasterlistBody | null, onSheetsReady?: (doc: Document) => void) => {
+        const [schematic, masterlist, sheets] = await Promise.all([
+            ...startDayOnePdfs(body),
+            buildInstructorSheets("day1").then(doc => {
+                onSheetsReady?.(doc);
+                return doc;
+            }),
+        ]);
+        return { pdfs: masterlist ? [schematic, masterlist] : [schematic], sheets };
+    };
 
     const loadPreview = async (onSheetsReady?: (doc: Document) => void) => {
         if (!jobCurrent() || !authorizedMasterlist || !authorizedSheets) throw new Error("Print access unavailable.");
@@ -1181,7 +1175,11 @@ export function usePrintLogic() {
             return url && previewBlob.current?.url === url ? [previewBlob.current.blob] : [];
         }
         if (!schematicPreview.columns.length) throw new Error("No schematic available. Check the session layout.");
-        return buildDayOnePack(onSheetsReady);
+        if (!selectedDay) throw new Error("Please select a day before printing Day 1 materials.");
+        const body = dayOneMasterlistRequest(selectedDay);
+        if (!body && !buildRosterGroupsForDay(selectedDay).length) throw new Error("No roster data found for the selected day.");
+        const { pdfs, sheets } = await buildDayOnePack(body, onSheetsReady);
+        return [...pdfs, sheets];
     };
 
     const handlePrintDay1 = async (combined = false) => {
@@ -1232,6 +1230,8 @@ export function usePrintLogic() {
             return;
         }
 
+        // A waitlist-only day still has a schematic and blank instructor sheets.
+        const body = dayOneMasterlistRequest(selectedDay);
         clearBlockedPrintJob();
         if (combined) {
             const popup = openAttendancePrintWindow("Day 1 pack");
@@ -1240,25 +1240,23 @@ export function usePrintLogic() {
                 return;
             }
             try {
-                const [{ printPack }, [schematic, masterlist, sheets]] = await Promise.all([
-                    import("./packPages"), buildDayOnePack(),
+                const [{ printPack }, { pdfs, sheets }] = await Promise.all([
+                    import("./packPages"), buildDayOnePack(body),
                 ]);
                 if (!jobCurrent()) return popup.close();
-                await printPack([schematic, masterlist], sheets, popup, jobCurrent);
+                await printPack(pdfs, sheets, popup, jobCurrent);
             } catch (error) {
                 popup.close();
                 if (jobCurrent()) showAppNotice(error instanceof Error ? error.message : "Unable to prepare the pack. Try separate jobs.", "error");
             }
             return;
         }
-        const printWindows = [
-            openPrintWindow("Schematic"),
-            openPrintWindow("Masterlist"),
-            openAttendancePrintWindow("Day 1 Instructor Sheets"),
-        ];
-        const popupBlocked = printWindows.some((windowRef) => !windowRef);
+        const schematicWindow = openPrintWindow("Schematic");
+        const masterlistWindow = body && openPrintWindow("Masterlist");
+        const sheetsWindow = openAttendancePrintWindow("Day 1 Instructor Sheets");
+        const printWindows = [schematicWindow, masterlistWindow, sheetsWindow];
 
-        if (popupBlocked) {
+        if (!schematicWindow || (body && !masterlistWindow) || !sheetsWindow) {
             printWindows.forEach((windowRef) => windowRef?.close());
             setBlockedPrintJob({
                 jobLabel: "Day 1 Materials",
@@ -1271,7 +1269,7 @@ export function usePrintLogic() {
 
         try {
             const [schematicBlob, masterlistBlob, { printAttendanceHtml }] = await Promise.all([
-                ...startDayOnePdfs(),
+                ...startDayOnePdfs(body),
                 import("../../../workflows/swimming/print/attendance/printAttendanceHtml"),
             ]);
             const attendanceRosters = orderedNames.flatMap((name) =>
@@ -1281,21 +1279,23 @@ export function usePrintLogic() {
             );
 
             if (!jobCurrent()) return printWindows.forEach(popup => popup?.close());
-            openPdfPrintDialog(schematicBlob, printWindows[0], {
+            openPdfPrintDialog(schematicBlob, schematicWindow, {
                 title: "Schematic",
                 filename: "schematic.pdf",
             });
-            openPdfPrintDialog(masterlistBlob, printWindows[1], {
-                title: "Masterlist",
-                filename: "masterlist.pdf",
-            });
+            if (masterlistBlob && masterlistWindow) {
+                openPdfPrintDialog(masterlistBlob, masterlistWindow, {
+                    title: "Masterlist",
+                    filename: "masterlist.pdf",
+                });
+            }
             const attendanceResult = await printAttendanceHtml(
                 {
                     session: sessionTitle,
                     title: "Day 1 Instructor Sheets",
                     rosters: attendanceRosters,
                 },
-                printWindows[2]!,
+                sheetsWindow,
                 {
                     ...(day1Options.schematicCoverPage
                         ? {
