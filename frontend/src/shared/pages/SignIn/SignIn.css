@@ -43,6 +43,40 @@
     align-self: center;
 }
 .guide-fields h1 { margin-bottom: 24px; font-size: 27px; line-height: 1.2; letter-spacing: -.6px; font-weight: 700 }
+.guide-fields h1:has(+ .guide-welcome) { margin-bottom: 16px }
+.guide-welcome {
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    color: var(--ink);
+    background: var(--wash);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+.guide-welcome strong {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 4px;
+    font-size: 15px;
+    font-weight: 600;
+}
+.guide-welcome svg { color: var(--accent); flex: none }
+.guide-fields .guide-welcome button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.guide-fields .guide-welcome button:hover { text-decoration-thickness: 2px }
+.guide-welcome button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
 .guide-fields form { display: grid; gap: 16px }
 .guide-fields label { display: grid; gap: 6px; font-size: 14px; font-weight: 500 }
 .guide-fields input {

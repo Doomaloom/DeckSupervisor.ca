@@ -14,6 +14,9 @@ function SignInPage() {
         visible, setVisible, confirmationRequired,
         errorMessage, isSubmitting, isSignUp, isTestSignup, toggleSignUp,
     } = viewModel;
+    const isTestSite = window.location.hostname === "test.decksupervisor.ca" || import.meta.env.VITE_SYNTHETIC_AUTH === "true";
+    const showResetSuccess = !confirmationRequired && !isSignUp && params.get("reset") === "success";
+
     function changeMode() {
         setVisible(false);
         toggleSignUp();
@@ -43,9 +46,24 @@ function SignInPage() {
                 {isSignUp && <GuidePanel showConfirmationHint={!isTestSignup && !errorMessage} />}
                 <section className="guide-fields">
                     <h1>{isSignUp ? "Create account" : "Sign in"}</h1>
+                    {isTestSite && !isSignUp && !confirmationRequired && !showResetSuccess && (
+                        <div className="guide-welcome">
+                            <strong>
+                                <svg width="23" height="23" viewBox="0 0 32 32" fill="none" stroke="currentColor"
+                                    strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                                    <path d="M3 13c4 0 5-5 9-5s5 5 9 5 5-5 8-5M3 21c4 0 5-5 9-5s5 5 9 5 5-5 8-5" />
+                                </svg>
+                                Thanks for helping me test!
+                            </strong>
+                            Coming from DeckSupervisor.ca? You’ll need to{" "}
+                            <button type="button" disabled={isSubmitting} onClick={changeMode}>
+                                create a separate account
+                            </button> for this test site.
+                        </div>
+                    )}
                     <form onSubmit={handleSubmit}>
                         {confirmationRequired && <p role="status">Check your email for a confirmation link, then sign in.</p>}
-                        {!confirmationRequired && !isSignUp && params.get("reset") === "success" && (
+                        {showResetSuccess && (
                             <p role="status">Password reset. Sign in with your new password.</p>
                         )}
                         {isTestSignup && (

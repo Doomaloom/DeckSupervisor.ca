@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => ({ isGuest: true, user: null as {
     } | null, signIn: vi.fn(), signUp: vi.fn() }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => auth }));
 beforeEach(() => { auth.isGuest = true; auth.user = null; auth.signIn.mockReset().mockResolvedValue(undefined); auth.signUp.mockReset().mockRejectedValue(new Error("Signup unavailable")); });
-function setup() { render(<MemoryRouter initialEntries={["/sign-in"]}><Routes><Route path="/sign-in" element={<SignIn />}/><Route path="/" element={<p>Dashboard destination</p>}/></Routes></MemoryRouter>); }
+function setup(url = "/sign-in") { render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/sign-in" element={<SignIn />}/><Route path="/" element={<p>Dashboard destination</p>}/></Routes></MemoryRouter>); }
 it("submits credentials and navigates to the dashboard", async () => {
     const user = userEvent.setup();
     setup();
@@ -43,10 +43,36 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
+it("opens signup from the welcome note on the test site", async () => {
+    vi.stubGlobal("location", { hostname: "test.decksupervisor.ca" });
+    const user = userEvent.setup();
+    setup();
+    expect(screen.getByText("Thanks for helping me test!")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "create a separate account" }));
+    expect(screen.getByRole("heading", { name: "Create account" })).toBeVisible();
+    expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(auth.signUp).not.toHaveBeenCalled();
+});
+
+it("omits the test welcome on the main site", () => {
+    vi.stubGlobal("location", { hostname: "decksupervisor.ca" });
+    setup();
+    expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
+});
+
+it("prioritizes reset success over the test welcome", () => {
+    vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
+    setup("/sign-in?reset=success");
+    expect(screen.getByRole("status")).toHaveTextContent("Password reset");
+    expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
+});
+
 it("explains and validates local signup rules before sending credentials", async () => {
     vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
     const user = userEvent.setup();
     setup();
+    expect(screen.getByText("Thanks for helping me test!")).toBeVisible();
     expect(screen.queryByText(/For local testing/)).toBeNull();
     await user.click(screen.getByText("Create account"));
     expect(screen.getByText(/For local testing/)).toBeVisible();
@@ -178,6 +204,7 @@ it("supports recovery, guest access and password visibility", async () => {
 });
 
 it("returns to sign-in without a session when email confirmation is required", async () => {
+    vi.stubGlobal("location", { hostname: "test.decksupervisor.ca" });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ confirmation_required: true }, { status: 202 })));
     auth.signUp.mockImplementation(signUpWithPassword);
     const user = userEvent.setup();
@@ -189,6 +216,7 @@ it("returns to sign-in without a session when email confirmation is required", a
     await user.type(screen.getByLabelText("Create a password"), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Check your email");
+    expect(screen.queryByText("Thanks for helping me test!")).toBeNull();
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(auth.signIn).not.toHaveBeenCalled();
 });
